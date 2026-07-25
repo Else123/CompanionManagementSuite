@@ -22,7 +22,31 @@ namespace CompanionSuite.Integration
             { Skills.Throwing, DefaultSkills.Throwing },
             { Skills.Riding, DefaultSkills.Riding },
             { Skills.Athletics, DefaultSkills.Athletics },
+
+            // Party support role skills. Missing entries here read as 0, which silently made every
+            // role candidate score zero and left the roles permanently unassigned.
+            { Skills.Scouting, DefaultSkills.Scouting },
+            { Skills.Steward, DefaultSkills.Steward },
+            { Skills.Engineering, DefaultSkills.Engineering },
+            { Skills.Medicine, DefaultSkills.Medicine },
         };
+
+        /// <summary>The vanilla skill behind one of the mod's skill ids, or null if unknown.</summary>
+        public static SkillObject SkillFor(string skillId)
+        {
+            if (skillId == null)
+            {
+                return null;
+            }
+
+            return SkillMap.TryGetValue(skillId, out SkillObject skill) ? skill : null;
+        }
+
+        /// <summary>Every skill id the adapter can resolve.</summary>
+        public static IEnumerable<string> KnownSkillIds()
+        {
+            return SkillMap.Keys;
+        }
 
         private readonly Hero _hero;
 

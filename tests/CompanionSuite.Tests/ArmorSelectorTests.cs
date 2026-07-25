@@ -37,6 +37,21 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void WornItemInPool_IsKeptOverWorseStoredItem()
+        {
+            // The applier feeds the hero's current gear in as a candidate. If a stored item is worse
+            // than what is worn, the worn one must win - otherwise heroes get downgraded and the
+            // displaced item lands back in the roster, so repeated passes never settle.
+            var worn = new ItemView("head_worn", ItemCategory.HeadArmor, 53f, 5, null, 0);
+            var stored = new ItemView("head_stored", ItemCategory.HeadArmor, 47.9f, 5, null, 0);
+            var candidates = new List<ItemView> { stored, worn };
+
+            var result = _selector.SelectArmor(CombatArchetype.Infantry, candidates, new FakeHeroStats());
+
+            Assert.Equal(worn, result[EquipSlot.Head]);
+        }
+
+        [Fact]
         public void EqualEffectiveness_TieBreaksOnTier()
         {
             var lowTier = new ItemView("head_a", ItemCategory.HeadArmor, 15f, 1, null, 0);

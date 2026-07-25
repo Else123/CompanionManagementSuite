@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
@@ -23,16 +25,52 @@ namespace CompanionSuite.Persistence
 
         public override void SyncData(IDataStore dataStore)
         {
+            bool saving = dataStore.IsSaving;
+            int before = _profiles != null ? _profiles.Count : 0;
+
             dataStore.SyncData("CompanionManagementSuite_Profiles", ref _profiles);
             if (_profiles == null)
             {
                 _profiles = new Dictionary<Hero, CompanionProfileData>();
             }
+
+            SuiteLog.Line(saving
+                ? "save: wrote " + before + " companion profile(s)"
+                : "load: read " + _profiles.Count + " companion profile(s)");
         }
 
         private void OnSessionLaunched(CampaignGameStarter starter)
         {
-            RefreshSuggestions();
+            SuiteLog.Section("Campaign session launched");
+            try
+            {
+                SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
+                SuiteLog.Kv("stored profiles", _profiles.Count);
+                RefreshSuggestions();
+                LogRoster();
+                SuiteLog.EndSection();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("session launch", ex);
+                SuiteLog.EndSection("aborted after error");
+            }
+        }
+
+        /// <summary>Dump the managed roster and each hero's facet settings - the baseline for review.</summary>
+        private void LogRoster()
+        {
+            foreach (Hero hero in ManagedHeroes())
+            {
+                CompanionProfile profile = GetProfile(hero);
+                ArchetypeSuggestion suggestion = SuggestArchetype(hero);
+                SuiteLog.Detail(hero.Name + " [" + hero.StringId + "]"
+                    + " archetype=" + profile.Archetype + " (" + profile.ArchetypeSource + ")"
+                    + ", suggestion=" + suggestion.Archetype + " (" + suggestion.Reason + ")"
+                    + ", equip=" + profile.EquipAutomation
+                    + ", roles=" + profile.PartyRoleAutomation
+                    + ", development=" + profile.DevelopmentAutomation);
+            }
         }
 
         /// <summary>Clan companions and family members the suite manages (alive heroes only).</summary>

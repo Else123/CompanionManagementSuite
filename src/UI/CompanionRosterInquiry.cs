@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
@@ -24,6 +25,9 @@ namespace CompanionSuite.UI
         private const string ToggleAutoEquipId = "__toggle_auto_equip__";
         private const string EquipAllId = "__equip_all__";
         private const string PartyRolesId = "__party_roles__";
+        private const string DevelopNowId = "__develop_now__";
+        private const string CycleDevelopmentId = "__cycle_development__";
+        private const string ToggleIrreversibleId = "__toggle_irreversible__";
         private const string ApplyPartyRolesId = "__apply_party_roles__";
         private const string ToggleAutoRolesId = "__toggle_auto_roles__";
 
@@ -32,6 +36,9 @@ namespace CompanionSuite.UI
 
         /// <summary>Set during module init; assigns party support roles from the roster UI.</summary>
         public static PartyRoleService RoleService { get; set; }
+
+        /// <summary>Set during module init; spends development points from the roster UI.</summary>
+        public static DevelopmentService DevelopmentService { get; set; }
 
         public static void Open()
         {
@@ -297,6 +304,12 @@ namespace CompanionSuite.UI
                 new InquiryElement(ToggleAutoEquipId,
                     autoEquip ? "> Auto-equip: ON (turn off)" : "> Auto-equip: OFF (turn on)", null, true,
                     "When on, this hero is re-equipped automatically whenever you open the inventory screen."),
+                new InquiryElement(DevelopNowId, "> Development: apply now", null, true,
+                    DevelopmentHint(hero)),
+                new InquiryElement(CycleDevelopmentId,
+                    "> Auto-development: " + current.DevelopmentAutomation + " (change)", null, true,
+                    "Off - never touched. Suggest - proposals are written to the log only. Auto - points are "
+                    + "spent automatically, which cannot be undone in a save."),
                 new InquiryElement(ResetToAutoId, "Role: Automatic (use suggestion)", null, true,
                     "Suggested: " + behavior.SuggestArchetype(hero).Reason),
             };
@@ -332,6 +345,8 @@ namespace CompanionSuite.UI
             object identifier = selected[0].Identifier;
             if (identifier is CombatArchetype archetype)
             {
+                SuiteLog.Line("player set " + hero.Name + " archetype to " + archetype
+                    + " (was " + profile.Archetype + "/" + profile.ArchetypeSource + ") - pinned as manual override");
                 profile.SetManualArchetype(archetype);
             }
             else if (Equals(identifier, EquipNowId))
@@ -344,6 +359,18 @@ namespace CompanionSuite.UI
                 profile.EquipAutomation = profile.EquipAutomation == AutomationLevel.Auto
                     ? AutomationLevel.Off
                     : AutomationLevel.Auto;
+                SuiteLog.Line("player set auto-equip for " + hero.Name + " to " + profile.EquipAutomation);
+            }
+            else if (Equals(identifier, DevelopNowId))
+            {
+                DevelopNow(hero);
+                return;
+            }
+            else if (Equals(identifier, CycleDevelopmentId))
+            {
+                profile.DevelopmentAutomation = NextLevel(profile.DevelopmentAutomation);
+                SuiteLog.Line("player set auto-development for " + hero.Name
+                    + " to " + profile.DevelopmentAutomation);
             }
             else
             {
@@ -365,6 +392,77 @@ namespace CompanionSuite.UI
                 : hero.Name + ": nothing better found in the party inventory.";
             InformationManager.DisplayMessage(new InformationMessage(message, Colors.Green));
             Open();
+        }
+
+        /// <summary>Off -> Suggest -> Auto -> Off. Suggest is the safe middle for irreversible changes.</summary>
+        private static AutomationLevel NextLevel(AutomationLevel level)
+        {
+            switch (level)
+            {
+                case AutomationLevel.Off: return AutomationLevel.Suggest;
+                case AutomationLevel.Suggest: return AutomationLevel.Auto;
+                default: return AutomationLevel.Off;
+            }
+        }
+
+        private static string DevelopmentHint(Hero hero)
+        {
+            if (DevelopmentService == null)
+            {
+                return "Spends unspent focus and attribute points, and grants perks that are due.";
+            }
+
+            IReadOnlyList<string> preview = DevelopmentService.Preview(hero);
+            if (preview.Count == 0)
+            {
+                return "Nothing to do: no unspent points and no perks are due.";
+            }
+
+            return "Would apply: " + string.Join(" | ", new List<string>(preview).ToArray());
+        }
+
+        /// <summary>
+        /// Applies development after an explicit confirmation. Spent points and granted perks cannot
+        /// be reverted in a save, so the player sees exactly what will happen before it happens.
+        /// </summary>
+        private static void DevelopNow(Hero hero)
+        {
+            if (DevelopmentService == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<string> preview = DevelopmentService.Preview(hero);
+            if (preview.Count == 0)
+            {
+                InformationManager.DisplayMessage(new InformationMessage(
+                    "Companion Suite: nothing to develop for " + hero.Name + ".", Colors.Gray));
+                OpenRoleEditor(hero);
+                return;
+            }
+
+            var lines = new List<string> { "This cannot be undone in a save:", string.Empty };
+            foreach (string line in preview)
+            {
+                lines.Add("  - " + line);
+            }
+
+            InformationManager.ShowInquiry(new InquiryData(
+                "Develop " + hero.Name + "?",
+                string.Join("\n", lines.ToArray()),
+                true,
+                true,
+                "Apply",
+                "Cancel",
+                () =>
+                {
+                    int changed = DevelopmentService.DevelopNow(hero);
+                    InformationManager.DisplayMessage(new InformationMessage(
+                        "Companion Suite: " + changed + " development change(s) for " + hero.Name + ".",
+                        Colors.Green));
+                    OpenRoleEditor(hero);
+                },
+                () => OpenRoleEditor(hero)));
         }
 
         private static IEnumerable<CombatArchetype> AssignableArchetypes()

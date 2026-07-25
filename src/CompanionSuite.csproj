@@ -72,13 +72,21 @@
       <HintPath>$(BannerlordBinPath)\TaleWorlds.SaveSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <!-- Mod Configuration Menu (MCM) - workshop assembly, see McmBinPath in Directory.Build.props. -->
+    <Reference Include="MCMv5">
+      <HintPath>$(McmBinPath)\MCMv5.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="CompanionSuiteSubModule.cs" />
     <Compile Include="Core\*.cs" />
+    <Compile Include="Diagnostics\*.cs" />
     <Compile Include="Suitability\*.cs" />
     <Compile Include="Equip\*.cs" />
     <Compile Include="PartyRoles\*.cs" />
+    <Compile Include="Development\*.cs" />
+    <Compile Include="Config\*.cs" />
     <Compile Include="Integration\*.cs" />
     <Compile Include="Persistence\*.cs" />
     <Compile Include="UI\*.cs" />

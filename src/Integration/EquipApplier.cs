@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Equip;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
@@ -40,11 +42,29 @@ namespace CompanionSuite.Integration
             ItemRoster roster = MobileParty.MainParty?.ItemRoster;
             if (hero == null || roster == null || archetype == CombatArchetype.Undefined)
             {
+                SuiteLog.Line("skip equip: " + (hero != null ? hero.Name.ToString() : "(null hero)")
+                    + " - " + (roster == null ? "no party inventory" : "archetype undefined"));
+                return 0;
+            }
+
+            SuiteLog.Section("Equip " + hero.Name + " as " + archetype);
+            SuiteLog.Kv("inventory rows", roster.Count);
+
+            Equipment equipment = hero.BattleEquipment;
+            if (equipment == null)
+            {
+                SuiteLog.EndSection("hero has no battle equipment - no changes");
                 return 0;
             }
 
             var stats = new HeroStatsAdapter(hero);
             HashSet<string> locked = LockedItemIds();
+            SuiteLog.Kv("locked item ids", locked.Count);
+            LogHeroSkills(stats);
+            LogCurrentEquipment(hero);
+
+            int skippedLocked = 0;
+            int skippedIrrelevant = 0;
 
             // Snapshot the inventory as candidate views, keeping the exact roster element behind each
             // one. The element (item *plus* its modifier) is what the roster indexes on: deducting via
@@ -57,14 +77,22 @@ namespace CompanionSuite.Integration
                 ItemRosterElement rosterElement = roster.GetElementCopyAtIndex(i);
                 EquipmentElement element = rosterElement.EquipmentElement;
                 ItemObject item = element.Item;
-                if (item == null || rosterElement.Amount <= 0 || locked.Contains(item.StringId))
+                if (item == null || rosterElement.Amount <= 0)
                 {
+                    continue;
+                }
+
+                if (locked.Contains(item.StringId))
+                {
+                    skippedLocked++;
+                    SuiteLog.Detail("locked, ignored: " + Describe(element) + " x" + rosterElement.Amount);
                     continue;
                 }
 
                 ItemView view = ItemViewMapper.ToView(item);
                 if (view.Category == ItemCategory.Other)
                 {
+                    skippedIrrelevant++;
                     continue;
                 }
 
@@ -77,6 +105,8 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
+                    SuiteLog.Detail("better variant of " + item.StringId + ": " + Describe(element)
+                        + " replaces " + Describe(known) + " as candidate");
                     elementsById[item.StringId] = element;
                     continue;
                 }
@@ -85,39 +115,53 @@ namespace CompanionSuite.Integration
                 candidates.Add(view);
             }
 
+            // What the hero already wears must compete with the inventory. Without this the selector
+            // only ever sees stored items and will swap a better worn piece for a worse stored one -
+            // and because the displaced item lands back in the roster, repeated passes never settle.
+            int wornAdded = AddWornAsCandidates(equipment, elementsById, candidates);
+
+            SuiteLog.Kv("usable candidates", candidates.Count
+                + " (" + wornAdded + " currently worn, skipped: " + skippedLocked + " locked, "
+                + skippedIrrelevant + " not equippable)");
+            LogCandidates(candidates, stats);
+
             if (candidates.Count == 0)
             {
-                return 0;
-            }
-
-            Equipment equipment = hero.BattleEquipment;
-            if (equipment == null)
-            {
+                SuiteLog.EndSection("nothing usable in the inventory - no changes");
                 return 0;
             }
 
             int changed = 0;
 
             IReadOnlyDictionary<EquipSlot, ItemView> armor = _armorSelector.SelectArmor(archetype, candidates, stats);
+            SuiteLog.Line("armor picks: " + armor.Count);
             foreach (KeyValuePair<EquipSlot, ItemView> pick in armor)
             {
                 EquipmentIndex index = ItemViewMapper.ToEquipmentIndex(pick.Key);
-                if (index != EquipmentIndex.None && TrySwapSlot(equipment, index, pick.Value, elementsById, roster))
+                if (index == EquipmentIndex.None)
+                {
+                    SuiteLog.Detail(pick.Key + ": no vanilla slot mapping - skipped");
+                    continue;
+                }
+
+                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, pick.Key.ToString()))
                 {
                     changed++;
                 }
             }
 
             IReadOnlyList<ItemView> weapons = _weaponSelector.SelectWeapons(archetype, candidates, stats);
+            SuiteLog.Line("weapon picks: " + weapons.Count);
             for (int slot = 0; slot < weapons.Count && slot < MaxWeaponSlots; slot++)
             {
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
-                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster))
+                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster, "Weapon" + slot))
                 {
                     changed++;
                 }
             }
 
+            SuiteLog.EndSection(changed + " slot(s) changed for " + hero.Name);
             return changed;
         }
 
@@ -130,16 +174,19 @@ namespace CompanionSuite.Integration
             EquipmentIndex index,
             ItemView chosen,
             Dictionary<string, EquipmentElement> elementsById,
-            ItemRoster roster)
+            ItemRoster roster,
+            string slotLabel)
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
+                SuiteLog.Detail(slotLabel + ": chosen item " + chosen.ItemId + " no longer in candidate map - skipped");
                 return false;
             }
 
             EquipmentElement current = equipment.GetEquipmentFromSlot(index);
             if (current.IsEqualTo(element))
             {
+                SuiteLog.Detail(slotLabel + ": already wearing " + Describe(element) + " - no change");
                 return false;
             }
 
@@ -149,8 +196,15 @@ namespace CompanionSuite.Integration
             int stockIndex = roster.FindIndexOfElement(element);
             if (stockIndex < 0 || roster.GetElementNumber(stockIndex) <= 0)
             {
+                // Either another slot took the last one this pass, or the pick is a piece the hero
+                // already wears in a different slot - in both cases there is nothing to take.
+                SuiteLog.Detail(slotLabel + ": " + Describe(element)
+                    + " not available in the inventory (already worn or taken earlier this pass) - skipped");
                 return false;
             }
+
+            int stockBefore = roster.GetElementNumber(stockIndex);
+            int displacedBefore = current.Item != null ? CountOf(roster, current) : 0;
 
             // Return the displaced item first, then take the new one: if anything went wrong in
             // between, the party would be up an item rather than silently down one.
@@ -161,7 +215,177 @@ namespace CompanionSuite.Integration
 
             roster.AddToCounts(element, -1);
             equipment.AddEquipmentToSlotWithoutAgent(index, element);
+
+            int stockAfter = CountOf(roster, element);
+            int displacedAfter = current.Item != null ? CountOf(roster, current) : 0;
+
+            SuiteLog.Detail(slotLabel + ": " + (current.Item != null ? Describe(current) : "(empty)")
+                + "  ->  " + Describe(element)
+                + "   [eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
+                + ", tier " + chosen.Tier + "]");
+
+            // Inventory bookkeeping, spelled out so a dupe or a vanished item is obvious in review:
+            // the equipped item must drop by exactly one, the displaced one must rise by exactly one.
+            SuiteLog.Detail("    inventory: " + element.Item.StringId + " " + stockBefore + " -> " + stockAfter
+                + (current.Item != null
+                    ? " | " + current.Item.StringId + " " + displacedBefore + " -> " + displacedAfter
+                    : " | nothing displaced"));
+
+            if (stockAfter != stockBefore - 1)
+            {
+                SuiteLog.Warn("    equipped item count changed by " + (stockAfter - stockBefore)
+                    + ", expected -1 - possible duplication");
+            }
+
+            if (current.Item != null && displacedAfter != displacedBefore + 1)
+            {
+                SuiteLog.Warn("    displaced item count changed by " + (displacedAfter - displacedBefore)
+                    + ", expected +1 - possible item loss");
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// Adds the hero's currently equipped items to the candidate pool so a swap only happens when
+        /// the inventory genuinely holds something better. Worn items are not in the roster, so they
+        /// are never deducted - <see cref="TrySwapSlot"/> leaves them where they are.
+        /// </summary>
+        private static int AddWornAsCandidates(
+            Equipment equipment,
+            Dictionary<string, EquipmentElement> elementsById,
+            List<ItemView> candidates)
+        {
+            int added = 0;
+            foreach (EquipmentIndex index in LoggedSlots())
+            {
+                EquipmentElement worn = equipment.GetEquipmentFromSlot(index);
+                if (worn.Item == null || elementsById.ContainsKey(worn.Item.StringId))
+                {
+                    continue;
+                }
+
+                ItemView view = ItemViewMapper.ToView(worn.Item);
+                if (view.Category == ItemCategory.Other)
+                {
+                    continue;
+                }
+
+                elementsById[worn.Item.StringId] = worn;
+                candidates.Add(view);
+                added++;
+            }
+
+            return added;
+        }
+
+        private static int CountOf(ItemRoster roster, EquipmentElement element)
+        {
+            int index = roster.FindIndexOfElement(element);
+            return index >= 0 ? roster.GetElementNumber(index) : 0;
+        }
+
+        /// <summary>Item name including its modifier, so "Fine" vs plain variants are distinguishable.</summary>
+        private static string Describe(EquipmentElement element)
+        {
+            if (element.Item == null)
+            {
+                return "(empty)";
+            }
+
+            string modifier = element.ItemModifier != null ? "{" + element.ItemModifier.Name + "} " : string.Empty;
+            return modifier + element.Item.Name + " [" + element.Item.StringId + "]";
+        }
+
+        /// <summary>
+        /// Lists the candidate pool per category, best first, so a pick can be judged against the
+        /// alternatives it beat. Long tails are truncated - the top few are what the choice turns on.
+        /// </summary>
+        private static void LogCandidates(List<ItemView> candidates, HeroStatsAdapter stats)
+        {
+            if (!SuiteLog.Verbose)
+            {
+                return;
+            }
+
+            const int shownPerCategory = 5;
+            foreach (IGrouping<ItemCategory, ItemView> group in candidates.GroupBy(c => c.Category))
+            {
+                List<ItemView> ranked = group
+                    .OrderByDescending(c => c.Effectiveness)
+                    .ThenByDescending(c => c.Tier)
+                    .ToList();
+
+                SuiteLog.Trace(group.Key + " (" + ranked.Count + "):");
+                foreach (ItemView view in ranked.Take(shownPerCategory))
+                {
+                    string gate = string.Empty;
+                    if (!string.IsNullOrEmpty(view.RequiredSkillId) && view.Difficulty > 0)
+                    {
+                        int heroSkill = stats.GetSkill(view.RequiredSkillId);
+                        gate = "  requires " + view.RequiredSkillId + " " + view.Difficulty
+                            + " (hero has " + heroSkill + ")"
+                            + (heroSkill < view.Difficulty ? "  -> UNUSABLE" : string.Empty);
+                    }
+
+                    SuiteLog.Trace("    eff " + view.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
+                        + ", tier " + view.Tier + "  " + view.ItemId + gate);
+                }
+
+                if (ranked.Count > shownPerCategory)
+                {
+                    SuiteLog.Trace("    ... and " + (ranked.Count - shownPerCategory) + " more");
+                }
+            }
+        }
+
+        private static void LogHeroSkills(HeroStatsAdapter stats)
+        {
+            SuiteLog.Detail("skills: "
+                + "1H " + stats.GetSkill(Suitability.Skills.OneHanded)
+                + ", 2H " + stats.GetSkill(Suitability.Skills.TwoHanded)
+                + ", Pole " + stats.GetSkill(Suitability.Skills.Polearm)
+                + ", Bow " + stats.GetSkill(Suitability.Skills.Bow)
+                + ", Xbow " + stats.GetSkill(Suitability.Skills.Crossbow)
+                + ", Throw " + stats.GetSkill(Suitability.Skills.Throwing)
+                + ", Ride " + stats.GetSkill(Suitability.Skills.Riding)
+                + ", Ath " + stats.GetSkill(Suitability.Skills.Athletics));
+        }
+
+        private static void LogCurrentEquipment(Hero hero)
+        {
+            Equipment equipment = hero.BattleEquipment;
+            if (equipment == null)
+            {
+                return;
+            }
+
+            var sb = new System.Text.StringBuilder("before: ");
+            foreach (EquipmentIndex index in LoggedSlots())
+            {
+                EquipmentElement element = equipment.GetEquipmentFromSlot(index);
+                if (element.Item != null)
+                {
+                    sb.Append(index).Append("=").Append(element.Item.Name).Append("  ");
+                }
+            }
+
+            SuiteLog.Detail(sb.ToString());
+        }
+
+        private static IEnumerable<EquipmentIndex> LoggedSlots()
+        {
+            yield return EquipmentIndex.Weapon0;
+            yield return EquipmentIndex.Weapon1;
+            yield return EquipmentIndex.Weapon2;
+            yield return EquipmentIndex.Weapon3;
+            yield return EquipmentIndex.Head;
+            yield return EquipmentIndex.Body;
+            yield return EquipmentIndex.Leg;
+            yield return EquipmentIndex.Gloves;
+            yield return EquipmentIndex.Cape;
+            yield return EquipmentIndex.Horse;
+            yield return EquipmentIndex.HorseHarness;
         }
 
         /// <summary>

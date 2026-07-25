@@ -313,6 +313,54 @@ Slice 1 decomposition (reversible-first, testable core):
 - Trigger (both): apply on inventory-screen open (patch-free listener) + manual button; companions/family
   may run `Auto`, player hero stays `Suggest`/button-only.
 
+## 8c. Slice 3 (Development) - design
+
+Two related but distinct parts. Both touch irreversible state, so both default to Suggest.
+
+### (a) Auto-Development - automation
+Spend only *unspent* focus and attribute points along the archetype's target skills, and pick
+perks at milestones. Never redistributes existing points. Applies to companions and family,
+never to the player hero.
+
+### (b) Perk Excellence - a deliberate rule change
+Vanilla forces an either/or choice at every perk milestone. Taking both immediately (as the
+"Take Both" mods do) is too strong; the point of the choice is specialization. Instead the
+*unchosen* perk of a milestone is granted later, once the hero's skill has clearly outgrown
+that milestone - a reward for mastery rather than a free double-dip.
+
+**Rule: fixed skill offset.** The second perk of a milestone at skill level `M` unlocks once
+the hero's skill reaches `M + offset`. Default offset **50**, configurable via MCM. Example
+with the default: the milestone at 50 grants its second perk at 100, the one at 75 at 125.
+
+**Excluded perks (configurable).** Some perks change how the campaign plays rather than just making
+a hero stronger, so handing them out retroactively is not a neutral bonus. The rule therefore keeps
+an exclusion list of perks it will never grant. The list is a *default*, not a fixed rule: every
+entry can be removed in the settings, and other perks can be added.
+
+Default entry:
+- **`MedicineDoctorsOath`** (`DefaultPerks.Medicine.DoctorsOath`, Medicine tier 3) - "Your medicine
+  skill partially applies to enemy casualties, increasing potential prisoners." It alters battle
+  outcomes and prisoner counts, and its counterpart `Sledges` is a deliberate alternative choice.
+  Verified via ilspycmd.
+
+An excluded perk is still selectable normally at its milestone - the exclusion only stops the
+*retroactive* grant. The log records skipped perks with the reason, so exclusions are visible.
+
+Design notes:
+- Applies to **the player hero and clan heroes** (companions, family). AI lords are deliberately
+  excluded: doubling perks across every NPC lord is a campaign-wide balance change, not a
+  companion-management feature. Revisit only as an explicit opt-in.
+- Granting is **additive and idempotent**: a perk already held is skipped, so repeated passes
+  cannot compound. It never removes or reassigns a chosen perk.
+- Irreversible in a save (a granted perk cannot be taken back), so: default Suggest, an explicit
+  master switch for irreversible automation, and a dry-run preview listing exactly which perks
+  would be granted before anything is applied.
+- The log records every grant with the milestone, the hero's skill and the offset that triggered it.
+
+[OPEN] before implementing: decompile `HeroDeveloper` for the exact perk API surface
+(`SelectPerk`, `GetPerkValue`, milestone/perk enumeration per skill, and whether companions
+receive perks automatically in vanilla), plus `AddFocus`/`AddAttribute` signatures.
+
 ## 9. Risks & compatibility
 
 - **Irreversible point allocation (development/perks):** default `Suggest`, explicit confirm, dry-run

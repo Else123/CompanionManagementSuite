@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
@@ -53,23 +55,65 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            var byId = new Dictionary<string, Hero>();
-            foreach (Hero hero in Heroes())
+            SuiteLog.Section("Party role assignment");
+            try
             {
-                byId[hero.StringId] = hero;
-            }
-
-            int changed = 0;
-            foreach (RoleAssignment assignment in Recommend())
-            {
-                if (byId.TryGetValue(assignment.HeroId, out Hero hero)
-                    && PartyRoleGateway.Assign(assignment.Role, hero))
+                var byId = new Dictionary<string, Hero>();
+                foreach (Hero hero in Heroes())
                 {
-                    changed++;
+                    byId[hero.StringId] = hero;
                 }
-            }
 
-            return changed;
+                SuiteLog.Kv("candidates", byId.Count);
+                SuiteLog.Kv("max roles per hero", PartyRoleGateway.MaxRolesPerHero());
+                LogCurrentHolders();
+
+                int changed = 0;
+                foreach (RoleAssignment assignment in Recommend())
+                {
+                    if (!byId.TryGetValue(assignment.HeroId, out Hero hero))
+                    {
+                        SuiteLog.Warn(assignment.Role + ": recommended hero " + assignment.HeroId + " not found");
+                        continue;
+                    }
+
+                    Hero before = PartyRoleGateway.GetHolder(assignment.Role);
+                    if (PartyRoleGateway.Assign(assignment.Role, hero))
+                    {
+                        changed++;
+                        SuiteLog.Detail(assignment.Role + ": "
+                            + (before != null ? before.Name.ToString() : "(nobody)")
+                            + "  ->  " + hero.Name + "   [" + assignment.Reason + "]");
+                    }
+                    else
+                    {
+                        SuiteLog.Detail(assignment.Role + ": already held by " + hero.Name
+                            + " [" + assignment.Reason + "] - no change");
+                    }
+                }
+
+                SuiteLog.EndSection(changed + " role(s) reassigned");
+                return changed;
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("party role assignment", ex);
+                SuiteLog.EndSection("aborted after error");
+                return 0;
+            }
+        }
+
+        private void LogCurrentHolders()
+        {
+            foreach (PartySupportRole role in new[]
+            {
+                PartySupportRole.Scout, PartySupportRole.Quartermaster,
+                PartySupportRole.Engineer, PartySupportRole.Surgeon,
+            })
+            {
+                Hero holder = PartyRoleGateway.GetHolder(role);
+                SuiteLog.Detail("current " + role + ": " + (holder != null ? holder.Name.ToString() : "(nobody)"));
+            }
         }
 
         /// <summary>

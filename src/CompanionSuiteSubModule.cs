@@ -7,6 +7,8 @@ using TaleWorlds.Localization;
 using TaleWorlds.MountAndBlade;
 using CompanionSuite.Equip;
 using CompanionSuite.Integration;
+using CompanionSuite.Config;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
 
@@ -18,16 +20,49 @@ namespace CompanionSuite
     /// </summary>
     public class CompanionSuiteSubModule : MBSubModuleBase
     {
+        private const string ModuleVersion = "0.3.0 (slices 0-2)";
+
         // Rising-edge latch so holding the combo opens the roster once, not every tick.
         private bool _rosterHotkeyDown;
         private InventoryOpenListener _inventoryListener;
+        private AutoEquipService _equipService;
+        private PartyRoleService _roleService;
+        private DevelopmentService _developmentService;
+
+        protected override void OnSubModuleLoad()
+        {
+            base.OnSubModuleLoad();
+            SuiteLog.Start(ModuleVersion);
+        }
+
+        protected override void OnSubModuleUnloaded()
+        {
+            SuiteLog.Stop();
+            base.OnSubModuleUnloaded();
+        }
 
         public override void OnGameInitializationFinished(Game game)
         {
             base.OnGameInitializationFinished(game);
+            SuiteLog.Section("Game initialization finished");
+            SuiteLog.Kv("game type", game?.GameType?.GetType().Name);
+
+            // Register here, not in InitializeGameStarter: at that point the game is still being
+            // constructed and Game.Current is not set yet, so the listener was silently never hooked
+            // up and the inventory-open pass never ran.
+            RegisterInventoryListener(game);
+            SettingsBridge.Apply();
+            SuiteLog.EndSection();
+
             InformationManager.DisplayMessage(new InformationMessage(
                 new TextObject("{=CMSStartup}Companion Management Suite loaded. Press Alt+A on the map to manage companions.").ToString(),
                 Colors.Green));
+
+            if (SuiteLog.LogPath != null)
+            {
+                InformationManager.DisplayMessage(new InformationMessage(
+                    "Companion Suite log: " + SuiteLog.LogPath, Colors.Gray));
+            }
         }
 
         protected override void OnApplicationTick(float dt)
@@ -43,6 +78,7 @@ namespace CompanionSuite
             bool combo = Input.IsKeyDown(InputKey.LeftAlt) && Input.IsKeyDown(InputKey.A);
             if (combo && !_rosterHotkeyDown && IsOnMap() && !InformationManager.IsAnyInquiryActive())
             {
+                SuiteLog.Line("hotkey Alt+A - opening companion roster");
                 CompanionRosterInquiry.Open();
             }
 
@@ -71,22 +107,27 @@ namespace CompanionSuite
             campaignStarter.AddBehavior(behavior);
 
             var applier = new EquipApplier(new ArmorSelector(), new WeaponSelector());
-            var service = new AutoEquipService(behavior, applier);
-            var roleService = new PartyRoleService(behavior);
-            CompanionRosterInquiry.EquipService = service;
-            CompanionRosterInquiry.RoleService = roleService;
-            RegisterInventoryListener(service, roleService);
+            _equipService = new AutoEquipService(behavior, applier);
+            _roleService = new PartyRoleService(behavior);
+            _developmentService = new DevelopmentService(behavior, new DevelopmentApplier());
+            CompanionRosterInquiry.EquipService = _equipService;
+            CompanionRosterInquiry.RoleService = _roleService;
+            CompanionRosterInquiry.DevelopmentService = _developmentService;
+            SuiteLog.Line("behaviors registered; equip, role and development services ready");
         }
 
         /// <summary>
-        /// Hook the automatic equip pass onto the inventory screen opening. Re-registering on a new
+        /// Hook the automatic passes onto the inventory screen opening. Re-registering on a new
         /// campaign replaces the previous listener so a reloaded session never accumulates duplicates.
         /// </summary>
-        private void RegisterInventoryListener(AutoEquipService service, PartyRoleService roleService)
+        private void RegisterInventoryListener(Game game)
         {
-            var stateManager = Game.Current?.GameStateManager;
-            if (stateManager == null)
+            var stateManager = game?.GameStateManager;
+            if (stateManager == null || _equipService == null || _roleService == null)
             {
+                SuiteLog.Warn("inventory listener NOT registered - "
+                    + (stateManager == null ? "no game state manager" : "services not created (not a campaign?)")
+                    + "; the automatic pass will not run");
                 return;
             }
 
@@ -95,8 +136,9 @@ namespace CompanionSuite
                 stateManager.UnregisterListener(_inventoryListener);
             }
 
-            _inventoryListener = new InventoryOpenListener(service, roleService);
+            _inventoryListener = new InventoryOpenListener(_equipService, _roleService, _developmentService);
             stateManager.RegisterListener(_inventoryListener);
+            SuiteLog.Line("inventory listener registered - automatic passes will run when the inventory opens");
         }
     }
 }

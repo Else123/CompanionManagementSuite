@@ -1,0 +1,256 @@
+using System.Collections.Generic;
+using CompanionSuite.Core;
+using CompanionSuite.Development;
+using CompanionSuite.Diagnostics;
+using CompanionSuite.Suitability;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.Core;
+
+namespace CompanionSuite.Integration
+{
+    /// <summary>
+    /// Applies development decisions to a hero. Everything here is irreversible in a save - spent
+    /// points cannot be reclaimed and a granted perk cannot be taken back - so each action is
+    /// deliberately narrow: only unspent points are used, existing choices are never rewritten, and
+    /// every change is logged with the reason that produced it.
+    /// </summary>
+    public sealed class DevelopmentApplier
+    {
+        private readonly DevelopmentAdvisor _advisor = new DevelopmentAdvisor();
+        private readonly PerkExcellenceRule _excellence = new PerkExcellenceRule();
+
+        /// <summary>
+        /// What the suite would do for this hero, without changing anything. Drives both the preview
+        /// shown before applying and the Suggest automation level.
+        /// </summary>
+        public IReadOnlyList<string> Preview(Hero hero, CombatArchetype archetype)
+        {
+            var lines = new List<string>();
+            if (hero?.HeroDeveloper == null)
+            {
+                return lines;
+            }
+
+            DevelopmentSettings settings = DevelopmentSettings.Current;
+            HeroDeveloper developer = hero.HeroDeveloper;
+
+            if (settings.SpendFocusPoints && developer.UnspentFocusPoints > 0)
+            {
+                string skill = _advisor.NextFocusSkill(archetype, CurrentFocus(hero), settings.FocusCapPerSkill);
+                if (skill != null)
+                {
+                    lines.Add(developer.UnspentFocusPoints + " focus point(s) -> " + skill);
+                }
+            }
+
+            if (settings.SpendAttributePoints && developer.UnspentAttributePoints > 0)
+            {
+                CharacterAttribute attribute = AttributeFor(_advisor.PrimarySkill(archetype));
+                if (attribute != null)
+                {
+                    lines.Add(developer.UnspentAttributePoints + " attribute point(s) -> " + attribute.Name);
+                }
+            }
+
+            foreach (PerkGrant grant in DuePerks(hero))
+            {
+                lines.Add("perk: " + grant.PerkName + "  (" + grant.Reason + ")");
+            }
+
+            return lines;
+        }
+
+        /// <summary>Apply development for one hero; returns how many changes were made.</summary>
+        public int Apply(Hero hero, CombatArchetype archetype)
+        {
+            if (hero?.HeroDeveloper == null)
+            {
+                return 0;
+            }
+
+            SuiteLog.Section("Develop " + hero.Name + " as " + archetype);
+            DevelopmentSettings settings = DevelopmentSettings.Current;
+            HeroDeveloper developer = hero.HeroDeveloper;
+            SuiteLog.Kv("unspent focus", developer.UnspentFocusPoints);
+            SuiteLog.Kv("unspent attributes", developer.UnspentAttributePoints);
+
+            int changes = 0;
+            changes += SpendFocus(hero, developer, archetype, settings);
+            changes += SpendAttributes(hero, developer, archetype, settings);
+            changes += GrantPerks(hero, developer);
+
+            SuiteLog.EndSection(changes + " development change(s) for " + hero.Name);
+            return changes;
+        }
+
+        private int SpendFocus(Hero hero, HeroDeveloper developer, CombatArchetype archetype, DevelopmentSettings settings)
+        {
+            if (!settings.SpendFocusPoints)
+            {
+                return 0;
+            }
+
+            int spent = 0;
+            // Re-ask after every point: the cap may be reached mid-way, moving investment to the
+            // next skill in the archetype's priority order.
+            while (developer.UnspentFocusPoints > 0)
+            {
+                string skillId = _advisor.NextFocusSkill(archetype, CurrentFocus(hero), settings.FocusCapPerSkill);
+                if (skillId == null)
+                {
+                    SuiteLog.Detail("no focus target left - all priority skills at the cap");
+                    break;
+                }
+
+                SkillObject skill = HeroStatsAdapter.SkillFor(skillId);
+                if (skill == null || !developer.CanAddFocusToSkill(skill))
+                {
+                    SuiteLog.Detail("vanilla refuses more focus on " + skillId + " - stopping");
+                    break;
+                }
+
+                int before = developer.GetFocus(skill);
+                developer.AddFocus(skill, 1);
+                spent++;
+                SuiteLog.Detail("focus " + skillId + ": " + before + " -> " + developer.GetFocus(skill)
+                    + " (" + developer.UnspentFocusPoints + " point(s) left)");
+            }
+
+            return spent;
+        }
+
+        private int SpendAttributes(Hero hero, HeroDeveloper developer, CombatArchetype archetype, DevelopmentSettings settings)
+        {
+            if (!settings.SpendAttributePoints || developer.UnspentAttributePoints <= 0)
+            {
+                return 0;
+            }
+
+            CharacterAttribute attribute = AttributeFor(_advisor.PrimarySkill(archetype));
+            if (attribute == null)
+            {
+                SuiteLog.Detail("no attribute target for archetype " + archetype);
+                return 0;
+            }
+
+            int spent = 0;
+            while (developer.UnspentAttributePoints > 0)
+            {
+                int before = hero.GetAttributeValue(attribute);
+                developer.AddAttribute(attribute, 1);
+                if (hero.GetAttributeValue(attribute) == before)
+                {
+                    // Vanilla declined (cap reached); stop rather than spin.
+                    SuiteLog.Detail("attribute " + attribute.Name + " did not increase - stopping");
+                    break;
+                }
+
+                spent++;
+                SuiteLog.Detail("attribute " + attribute.Name + ": " + before + " -> "
+                    + hero.GetAttributeValue(attribute));
+            }
+
+            return spent;
+        }
+
+        private int GrantPerks(Hero hero, HeroDeveloper developer)
+        {
+            IReadOnlyList<PerkGrant> due = DuePerks(hero);
+            if (due.Count == 0)
+            {
+                return 0;
+            }
+
+            int granted = 0;
+            foreach (PerkGrant grant in due)
+            {
+                PerkObject perk = FindPerk(grant.PerkId);
+                if (perk == null)
+                {
+                    continue;
+                }
+
+                developer.AddPerk(perk);
+                granted++;
+                SuiteLog.Detail("perk granted: " + grant.PerkName + " [" + grant.PerkId + "]  (" + grant.Reason + ")");
+            }
+
+            return granted;
+        }
+
+        /// <summary>
+        /// Perks the excellence rule considers due: for every perk the hero owns, the milestone
+        /// alternative they gave up, once their skill has outgrown that milestone.
+        /// </summary>
+        private IReadOnlyList<PerkGrant> DuePerks(Hero hero)
+        {
+            DevelopmentSettings settings = DevelopmentSettings.Current;
+            if (!settings.PerkExcellenceEnabled || hero?.HeroDeveloper == null)
+            {
+                return new List<PerkGrant>();
+            }
+
+            var pairs = new List<PerkPair>();
+            foreach (PerkObject perk in PerkObject.All)
+            {
+                if (perk?.AlternativePerk == null || perk.Skill == null)
+                {
+                    continue;
+                }
+
+                if (!hero.GetPerkValue(perk))
+                {
+                    continue;
+                }
+
+                pairs.Add(new PerkPair(
+                    perk.StringId,
+                    perk.AlternativePerk.StringId,
+                    perk.AlternativePerk.Name?.ToString() ?? perk.AlternativePerk.StringId,
+                    perk.Skill.StringId,
+                    (int)perk.RequiredSkillValue,
+                    hero.GetSkillValue(perk.Skill),
+                    hero.GetPerkValue(perk.AlternativePerk)));
+            }
+
+            return _excellence.SelectGrants(pairs, settings.PerkExcellenceSkillOffset, settings.ExcludedPerkIds);
+        }
+
+        private static PerkObject FindPerk(string perkId)
+        {
+            foreach (PerkObject perk in PerkObject.All)
+            {
+                if (perk.StringId == perkId)
+                {
+                    return perk;
+                }
+            }
+
+            return null;
+        }
+
+        private static Dictionary<string, int> CurrentFocus(Hero hero)
+        {
+            var focus = new Dictionary<string, int>();
+            foreach (string skillId in HeroStatsAdapter.KnownSkillIds())
+            {
+                SkillObject skill = HeroStatsAdapter.SkillFor(skillId);
+                if (skill != null)
+                {
+                    focus[skillId] = hero.HeroDeveloper.GetFocus(skill);
+                }
+            }
+
+            return focus;
+        }
+
+        /// <summary>The attribute governing a skill, taken from vanilla rather than hard-coded.</summary>
+        private static CharacterAttribute AttributeFor(string skillId)
+        {
+            SkillObject skill = HeroStatsAdapter.SkillFor(skillId);
+            CharacterAttribute[] attributes = skill?.Attributes;
+            return attributes != null && attributes.Length > 0 ? attributes[0] : null;
+        }
+    }
+}

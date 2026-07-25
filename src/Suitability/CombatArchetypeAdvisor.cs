@@ -21,6 +21,13 @@ namespace CompanionSuite.Suitability
             Skills.Throwing,
         };
 
+        /// <summary>
+        /// Minimum Riding skill before a hero counts as mounted. Without a floor, a raw recruit with
+        /// Riding 15 and Athletics 0 would be classed as cavalry purely because 15 beats 0 - the
+        /// comparison is meaningless when both values are near zero.
+        /// </summary>
+        private const int MinimumRidingForMounted = 50;
+
         public ArchetypeSuggestion Suggest(IHeroStats stats)
         {
             string dominant = null;
@@ -42,7 +49,7 @@ namespace CompanionSuite.Suitability
 
             int riding = stats.GetSkill(Skills.Riding);
             int athletics = stats.GetSkill(Skills.Athletics);
-            bool mounted = riding > athletics;
+            bool mounted = riding >= MinimumRidingForMounted && riding > athletics;
 
             switch (dominant)
             {

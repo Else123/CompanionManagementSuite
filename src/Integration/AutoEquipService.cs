@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Equip;
 using CompanionSuite.Persistence;
+using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
 
 namespace CompanionSuite.Integration
@@ -36,53 +39,100 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            int changed = 0;
-            foreach (Hero hero in _behavior.ManagedHeroes())
+            return Guarded("automatic equip pass (inventory opened)", () =>
             {
-                if (hero == Hero.MainHero)
+                int changed = 0;
+                int skippedNotAuto = 0;
+                foreach (Hero hero in _behavior.ManagedHeroes())
                 {
-                    continue;
+                    if (hero == Hero.MainHero)
+                    {
+                        SuiteLog.Line("skipping player hero - never equipped automatically");
+                        continue;
+                    }
+
+                    CompanionProfile profile = _behavior.GetProfile(hero);
+                    if (profile.EquipAutomation != AutomationLevel.Auto)
+                    {
+                        skippedNotAuto++;
+                        SuiteLog.Trace("skipped " + hero.Name + " - auto-equip is "
+                            + profile.EquipAutomation + ", not Auto");
+                        continue;
+                    }
+
+                    changed += EquipWithProfile(hero, profile);
                 }
 
-                CompanionProfile profile = _behavior.GetProfile(hero);
-                if (profile.EquipAutomation != AutomationLevel.Auto)
-                {
-                    continue;
-                }
-
-                changed += EquipWithProfile(hero, profile);
-            }
-
-            return changed;
+                SuiteLog.Line("heroes not opted into auto-equip: " + skippedNotAuto
+                    + (skippedNotAuto > 0
+                        ? " (turn it on per hero via Alt+A -> hero -> Auto-equip)"
+                        : string.Empty));
+                return changed;
+            });
         }
 
         /// <summary>Equip a single hero on explicit player command, whatever its automation level.</summary>
         public int EquipNow(Hero hero)
         {
-            return hero == null ? 0 : EquipWithProfile(hero, _behavior.GetProfile(hero));
+            if (hero == null)
+            {
+                return 0;
+            }
+
+            return Guarded("manual equip: " + hero.Name, () => EquipWithProfile(hero, _behavior.GetProfile(hero)));
         }
 
         /// <summary>Equip every managed hero on explicit player command, including the player hero.</summary>
         public int EquipAllNow()
         {
-            int changed = 0;
-            foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
+            return Guarded("manual equip: everyone", () =>
             {
-                changed += EquipNow(hero);
-            }
+                int changed = 0;
+                foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
+                {
+                    changed += EquipWithProfile(hero, _behavior.GetProfile(hero));
+                }
 
-            return changed;
+                return changed;
+            });
+        }
+
+        /// <summary>
+        /// Runs a pass inside a logged section, turning any fault into a log entry instead of an
+        /// unexplained crash mid-game - the whole point of a playtest trace.
+        /// </summary>
+        private static int Guarded(string what, Func<int> pass)
+        {
+            SuiteLog.Section(what);
+            try
+            {
+                int changed = pass();
+                SuiteLog.EndSection("total slots changed: " + changed);
+                return changed;
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error(what, ex);
+                SuiteLog.EndSection("aborted after error");
+                return 0;
+            }
         }
 
         private int EquipWithProfile(Hero hero, CompanionProfile profile)
         {
             CombatArchetype archetype = profile.Archetype;
+            string source = profile.ArchetypeSource == ValueSource.ManualOverride ? "manual override" : "suggested";
             if (archetype == CombatArchetype.Undefined)
             {
                 // Nothing pinned yet: fall back to the live suggestion so a fresh companion still
                 // gets sensible gear instead of being skipped.
-                archetype = _behavior.SuggestArchetype(hero).Archetype;
+                ArchetypeSuggestion suggestion = _behavior.SuggestArchetype(hero);
+                archetype = suggestion.Archetype;
+                source = "live suggestion (" + suggestion.Reason + ")";
             }
+
+            SuiteLog.Line(hero.Name + ": archetype " + archetype + " from " + source
+                + ", equip automation " + profile.EquipAutomation);
 
             return _applier.EquipHero(hero, archetype);
         }

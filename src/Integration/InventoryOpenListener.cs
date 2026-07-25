@@ -14,11 +14,16 @@ namespace CompanionSuite.Integration
     {
         private readonly AutoEquipService _service;
         private readonly PartyRoleService _roleService;
+        private readonly DevelopmentService _developmentService;
 
-        public InventoryOpenListener(AutoEquipService service, PartyRoleService roleService)
+        public InventoryOpenListener(
+            AutoEquipService service,
+            PartyRoleService roleService,
+            DevelopmentService developmentService)
         {
             _service = service;
             _roleService = roleService;
+            _developmentService = developmentService;
         }
 
         public void OnPushState(GameState gameState, bool isTopGameState)
@@ -27,6 +32,9 @@ namespace CompanionSuite.Integration
             {
                 return;
             }
+
+            // Re-read settings here so a change in MCM takes effect without restarting the game.
+            Config.SettingsBridge.Apply();
 
             int changed = _service.RunAutomaticPass();
             if (changed > 0)
@@ -43,6 +51,15 @@ namespace CompanionSuite.Integration
                 InformationManager.DisplayMessage(new InformationMessage(
                     new TextObject("{=CMSAutoRoles}Companion Suite: reassigned {COUNT} party role(s).")
                         .SetTextVariable("COUNT", roles).ToString(),
+                    Colors.Green));
+            }
+
+            int developed = _developmentService != null ? _developmentService.RunAutomaticPass() : 0;
+            if (developed > 0)
+            {
+                InformationManager.DisplayMessage(new InformationMessage(
+                    new TextObject("{=CMSAutoDevelop}Companion Suite: {COUNT} development change(s).")
+                        .SetTextVariable("COUNT", developed).ToString(),
                     Colors.Green));
             }
         }

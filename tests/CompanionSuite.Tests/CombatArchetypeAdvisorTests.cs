@@ -62,6 +62,26 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void TrivialRidingSkill_DoesNotCountAsMounted()
+        {
+            // A raw recruit with Riding 15 and Athletics 0 is not cavalry - comparing two near-zero
+            // values says nothing about how the hero fights.
+            var stats = new FakeHeroStats().With(Skills.OneHanded, 90)
+                .With(Skills.Riding, 15).With(Skills.Athletics, 0);
+
+            Assert.Equal(CombatArchetype.Infantry, _advisor.Suggest(stats).Archetype);
+        }
+
+        [Fact]
+        public void TrivialRidingSkill_KeepsArcherOnFoot()
+        {
+            var stats = new FakeHeroStats().With(Skills.Bow, 120)
+                .With(Skills.Riding, 20).With(Skills.Athletics, 5);
+
+            Assert.Equal(CombatArchetype.Bow, _advisor.Suggest(stats).Archetype);
+        }
+
+        [Fact]
         public void Suggestion_ExplainsDominantSkillInReason()
         {
             var stats = new FakeHeroStats().With(Skills.Bow, 180);

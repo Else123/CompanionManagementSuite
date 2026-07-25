@@ -24,6 +24,7 @@
     <Compile Include="..\..\src\Suitability\*.cs" LinkBase="Suitability" />
     <Compile Include="..\..\src\Equip\*.cs" LinkBase="Equip" />
     <Compile Include="..\..\src\PartyRoles\*.cs" LinkBase="PartyRoles" />
+    <Compile Include="..\..\src\Development\*.cs" LinkBase="Development" />
   </ItemGroup>
 
 </Project>
