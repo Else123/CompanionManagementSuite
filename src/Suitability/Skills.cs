@@ -1,0 +1,19 @@
+namespace CompanionSuite.Suitability
+{
+    /// <summary>
+    /// Vanilla skill StringIds used as keys into <see cref="IHeroStats"/>. Kept as constants so
+    /// the pure logic and the game-side adapter agree on the same identifiers without the adapter
+    /// leaking a game dependency into this assembly.
+    /// </summary>
+    public static class Skills
+    {
+        public const string OneHanded = "OneHanded";
+        public const string TwoHanded = "TwoHanded";
+        public const string Polearm = "Polearm";
+        public const string Bow = "Bow";
+        public const string Crossbow = "Crossbow";
+        public const string Throwing = "Throwing";
+        public const string Riding = "Riding";
+        public const string Athletics = "Athletics";
+    }
+}

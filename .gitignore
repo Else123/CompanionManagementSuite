@@ -1,0 +1,12 @@
+# Build output
+bin/
+obj/
+
+# User-specific local paths (never commit)
+paths.props.user
+*.user
+
+# IDE / OS
+.vs/
+*.suo
+Thumbs.db

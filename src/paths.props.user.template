@@ -1,0 +1,9 @@
+<Project>
+  <!--
+    Copy this file to 'paths.props.user' (git-ignored) and set your Bannerlord install path
+    if auto-detection in Directory.Build.props does not find it.
+  -->
+  <PropertyGroup>
+    <BannerlordPath>E:\SteamLibrary\steamapps\common\Mount &amp; Blade II Bannerlord</BannerlordPath>
+  </PropertyGroup>
+</Project>

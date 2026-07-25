@@ -1,0 +1,287 @@
+# Companion Management Suite - Architecture Spec
+
+Mount & Blade II: Bannerlord mod (v1.4.7 + War Sails / NavalDLC).
+Own module on vanilla anchors - **no fork, no third-party code copied**.
+Public repo -> English only. New code: high standard (Clean Code, SRP/DI).
+
+Status: **design approved pending** (gate before implementation).
+
+## 0. Vision & scope
+
+Leitidee: less micromanagement - "put the right companion on the right task".
+The full suite is designed up front, then implemented in vertical slices.
+
+The **role/profile** is the single source of truth that drives multiple effects,
+across **separate axes** (never conflated into one enum):
+
+1. **Combat archetype** -> equipment + skill/perk development.
+2. **Task assignment** -> what the hero *does* (party support role, governor,
+   caravan, workshop, own party).
+3. **Development policy** -> focus/attribute/perk allocation target.
+4. **Equip policy** -> source constraints.
+
+Confirmed product decisions (locked with user, not to be re-opened):
+
+- Targets: **companions + own clan family**. Player hero: equip yes, auto-development no.
+- Troops: **out of scope**.
+- Auto-Equip source: **only `MainParty.ItemRoster`**, only `BattleEquipment`,
+  respect item locks, skill-requirement check, displaced items returned to inventory.
+- Auto-Development: **spend only unspent points, never redistribute existing** (irreversible).
+- Equip trigger: **apply on inventory-screen open** (patch-free) + manual button.
+- Lords/AI: same role logic, docked into vanilla equipment **generation** (Phase 2).
+- Every automation facet independently switchable: **Off / Suggest / Auto**;
+  player override always wins and pins the value.
+
+## 1. Verification legend
+
+- **[V-BIN]** identifier presence confirmed in named DLL (existence sure, signature not).
+- **[V-SRC]** proven by the compiling AutoTraderSpeed source (namespace + call pattern, green on 1.4.x).
+- **[A]** assumption, not verified -> needs decompile.
+- **[OPEN]** critical remainder, resolve with `ilspycmd` before the affected slice.
+
+`ilspycmd` is available in the main environment; the 5 [OPEN] points below are to be
+closed by decompiling the exact type before its slice starts.
+
+## 2. Module / project structure
+
+One module, one DLL, layered namespaces.
+
+**SubModule.xml**: `Id="CompanionManagementSuite"`, `SingleplayerModule=true`,
+DependedModules `Native` (+ load after SandBoxCore/Sandbox/StoryMode for Campaign types).
+One `<SubModule>` -> `CompanionSuite.CompanionSuiteSubModule : MBSubModuleBase` [V-SRC].
+Optional depended modules only when enabled: Harmony, MCM, UIExtenderEx, ButterLib.
+
+**csproj / target** (reuse AutoTraderSpeed setup, green in VS2026/MSBuild) [V-SRC]:
+`TargetFrameworkVersion=v4.8`, `Platform/PlatformTarget=x64`, `LangVersion=7.3`,
+`Deterministic=true`, `OutputType=Library`. Game-DLL refs via `HintPath=$(BannerlordBinPath)\...`
+with `<Private>False</Private>`; path autodetect via `Directory.Build.props`. Post-build
+copy to `$(BannerlordModulesPath)\CompanionManagementSuite\bin\Win64_Shipping_Client`.
+Templates: `BannerlordAutoTrader\AutoTrader\src\AutoTrader.csproj`,
+`...\Directory.Build.props`, `...\src\SubModule.xml`.
+
+**Dependencies (recommendation):**
+
+- **Harmony**: only where no event exists (vanilla auto-roles, EquipmentSelectionModel).
+  Triggers/hooks patch-free by default (update-resistant). Isolate + individually toggleable.
+- **MCM v5**: yes - global toggles + default automation levels. Cheap, standard.
+- **UIExtenderEx**: not initial. Only later for inline badges in vanilla rows.
+- **ButterLib**: optional / deferred. Keep dependency surface small.
+
+**Namespaces (folders):**
+
+- `CompanionSuite` - submodule entry.
+- `CompanionSuite.Core` - domain model (profiles, facets, `AutomationLevel`).
+  **Pure C#, no TaleWorlds ref** -> unit-testable (mirrors AutoTrader Logic/Connector split).
+- `CompanionSuite.Suitability` - suitability engine (interfaces + scoring) against abstractions.
+- `CompanionSuite.Persistence` - `CampaignBehaviorBase` + `SaveableTypeDefiner`.
+- `CompanionSuite.Combat` / `.Party` / `.Assignments` / `.Lords` - domains 1-5.
+- `CompanionSuite.Integration` - engine bridge (connector interfaces over TaleWorlds APIs) + event hooks.
+- `CompanionSuite.UI` - Gauntlet screen + view models.
+
+**Principle:** same **Logic + `ILogicConnector`** split as AutoTrader. Domain logic knows
+only interfaces (`IHeroStats`, `IInventorySource`, `IRoleAssigner`, ...); the integration
+layer implements them against the engine. Keeps core logic F.I.R.S.T.-testable.
+
+## 3. Backbone design
+
+### 3.1 Data model - facets strictly separated
+
+`CompanionProfile` per hero, four independent axes, each with its own `AutomationLevel`:
+
+- **CombatArchetype**: `enum {Infantry, Bow, Crossbow, Cavalry, HorseArcher, Skirmisher}`
+  + `ValueSource {Suggested, ManualOverride}`.
+- **TaskAssignment**: Governor / Caravan / OwnParty / PartySupportRole.
+  (Workshop dropped from scope - vanilla has no companion-manager construct; owner = clan.)
+  Partly **exclusive** (a hero cannot govern two towns, nor be governor and caravan
+  leader at once) -> model as primary assignment + validity rules, not a free multi-list.
+- **DevelopmentPolicy**: target skill set (derived from archetype) + `AutomationLevel`.
+- **EquipPolicy**: source constraints (only `MainParty.ItemRoster`, only `BattleEquipment`,
+  locks) + `AutomationLevel`.
+
+Persisted as a flat **POCO** (`CompanionProfileData`) of primitives (enums as int, target
+skills as StringIds), not the rich domain object -> minimal save surface + migration risk.
+
+### 3.2 Automation level - generic across facets
+
+`AutomationLevel { Off, Suggest, Auto }`. Engine produces `Suggestion<T>` (value + score +
+reasons). Application depends only on level:
+
+- **Off** -> ignore.
+- **Suggest** -> show as open suggestion in UI, no state change.
+- **Auto** -> apply immediately on trigger.
+
+**Player override always wins and pins** the value (`Source=ManualOverride`) -> suppresses
+future auto-changes until "reset to auto". Central reversibility/trust lever: irreversible
+facets default to `Suggest`.
+
+### 3.3 Suitability engine
+
+- `ISuitabilityEvaluator.Score(IHeroStats hero, RoleOrTaskKey key) -> SuitabilityScore { float Value; string[] Reasons }`.
+- Strategy per role/task; inputs via `IHeroStats` adapter (`GetSkill`, `GetTrait`,
+  `GetAttribute`) -> testable without the game. Adapter maps to `Hero.GetSkillValue` [V-BIN],
+  `Hero.GetTraitLevel` [V-BIN], attribute getter [A].
+- Scoring = weighted sum of relevant skills (+ trait/perk modifiers), normalized; `Reasons`
+  feed the UI ("suggested because Scouting 180").
+- **Assignment optimizer** for exclusive tasks over the pool: start **greedy** (score desc,
+  best free hero). Hungarian/optimal later. Cache per hero, invalidate on level-up/skill events.
+
+### 3.4 Persistence (concrete)
+
+- One `CompanionSuiteBehavior : CampaignBehaviorBase` [V-SRC]; `RegisterEvents()` +
+  `SyncData(IDataStore)` [V-SRC].
+- `SyncData` stores `Dictionary<Hero, CompanionProfileData>`. Hero is `MBObjectBase`-referenceable;
+  container/class definition via **`SaveableTypeDefiner`** [V-BIN] `AddClassDefinition(...)` [V-BIN]
+  + `ConstructContainerDefinition` for the dictionary [A].
+- Save-compat: additive, `Version` field in POCO, null guards on load, unique container id, enums as int.
+- Register in `InitializeGameStarter` via `CampaignGameStarter.AddBehavior(...)` [V-SRC].
+
+## 4. Domains 1-5
+
+### Domain 1 - Combat build
+
+**Auto-Equip** (companions + family + player hero):
+- Anchors: source `MobileParty.MainParty.ItemRoster` [V-SRC]; target `Hero.BattleEquipment`
+  (`get_BattleEquipment` [V-BIN]); slot manipulation `Equipment.GetEquipmentFromSlot` +
+  `Equipment.AddEquipmentToSlotWithoutAgent` (Core) [V-BIN]; `EquipmentIndex`/`EquipmentElement`
+  (Core) [V-BIN][V-SRC]; categories `DefaultItemCategories` [V-SRC]; locks
+  `Campaign.Current.GetCampaignBehavior<IViewDataTracker>().GetInventoryLocks()` [V-SRC];
+  skill check `Hero.GetSkillValue` [V-BIN].
+- Flow: suitability -> archetype -> per-slot candidate (same weapon type/value, armor by armor
+  value), skill requirement filters, displaced items returned via `ItemRoster.AddToCounts(EquipmentElement,1)` [A].
+- Trigger: **on inventory-screen open** patch-free (`IGameStateManagerListener`/`ScreenManager`
+  push on `GauntletInventoryScreen`; `InventoryState` via `InventoryScreenHelper.GetActiveInventoryState()` [V-SRC])
+  + manual button.
+- Reversibility: **high** (displaced items return) -> may be `Auto` for companions/family.
+  **Player hero: manual/`Suggest` only** (never silent auto on own char).
+- Remainder: exact return/slot signatures [OPEN-light].
+
+**Auto-Development** (companions + family only, NOT player hero):
+- Anchors: `Hero.HeroDeveloper` (`get_HeroDeveloper` [V-BIN]); `UnspentFocusPoints`/`UnspentAttributePoints`
+  [V-BIN]; `AddFocus` [V-BIN]; `CanAddFocusToSkill` [V-BIN]; `AddAttribute`/`AddAttributePoints` [V-BIN];
+  perks `SelectPerk` [V-BIN] + `GetPerkValue` [V-BIN] + `PerkObject`/`DefaultPerks` [V-BIN].
+  (Note: bare `AddPerk` not present -> perk path via `SelectPerk`.)
+- Rule: **only spend unspent points, never redistribute** (irreversible).
+- Reversibility: **none** -> default `Suggest`, `Auto` only via explicit opt-in + global master
+  switch "allow irreversible automation" (default off). Dry-run preview before applying.
+- Remainder [OPEN-critical]: exact signatures `AddFocus`/`AddAttribute`/`SelectPerk`; and the
+  behavior question "do companions get perks automatically in vanilla?" -> decompile `HeroDeveloper`.
+
+### Domain 2 - Party support roles
+
+- Read (verified): `MobileParty.EffectiveScout/EffectiveEngineer/EffectiveQuartermaster/EffectiveSurgeon`
+  (getters, e.g. `get_EffectiveEngineer` [V-BIN]) + `MobileParty.GetRoleHolder(...)` [V-BIN].
+  Role enum: `SkillEffect` in CampaignSystem [V-BIN]; members `PartyLeader`, `ArmyCommander` [V-BIN].
+- Flow: Scout=Scouting, Quartermaster=Steward, Engineer=Engineering, Surgeon=Medicine ->
+  suitability -> best hero -> setter.
+- Reversibility: **high** -> default `Auto` acceptable.
+- **[OPEN-critical]**: the **assignment setter** and exact **enum type name** are not resolvable by
+  presence (`SetPartyLeader`/`AddHeroPerkRole`/`SetPartyRole`/`SetRoleHolder`/`PerkRole` all absent).
+  -> `ilspycmd -t TaleWorlds.CampaignSystem.Party.MobileParty`, read setter next to `GetRoleHolder`
+  + enum type. **Slice 2 blocked until then.**
+- Sergeant/formation captain: **battle-time** concept (Mission/Formation), not the same persistent
+  campaign role -> separate anchor, later, low confidence.
+
+### Domain 3 - Independent assignments
+
+- **Governor**: `Town.Governor` (`get_Governor` [V-BIN]) read; set/remove via `ChangeGovernorAction`
+  [V-BIN]. Reversible, but hero leaves party (travel time) -> default `Suggest`. Exact static
+  method (`ApplyBy...`) [OPEN-light].
+- **Caravan**: `CaravanPartyComponent` [V-BIN] + `CreateCaravanParty` [V-BIN]. Costs gold + binds
+  hero -> default `Suggest`. Signature [OPEN-light].
+- **Workshop**: **dropped from scope** (decision #3). Vanilla has no companion "manager" for
+  workshops (owner = clan); no sensible assignment target -> excluded, no artificial mechanic.
+- **Own party/army**: `MobilePartyHelper` [V-BIN] + `CreateNewClanMobileParty` [V-BIN]; army via
+  army creation [A]. **Large blast radius** (AI party, economy, wages) -> latest slice, default `Suggest`.
+
+### Domain 4 - Family members
+
+- Same profile system: `Hero.Clan == Clan.PlayerClan && IsHero`. Equip + development like companions
+  (development allowed for family). Governor/caravan likewise. Cheap once backbone exists.
+  Wanderer-companion vs blood-family distinction -> open decision #8.
+
+### Domain 5 - Lords/AI (design now, impl Phase 2)
+
+- Anchor: **`EquipmentSelectionModel`** (CampaignSystem) [V-BIN] - the GameModel choosing equipment
+  rosters for heroes. Override via own `GameModel` registered in `InitializeGameStarter`
+  (`gameStarter.AddModel`) [A]. **No inventory** -> intervene at generation time. Culture pools via
+  `MBEquipmentRoster`/`CharacterObject.AllEquipments` [A].
+- Same role logic (archetype from skills) biases equipment selection.
+- **Very large blast radius** (all NPC lords, performance, culture pools) -> behind flag, default off, Phase 2.
+- [OPEN]: `EquipmentSelectionModel` method names/signatures (`GetEquipmentRostersFor...` absent) -> decompile.
+
+## 5. UI strategy
+
+- (a) Overlay in inventory (own `GauntletLayer`, AutoTrader style) - no extra dep, proven in repo,
+  but floating, not anchored to hero rows.
+- (b) MCM - trivial for global toggles/defaults, unsuited for per-hero panel/badges.
+- (c) Own Gauntlet screen (`GameStateScreen` + `ScreenBase` + `GauntletLayer.LoadMovie` + own .xml)
+  [V-SRC] - full control (roster list + facet panel + suitability reasons + badges), prefab effort.
+- (d) UIExtenderEx injection into vanilla party/inventory - inline badges on real rows, but dependency
+  + version sensitivity.
+
+**Recommendation (staggered, dependency- and blast-radius-minimal):**
+1. Global settings/automation defaults -> **MCM**.
+2. Main management surface (badges + assignment panel) -> **own Gauntlet screen (c)**, opened via
+   hotkey/menu, reusing the green AutoTrader pattern.
+3. Inventory-open auto-equip trigger -> patch-free listener + small overlay button (a).
+4. Inline badges in vanilla party rows -> **later, optional, UIExtenderEx (d)** as isolated slice.
+
+## 6. Vertical slices + phase plan
+
+Principle: **vertical** (model -> engine -> persistence -> trigger -> UI per facet),
+**reversible-first**, **irreversible-late + `Suggest`**.
+
+- **Slice 0 - Backbone walking skeleton (first shippable):** `CompanionProfile` + `AutomationLevel`
+  + persistence (SyncData round-trip) + minimal own screen listing companions with **CombatArchetype
+  badge** (read-only suggestion). Pure data -> fully reversible. Immediate visible value.
+- **Slice 1 - Auto-Equip (companions + family):** suitability->archetype + equip engine from party
+  inventory, inventory-open trigger + button, respects locks/skill/BattleEquipment, returns displaced
+  items. Reversible -> may `Auto`. (Player hero: button/`Suggest` only.)
+- **Slice 2 - Party support roles:** Scout/Quartermaster/Engineer/Surgeon. Reversible -> `Auto`.
+  *Blocked until role setter decompiled (Domain 2 [OPEN]).*
+- **Slice 3 - Auto-Development:** focus/attribute/perk. Irreversible -> late, default `Suggest`,
+  `Auto` only with opt-in + master switch + dry-run.
+- **Slice 4 - Independent assignments:** Governor (`ChangeGovernorAction`) first, then caravan,
+  then own party/army. Default `Suggest`.
+- **Slice 5 - Family complete + optional inline badges (UIExtenderEx).**
+- **Slice 6 / Phase 2 - Lords equipment (`EquipmentSelectionModel` GameModel).** Default off, largest
+  blast radius last.
+
+## 7. Open product decisions (with recommendation)
+
+1. UIExtenderEx inline badges vs own screen only -> **own screen first, UIExtenderEx later opt-in**.
+2. MCM as dependency for global settings -> **yes** (cheap, standard).
+3. **Workshop semantics** - RESOLVED: **dropped from scope**. Vanilla has no companion "manager";
+   owner = clan. No artificial mechanic; caravan/governor/own-party remain the real task targets.
+4. Development auto default -> `Suggest` default, `Auto` only per-hero opt-in + global master switch (off).
+5. Player-hero equip -> button + `Suggest` only, never silent `Auto` on own char.
+6. Sergeant/formation captain -> battle-time system, separate anchor. **Defer**, own investigation.
+7. Own party/army for companions -> latest slice, `Suggest` only.
+8. Family definition -> all non-wanderer clan heroes = "family", wanderers = "companion"; same system,
+   difference only in flags.
+
+## 8. Critical [OPEN] - resolve with `ilspycmd` before the affected slice
+
+1. **Role setter + role enum type name** (Slice 2 blocker):
+   `ilspycmd -t TaleWorlds.CampaignSystem.Party.MobileParty`.
+2. **HeroDeveloper signatures** (Slice 3):
+   `-t TaleWorlds.CampaignSystem.CharacterDevelopment.HeroDeveloper` - `AddFocus`/`AddAttribute`/
+   `SelectPerk`/`GetPerkValue` params + whether companions get perks automatically in vanilla.
+3. **EquipmentSelectionModel methods** (Phase 2): `-t ...EquipmentSelectionModel`.
+4. **Static action methods** (light): `ChangeGovernorAction`, `ChangeOwnerOfWorkshopAction`,
+   `CaravanPartyComponent.CreateCaravanParty`, `MobilePartyHelper.CreateNewClanMobileParty`.
+5. **Equipment return/slot signatures** (Slice 1, light): `Equipment.AddEquipmentToSlotWithoutAgent`,
+   `ItemRoster.AddToCounts`.
+
+## 9. Risks & compatibility
+
+- **Irreversible point allocation (development/perks):** default `Suggest`, explicit confirm, dry-run
+  preview, never redistribute, optional "reserve N points" setting, master switch (off).
+- **Save compatibility:** additive POCO + `Version` field; null guards; unique container id; enums as int.
+  Uninstall removes only our behavior.
+- **Harmony vs events:** events preferred (`IGameStateManagerListener`, `CampaignEvents`, `ScreenManager`).
+  Harmony only where no event exists, isolated + individually toggleable.
+- **Mod conflicts:** other companion/governor/equip mods. Per-facet opt-in; detect known conflict
+  modules and warn/auto-disable overlapping facet; Governor default `Suggest`.
+- **Performance:** cache suitability per hero, invalidate on skill/level events; compute on trigger,
+  not per tick. Domain 5: cache scoring + culture pools.
