@@ -174,10 +174,18 @@ facets default to `Suggest`.
 - Flow: Scout=Scouting, Quartermaster=Steward, Engineer=Engineering, Surgeon=Medicine ->
   suitability -> best hero -> setter.
 - Reversibility: **high** -> default `Auto` acceptable.
-- **[OPEN-critical]**: the **assignment setter** and exact **enum type name** are not resolvable by
-  presence (`SetPartyLeader`/`AddHeroPerkRole`/`SetPartyRole`/`SetRoleHolder`/`PerkRole` all absent).
-  -> `ilspycmd -t TaleWorlds.CampaignSystem.Party.MobileParty`, read setter next to `GetRoleHolder`
-  + enum type. **Slice 2 blocked until then.**
+- **RESOLVED (decompiled)** - Slice 2 unblocked:
+  - Enum is **`TaleWorlds.CampaignSystem.PartyRole`**: None, Ruler, ClanLeader, Governor, ArmyCommander,
+    PartyLeader, PartyOwner, **Surgeon, Engineer, Scout, Quartermaster**, PartyMember, Personal, Captain,
+    **FirstMate, Navigator** (the last two ship with War Sails), NumberOfPartyRoles.
+  - Setter is **`MobileParty.SetHeroPartyRole(Hero, PartyRole)`** (dispatches to `SetPartyScout`,
+    `SetPartyQuartermaster`, `SetPartyEngineer`, `SetPartySurgeon`, `SetPartyFirstMate`, `SetPartyNavigator`;
+    all other enum values are no-ops). Also available: `RemoveAllPartyRolesOfHero(Hero)`,
+    `RemoveOnePartyRoleOfHero(Hero)`.
+  - Read: `GetRoleHolder(PartyRole)` / `GetEffectiveRoleHolder(PartyRole)`.
+  - **Cap:** each setter calls `CanAssignMoreRoleToHero`, which counts the hero's current roles against
+    `Campaign.Current.Models.ClanMemberPartyRoleModel.MaximumPartyRoleAssignmentCount`. Over the cap,
+    vanilla silently drops one of the hero's existing roles - so the advisor enforces the cap itself.
 - Sergeant/formation captain: **battle-time** concept (Mission/Formation), not the same persistent
   campaign role -> separate anchor, later, low confidence.
 
@@ -272,6 +280,38 @@ Principle: **vertical** (model -> engine -> persistence -> trigger -> UI per fac
    `CaravanPartyComponent.CreateCaravanParty`, `MobilePartyHelper.CreateNewClanMobileParty`.
 5. **Equipment return/slot signatures** (Slice 1, light): `Equipment.AddEquipmentToSlotWithoutAgent`,
    `ItemRoster.AddToCounts`.
+
+## 8b. Slice 1 (Auto-Equip) - verified APIs & plan
+
+Verified via ilspycmd (v1.4.7):
+
+- **Equipment** (TaleWorlds.Core): indexer `this[EquipmentIndex]`, `GetEquipmentFromSlot(EquipmentIndex)`,
+  `AddEquipmentToSlotWithoutAgent(EquipmentIndex, EquipmentElement)`, copy ctor `Equipment(Equipment)`.
+  Target is `Hero.BattleEquipment`.
+- **EquipmentIndex** (enum): weapon slots `Weapon0..Weapon3` (0-3) + `ExtraWeaponSlot`(4);
+  armor `Head`(5) `Body`(6) `Leg`(7) `Gloves`(8) `Cape`(9); `Horse`(10) `HorseHarness`(11).
+- **ItemObject** (Core): `Type` (ItemTypeEnum), `Effectiveness` (float, universal score),
+  `Tier` (ItemTiers Tier1..Tier6), `Difficulty` (int), `RelevantSkill` (SkillObject),
+  `ArmorComponent`/`HasArmorComponent`, `WeaponComponent`/`PrimaryWeapon.WeaponClass`, `HasHorseComponent`.
+  Skill gate: `hero.GetSkillValue(item.RelevantSkill) >= item.Difficulty` (when RelevantSkill != null).
+- **ItemTypeEnum**: HeadArmor/BodyArmor/ChestArmor/LegArmor/HandArmor/Cape/Horse/HorseHarness;
+  OneHandedWeapon/TwoHandedWeapon/Polearm/Bow/Crossbow/Thrown/Shield/Arrows/Bolts.
+- **WeaponClass** (enum): OneHandedSword/Axe/Mace, TwoHanded*, One/TwoHandedPolearm, Bow, Crossbow,
+  ThrowingAxe/Knife/Javelin, Small/LargeShield, Arrow/Bolt, ...
+- **ItemRoster** (TaleWorlds.CampaignSystem.Roster): `Count`, `GetElementCopyAtIndex(int) -> ItemRosterElement`
+  (`{ EquipmentElement, Amount }`), `AddToCounts(EquipmentElement, +n)` to return items, `AddToCounts(item, -n)` to take.
+- **Item locks**: `Campaign.Current.GetCampaignBehavior<IViewDataTracker>().GetInventoryLocks()`.
+
+Slice 1 decomposition (reversible-first, testable core):
+
+- **Slice 1a - Armor:** per armor slot (Head/Body/Leg/Gloves/Cape and Horse/HorseHarness for mounted
+  archetypes) pick the best usable item from `MainParty.ItemRoster` by `Effectiveness` (Tier tiebreak),
+  honoring skill gate + item locks; displaced items returned to the roster. Pure per-slot selection core
+  is game-free and unit-tested; game-side applier maps items -> item views and writes `BattleEquipment`.
+- **Slice 1b - Weapons:** role-driven weapon-class preferences per archetype, ammo pairing (bow+arrows,
+  crossbow+bolts), shield/sidearm, filling `Weapon0..Weapon3`. More complex; built on 1a's applier.
+- Trigger (both): apply on inventory-screen open (patch-free listener) + manual button; companions/family
+  may run `Auto`, player hero stays `Suggest`/button-only.
 
 ## 9. Risks & compatibility
 

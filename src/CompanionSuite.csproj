@@ -77,6 +77,8 @@
     <Compile Include="CompanionSuiteSubModule.cs" />
     <Compile Include="Core\*.cs" />
     <Compile Include="Suitability\*.cs" />
+    <Compile Include="Equip\*.cs" />
+    <Compile Include="PartyRoles\*.cs" />
     <Compile Include="Integration\*.cs" />
     <Compile Include="Persistence\*.cs" />
     <Compile Include="UI\*.cs" />

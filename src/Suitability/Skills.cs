@@ -15,5 +15,11 @@ namespace CompanionSuite.Suitability
         public const string Throwing = "Throwing";
         public const string Riding = "Riding";
         public const string Athletics = "Athletics";
+
+        // Party support role skills.
+        public const string Scouting = "Scouting";
+        public const string Steward = "Steward";
+        public const string Engineering = "Engineering";
+        public const string Medicine = "Medicine";
     }
 }

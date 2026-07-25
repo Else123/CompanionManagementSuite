@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Integration;
+using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
+using TaleWorlds.Library;
+using TaleWorlds.Localization;
 
 namespace CompanionSuite.UI
 {
@@ -16,6 +20,18 @@ namespace CompanionSuite.UI
     {
         // Identifier used for the "reset to automatic" option in the per-hero editor.
         private const string ResetToAutoId = "__reset_to_auto__";
+        private const string EquipNowId = "__equip_now__";
+        private const string ToggleAutoEquipId = "__toggle_auto_equip__";
+        private const string EquipAllId = "__equip_all__";
+        private const string PartyRolesId = "__party_roles__";
+        private const string ApplyPartyRolesId = "__apply_party_roles__";
+        private const string ToggleAutoRolesId = "__toggle_auto_roles__";
+
+        /// <summary>Set during module init; equips heroes on demand from the roster UI.</summary>
+        public static AutoEquipService EquipService { get; set; }
+
+        /// <summary>Set during module init; assigns party support roles from the roster UI.</summary>
+        public static PartyRoleService RoleService { get; set; }
 
         public static void Open()
         {
@@ -25,12 +41,19 @@ namespace CompanionSuite.UI
                 return;
             }
 
-            var elements = new List<InquiryElement>();
+            var elements = new List<InquiryElement>
+            {
+                new InquiryElement(EquipAllId, "> Equip everyone now", null, true,
+                    "Equips every companion and family member - and your own hero - from the party inventory."),
+                new InquiryElement(PartyRolesId, "> Party roles (scout, quartermaster, ...)", null, true,
+                    "Review who holds each party support role and assign the best-suited hero."),
+            };
             foreach (Hero hero in behavior.ManagedHeroes())
             {
                 CompanionProfile profile = behavior.GetProfile(hero);
                 string source = profile.ArchetypeSource == ValueSource.ManualOverride ? "manual" : "auto";
-                string title = hero.Name + "  -  " + ArchetypeDisplay.Label(profile.Archetype) + "  (" + source + ")";
+                string equip = profile.EquipAutomation == AutomationLevel.Auto ? ", auto-equip" : string.Empty;
+                string title = hero.Name + "  -  " + ArchetypeDisplay.Label(profile.Archetype) + "  (" + source + equip + ")";
                 string hint = "Suggested: " + behavior.SuggestArchetype(hero).Reason;
                 elements.Add(new InquiryElement(hero, title, null, true, hint));
             }
@@ -57,9 +80,202 @@ namespace CompanionSuite.UI
                 return;
             }
 
-            if (selected[0].Identifier is Hero hero)
+            object identifier = selected[0].Identifier;
+            if (identifier is Hero hero)
             {
                 OpenRoleEditor(hero);
+            }
+            else if (Equals(identifier, PartyRolesId))
+            {
+                OpenPartyRoles();
+            }
+            else if (Equals(identifier, EquipAllId))
+            {
+                int changed = EquipService != null ? EquipService.EquipAllNow() : 0;
+                InformationManager.DisplayMessage(new InformationMessage(
+                    changed > 0
+                        ? "Companion Suite: updated " + changed + " equipment slots."
+                        : "Companion Suite: nothing better found in the party inventory.",
+                    Colors.Green));
+                Open();
+            }
+        }
+
+        /// <summary>
+        /// Shows who currently holds each party support role next to who the suite would pick, so the
+        /// player can see the difference before applying it.
+        /// </summary>
+        private static void OpenPartyRoles()
+        {
+            CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
+            if (behavior == null || RoleService == null)
+            {
+                return;
+            }
+
+            var recommended = new Dictionary<PartySupportRole, RoleAssignment>();
+            foreach (RoleAssignment assignment in RoleService.Recommend())
+            {
+                recommended[assignment.Role] = assignment;
+            }
+
+            bool autoOn = AnyRoleAutomationOn(behavior);
+            var elements = new List<InquiryElement>
+            {
+                new InquiryElement(ApplyPartyRolesId, "> Assign best-suited heroes now", null, true,
+                    "Applies the suggested holder for every party role."),
+                new InquiryElement(ToggleAutoRolesId,
+                    autoOn ? "> Automatic role assignment: ON" : "> Automatic role assignment: OFF", null, true,
+                    "When on, roles are reassigned automatically as your companions' skills grow."),
+            };
+
+            foreach (PartySupportRole role in AllSupportRoles())
+            {
+                Hero holder = PartyRoleGateway.GetHolder(role);
+                string current = holder != null ? holder.Name.ToString() : "nobody";
+                recommended.TryGetValue(role, out RoleAssignment pick);
+
+                string title = RoleLabel(role) + ": " + current;
+                string hint;
+                if (pick == null)
+                {
+                    hint = "No suitable hero found.";
+                }
+                else if (holder != null && holder.StringId == pick.HeroId)
+                {
+                    hint = "Best fit already assigned (" + pick.Reason + ").";
+                }
+                else
+                {
+                    hint = "Suggested: " + HeroName(pick.HeroId) + " (" + pick.Reason + ").";
+                    title += "   -> " + HeroName(pick.HeroId);
+                }
+
+                elements.Add(new InquiryElement(role, title, null, false, hint));
+            }
+
+            var data = new MultiSelectionInquiryData(
+                "Party Roles",
+                "Scout, quartermaster, engineer and surgeon. Arrows mark a better-suited hero.",
+                elements,
+                true,
+                0,
+                1,
+                "Select",
+                "Back",
+                OnPartyRolesConfirmed,
+                _ => Open());
+
+            MBInformationManager.ShowMultiSelectionInquiry(data);
+        }
+
+        private static void OnPartyRolesConfirmed(List<InquiryElement> selected)
+        {
+            if (selected == null || selected.Count == 0)
+            {
+                OpenPartyRoles();
+                return;
+            }
+
+            object identifier = selected[0].Identifier;
+            if (Equals(identifier, ApplyPartyRolesId))
+            {
+                int changed = RoleService != null ? RoleService.ApplyRecommendation() : 0;
+                InformationManager.DisplayMessage(new InformationMessage(
+                    changed > 0
+                        ? "Companion Suite: reassigned " + changed + " party role(s)."
+                        : "Companion Suite: party roles already optimal.",
+                    Colors.Green));
+            }
+            else if (Equals(identifier, ToggleAutoRolesId))
+            {
+                ToggleRoleAutomation();
+            }
+
+            OpenPartyRoles();
+        }
+
+        /// <summary>
+        /// Party roles are a party-wide concern, so the automation switch is flipped for every managed
+        /// hero at once rather than pretending it is a per-hero setting.
+        /// </summary>
+        private static void ToggleRoleAutomation()
+        {
+            CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
+            if (behavior == null)
+            {
+                return;
+            }
+
+            bool turnOn = !AnyRoleAutomationOn(behavior);
+            foreach (Hero hero in behavior.ManagedHeroes())
+            {
+                CompanionProfile profile = behavior.GetProfile(hero);
+                profile.PartyRoleAutomation = turnOn ? AutomationLevel.Auto : AutomationLevel.Off;
+                behavior.SetProfile(hero, profile);
+            }
+        }
+
+        private static bool AnyRoleAutomationOn(CompanionSuiteBehavior behavior)
+        {
+            foreach (Hero hero in behavior.ManagedHeroes())
+            {
+                if (behavior.GetProfile(hero).PartyRoleAutomation == AutomationLevel.Auto)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string HeroName(string heroId)
+        {
+            foreach (Hero hero in AllRoleHeroes())
+            {
+                if (hero.StringId == heroId)
+                {
+                    return hero.Name.ToString();
+                }
+            }
+
+            return heroId;
+        }
+
+        private static IEnumerable<Hero> AllRoleHeroes()
+        {
+            CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
+            if (behavior != null)
+            {
+                foreach (Hero hero in behavior.ManagedHeroes())
+                {
+                    yield return hero;
+                }
+            }
+
+            if (Hero.MainHero != null)
+            {
+                yield return Hero.MainHero;
+            }
+        }
+
+        private static IEnumerable<PartySupportRole> AllSupportRoles()
+        {
+            yield return PartySupportRole.Scout;
+            yield return PartySupportRole.Quartermaster;
+            yield return PartySupportRole.Engineer;
+            yield return PartySupportRole.Surgeon;
+        }
+
+        private static string RoleLabel(PartySupportRole role)
+        {
+            switch (role)
+            {
+                case PartySupportRole.Scout: return "Scout";
+                case PartySupportRole.Quartermaster: return "Quartermaster";
+                case PartySupportRole.Engineer: return "Engineer";
+                case PartySupportRole.Surgeon: return "Surgeon";
+                default: return role.ToString();
             }
         }
 
@@ -71,14 +287,22 @@ namespace CompanionSuite.UI
                 return;
             }
 
+            CompanionProfile current = behavior.GetProfile(hero);
+            bool autoEquip = current.EquipAutomation == AutomationLevel.Auto;
+
             var elements = new List<InquiryElement>
             {
-                new InquiryElement(ResetToAutoId, "Automatic (use suggestion)", null, true,
+                new InquiryElement(EquipNowId, "> Equip now from party inventory", null, true,
+                    "Immediately fills this hero's battle equipment with the best usable gear in the party inventory."),
+                new InquiryElement(ToggleAutoEquipId,
+                    autoEquip ? "> Auto-equip: ON (turn off)" : "> Auto-equip: OFF (turn on)", null, true,
+                    "When on, this hero is re-equipped automatically whenever you open the inventory screen."),
+                new InquiryElement(ResetToAutoId, "Role: Automatic (use suggestion)", null, true,
                     "Suggested: " + behavior.SuggestArchetype(hero).Reason),
             };
             foreach (CombatArchetype archetype in AssignableArchetypes())
             {
-                elements.Add(new InquiryElement(archetype, ArchetypeDisplay.Label(archetype), null, true, null));
+                elements.Add(new InquiryElement(archetype, "Role: " + ArchetypeDisplay.Label(archetype), null, true, null));
             }
 
             var data = new MultiSelectionInquiryData(
@@ -110,6 +334,17 @@ namespace CompanionSuite.UI
             {
                 profile.SetManualArchetype(archetype);
             }
+            else if (Equals(identifier, EquipNowId))
+            {
+                EquipNow(hero);
+                return;
+            }
+            else if (Equals(identifier, ToggleAutoEquipId))
+            {
+                profile.EquipAutomation = profile.EquipAutomation == AutomationLevel.Auto
+                    ? AutomationLevel.Off
+                    : AutomationLevel.Auto;
+            }
             else
             {
                 // Reset to automatic: drop the pin and re-apply the current suggestion immediately.
@@ -118,6 +353,17 @@ namespace CompanionSuite.UI
             }
 
             behavior.SetProfile(hero, profile);
+            Open();
+        }
+
+        /// <summary>Equip one hero on demand and report what changed, then return to the roster.</summary>
+        private static void EquipNow(Hero hero)
+        {
+            int changed = EquipService != null ? EquipService.EquipNow(hero) : 0;
+            string message = changed > 0
+                ? hero.Name + ": updated " + changed + " equipment slots."
+                : hero.Name + ": nothing better found in the party inventory.";
+            InformationManager.DisplayMessage(new InformationMessage(message, Colors.Green));
             Open();
         }
 

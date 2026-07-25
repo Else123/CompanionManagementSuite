@@ -22,6 +22,8 @@
   <ItemGroup>
     <Compile Include="..\..\src\Core\*.cs" LinkBase="Core" />
     <Compile Include="..\..\src\Suitability\*.cs" LinkBase="Suitability" />
+    <Compile Include="..\..\src\Equip\*.cs" LinkBase="Equip" />
+    <Compile Include="..\..\src\PartyRoles\*.cs" LinkBase="PartyRoles" />
   </ItemGroup>
 
 </Project>
