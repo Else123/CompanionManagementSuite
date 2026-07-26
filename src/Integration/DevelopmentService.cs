@@ -34,15 +34,25 @@ namespace CompanionSuite.Integration
         /// <summary>What the suite would change for a hero, without changing anything.</summary>
         public IReadOnlyList<string> Preview(Hero hero)
         {
-            return hero == null
-                ? new List<string>()
-                : _applier.Preview(hero, ArchetypeOf(hero));
+            return CanDevelop(hero)
+                ? _applier.Preview(hero, ArchetypeOf(hero))
+                : new List<string>();
+        }
+
+        /// <summary>
+        /// Whether development may touch this hero at all. The player hero is excluded even on an
+        /// explicit command: spending your own focus and attribute points along an archetype policy
+        /// cannot be undone in a save, and building your own character is the player's job.
+        /// </summary>
+        public static bool CanDevelop(Hero hero)
+        {
+            return HeroEligibility.IsManageable(hero) && hero != Hero.MainHero;
         }
 
         /// <summary>Develop one hero on explicit player command, whatever the automation level.</summary>
         public int DevelopNow(Hero hero)
         {
-            if (hero == null)
+            if (!CanDevelop(hero))
             {
                 return 0;
             }

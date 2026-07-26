@@ -31,6 +31,7 @@ namespace CompanionSuite.Integration
         {
             var candidates = new List<RoleCandidate>();
             var byId = new Dictionary<string, Hero>();
+            var unmanagedRoles = new Dictionary<string, int>();
 
             foreach (Hero hero in Heroes())
             {
@@ -42,9 +43,10 @@ namespace CompanionSuite.Integration
 
                 byId[id] = hero;
                 candidates.Add(new RoleCandidate(id, new HeroStatsAdapter(hero)));
+                unmanagedRoles[id] = PartyRoleGateway.UnmanagedRolesHeldBy(hero);
             }
 
-            return _advisor.Assign(candidates, PartyRoleGateway.MaxRolesPerHero());
+            return _advisor.Assign(candidates, PartyRoleGateway.MaxRolesPerHero(), unmanagedRoles);
         }
 
         /// <summary>Apply the recommendation; returns how many roles actually changed hands.</summary>
@@ -143,14 +145,21 @@ namespace CompanionSuite.Integration
             return false;
         }
 
+        /// <summary>
+        /// Only heroes actually travelling with the player can hold a party role - a governor in a
+        /// distant town or a hero leading their own party would occupy a slot without contributing.
+        /// </summary>
         private IEnumerable<Hero> Heroes()
         {
             foreach (Hero hero in _behavior.ManagedHeroes())
             {
-                yield return hero;
+                if (HeroEligibility.IsInMainParty(hero))
+                {
+                    yield return hero;
+                }
             }
 
-            if (Hero.MainHero != null)
+            if (HeroEligibility.IsInMainParty(Hero.MainHero))
             {
                 yield return Hero.MainHero;
             }

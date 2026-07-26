@@ -43,9 +43,18 @@ namespace CompanionSuite.PartyRoles
         /// </summary>
         /// <param name="candidates">Heroes available for assignment.</param>
         /// <param name="maxRolesPerHero">Vanilla cap on roles per hero; values below 1 are treated as 1.</param>
+        /// <param name="rolesAlreadyHeld">
+        /// Per hero, how many party roles they hold that this advisor does **not** manage - notably the
+        /// War Sails first mate and navigator, which count toward vanilla's cap all the same. Those
+        /// consume cap that is not available for scout, quartermaster, engineer or surgeon; without
+        /// them the advisor would push a hero past the cap and vanilla would silently drop one of the
+        /// hero's existing roles. The four managed roles must not be counted here: they are being
+        /// re-planned, so counting them would double up. May be null.
+        /// </param>
         public IReadOnlyList<RoleAssignment> Assign(
             IReadOnlyList<RoleCandidate> candidates,
-            int maxRolesPerHero)
+            int maxRolesPerHero,
+            IReadOnlyDictionary<string, int> rolesAlreadyHeld = null)
         {
             var result = new List<RoleAssignment>();
             if (candidates == null || candidates.Count == 0)
@@ -84,7 +93,18 @@ namespace CompanionSuite.PartyRoles
             });
 
             var filledRoles = new HashSet<PartySupportRole>();
+
+            // Seed with what each hero already holds, so the cap is measured against the live state
+            // rather than against this recommendation alone.
             var rolesPerHero = new Dictionary<string, int>();
+            if (rolesAlreadyHeld != null)
+            {
+                foreach (KeyValuePair<string, int> held in rolesAlreadyHeld)
+                {
+                    rolesPerHero[held.Key] = held.Value;
+                }
+            }
+
             foreach (RoleAssignment pair in pairs)
             {
                 if (filledRoles.Contains(pair.Role))

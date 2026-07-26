@@ -92,22 +92,31 @@ namespace CompanionSuite.Integration
             }
 
             int spent = 0;
-            // Re-ask after every point: the cap may be reached mid-way, moving investment to the
-            // next skill in the archetype's priority order.
-            while (developer.UnspentFocusPoints > 0)
+
+            // Bounded by the points available when we started: vanilla does decrement them, but a
+            // loop that depends on engine state to terminate would hang the game if that ever changed
+            // (another mod patching AddFocus, a cost of zero).
+            int budget = developer.UnspentFocusPoints;
+
+            // Skills vanilla refuses are set aside rather than ending the pass - a later priority may
+            // still be affordable. Re-asking each round also handles the cap being reached mid-way.
+            var refused = new HashSet<string>();
+
+            for (int guard = 0; guard < budget && developer.UnspentFocusPoints > 0; guard++)
             {
-                string skillId = _advisor.NextFocusSkill(archetype, CurrentFocus(hero), settings.FocusCapPerSkill);
+                string skillId = NextAllowedFocusSkill(hero, archetype, settings, refused);
                 if (skillId == null)
                 {
-                    SuiteLog.Detail("no focus target left - all priority skills at the cap");
+                    SuiteLog.Detail("no focus target left - priority skills are at the cap or refused");
                     break;
                 }
 
                 SkillObject skill = HeroStatsAdapter.SkillFor(skillId);
                 if (skill == null || !developer.CanAddFocusToSkill(skill))
                 {
-                    SuiteLog.Detail("vanilla refuses more focus on " + skillId + " - stopping");
-                    break;
+                    SuiteLog.Detail("vanilla refuses more focus on " + skillId + " - trying the next priority");
+                    refused.Add(skillId);
+                    continue;
                 }
 
                 int before = developer.GetFocus(skill);
@@ -118,6 +127,24 @@ namespace CompanionSuite.Integration
             }
 
             return spent;
+        }
+
+        /// <summary>Next priority skill that is neither capped nor already refused by vanilla.</summary>
+        private string NextAllowedFocusSkill(
+            Hero hero,
+            CombatArchetype archetype,
+            DevelopmentSettings settings,
+            HashSet<string> refused)
+        {
+            Dictionary<string, int> focus = CurrentFocus(hero);
+
+            // Treat refused skills as if they were capped, so the advisor moves past them.
+            foreach (string skillId in refused)
+            {
+                focus[skillId] = settings.FocusCapPerSkill;
+            }
+
+            return _advisor.NextFocusSkill(archetype, focus, settings.FocusCapPerSkill);
         }
 
         private int SpendAttributes(Hero hero, HeroDeveloper developer, CombatArchetype archetype, DevelopmentSettings settings)
@@ -135,13 +162,18 @@ namespace CompanionSuite.Integration
             }
 
             int spent = 0;
-            while (developer.UnspentAttributePoints > 0)
+
+            // Same reasoning as focus: bound the loop by the starting budget so it cannot depend on
+            // engine state to terminate.
+            int budget = developer.UnspentAttributePoints;
+
+            for (int guard = 0; guard < budget && developer.UnspentAttributePoints > 0; guard++)
             {
                 int before = hero.GetAttributeValue(attribute);
                 developer.AddAttribute(attribute, 1);
                 if (hero.GetAttributeValue(attribute) == before)
                 {
-                    // Vanilla declined (cap reached); stop rather than spin.
+                    // Vanilla declined (attribute cap reached); stop rather than spin.
                     SuiteLog.Detail("attribute " + attribute.Name + " did not increase - stopping");
                     break;
                 }
@@ -201,6 +233,17 @@ namespace CompanionSuite.Integration
 
                 if (!hero.GetPerkValue(perk))
                 {
+                    continue;
+                }
+
+                // Only genuine milestone pairs qualify: the two perks must point at each other and
+                // share a milestone. Without this an asymmetric chain (A -> B, B -> C at a higher
+                // milestone) could hand out perks the player never chose, and that cannot be undone.
+                if (perk.AlternativePerk.AlternativePerk != perk
+                    || (int)perk.AlternativePerk.RequiredSkillValue != (int)perk.RequiredSkillValue)
+                {
+                    SuiteLog.Trace("skipping asymmetric perk pair " + perk.StringId
+                        + " -> " + perk.AlternativePerk.StringId);
                     continue;
                 }
 

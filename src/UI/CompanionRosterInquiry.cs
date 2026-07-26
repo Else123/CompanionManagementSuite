@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using CompanionSuite.Assignments;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
@@ -25,6 +27,9 @@ namespace CompanionSuite.UI
         private const string ToggleAutoEquipId = "__toggle_auto_equip__";
         private const string EquipAllId = "__equip_all__";
         private const string PartyRolesId = "__party_roles__";
+        private const string GovernorsId = "__governors__";
+        private const string ClanPartiesId = "__clan_parties__";
+        private const string ApplyGovernorsId = "__apply_governors__";
         private const string DevelopNowId = "__develop_now__";
         private const string CycleDevelopmentId = "__cycle_development__";
         private const string ToggleIrreversibleId = "__toggle_irreversible__";
@@ -40,6 +45,12 @@ namespace CompanionSuite.UI
         /// <summary>Set during module init; spends development points from the roster UI.</summary>
         public static DevelopmentService DevelopmentService { get; set; }
 
+        /// <summary>Set during module init; assigns governors from the roster UI.</summary>
+        public static GovernorService GovernorService { get; set; }
+
+        /// <summary>Set during module init; suggests clan party leaders from the roster UI.</summary>
+        public static ClanPartyService ClanPartyService { get; set; }
+
         public static void Open()
         {
             CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
@@ -54,6 +65,11 @@ namespace CompanionSuite.UI
                     "Equips every companion and family member - and your own hero - from the party inventory."),
                 new InquiryElement(PartyRolesId, "> Party roles (scout, quartermaster, ...)", null, true,
                     "Review who holds each party support role and assign the best-suited hero."),
+                new InquiryElement(GovernorsId, "> Governors", null, true,
+                    "Review who governs your settlements and assign the best-suited hero."),
+                new InquiryElement(ClanPartiesId, "> Clan parties" + FreeSlotSuffix(), null, true,
+                    "Companions who could lead a party of their own while slots are free. Nothing is created "
+                    + "without your say-so."),
             };
             foreach (Hero hero in behavior.ManagedHeroes())
             {
@@ -95,6 +111,14 @@ namespace CompanionSuite.UI
             else if (Equals(identifier, PartyRolesId))
             {
                 OpenPartyRoles();
+            }
+            else if (Equals(identifier, GovernorsId))
+            {
+                OpenGovernors();
+            }
+            else if (Equals(identifier, ClanPartiesId))
+            {
+                OpenClanParties();
             }
             else if (Equals(identifier, EquipAllId))
             {
@@ -299,15 +323,22 @@ namespace CompanionSuite.UI
 
             var elements = new List<InquiryElement>
             {
-                new InquiryElement(EquipNowId, "> Equip now from party inventory", null, true,
-                    "Immediately fills this hero's battle equipment with the best usable gear in the party inventory."),
+                new InquiryElement(EquipNowId, "> Equip now from party inventory", null,
+                    AutoEquipService.CanEquip(hero),
+                    AutoEquipService.CanEquip(hero)
+                        ? "Immediately fills this hero's battle equipment with the best usable gear in the party inventory."
+                        : "This hero is not travelling with your party, so the party inventory cannot reach them."),
                 new InquiryElement(ToggleAutoEquipId,
                     autoEquip ? "> Auto-equip: ON (turn off)" : "> Auto-equip: OFF (turn on)", null, true,
                     "When on, this hero is re-equipped automatically whenever you open the inventory screen."),
-                new InquiryElement(DevelopNowId, "> Development: apply now", null, true,
-                    DevelopmentHint(hero)),
+                new InquiryElement(DevelopNowId, "> Development: apply now", null,
+                    Integration.DevelopmentService.CanDevelop(hero),
+                    Integration.DevelopmentService.CanDevelop(hero)
+                        ? DevelopmentHint(hero)
+                        : "Your own hero is never developed by the suite - building your character is your call."),
                 new InquiryElement(CycleDevelopmentId,
-                    "> Auto-development: " + current.DevelopmentAutomation + " (change)", null, true,
+                    "> Auto-development: " + current.DevelopmentAutomation + " (change)", null,
+                    Integration.DevelopmentService.CanDevelop(hero),
                     "Off - never touched. Suggest - proposals are written to the log only. Auto - points are "
                     + "spent automatically, which cannot be undone in a save."),
                 new InquiryElement(ResetToAutoId, "Role: Automatic (use suggestion)", null, true,
@@ -392,6 +423,208 @@ namespace CompanionSuite.UI
                 : hero.Name + ": nothing better found in the party inventory.";
             InformationManager.DisplayMessage(new InformationMessage(message, Colors.Green));
             Open();
+        }
+
+        /// <summary>
+        /// Shows each owned settlement with its governor and the suite's pick. Applying is explicit:
+        /// a new governor has to travel there, so this never happens as a side effect.
+        /// </summary>
+        private static void OpenGovernors()
+        {
+            if (GovernorService == null)
+            {
+                return;
+            }
+
+            var recommended = new Dictionary<string, GovernorAssignment>();
+            foreach (GovernorAssignment assignment in GovernorService.Recommend())
+            {
+                recommended[assignment.SettlementId] = assignment;
+            }
+
+            var elements = new List<InquiryElement>
+            {
+                new InquiryElement(ApplyGovernorsId, "> Assign best-suited governors now", null, true,
+                    "Sends the proposed heroes to govern. They leave your party and travel there."),
+            };
+
+            IReadOnlyList<Settlement> settlements = GovernorService.OwnedSettlements();
+            foreach (Settlement settlement in settlements)
+            {
+                Hero holder = GovernorService.CurrentGovernor(settlement);
+                string current = holder != null ? holder.Name.ToString() : "nobody";
+                recommended.TryGetValue(settlement.StringId, out GovernorAssignment pick);
+
+                string title = settlement.Name + ": " + current;
+                string hint;
+                if (pick == null)
+                {
+                    hint = "No suitable hero found.";
+                }
+                else if (holder != null && holder.StringId == pick.HeroId)
+                {
+                    hint = "Best fit already assigned (" + pick.Reason + ").";
+                }
+                else
+                {
+                    hint = "Suggested: " + HeroName(pick.HeroId) + " (" + pick.Reason + ").";
+                    title += "   -> " + HeroName(pick.HeroId);
+                }
+
+                elements.Add(new InquiryElement(settlement.StringId, title, null, false, hint));
+            }
+
+            var data = new MultiSelectionInquiryData(
+                "Governors",
+                settlements.Count > 0
+                    ? "Arrows mark a better-suited hero for that settlement."
+                    : "Your clan owns no settlements yet.",
+                elements,
+                true,
+                0,
+                1,
+                "Select",
+                "Back",
+                OnGovernorsConfirmed,
+                _ => Open());
+
+            MBInformationManager.ShowMultiSelectionInquiry(data);
+        }
+
+        private static void OnGovernorsConfirmed(List<InquiryElement> selected)
+        {
+            if (selected != null && selected.Count > 0 && Equals(selected[0].Identifier, ApplyGovernorsId))
+            {
+                int changed = GovernorService != null ? GovernorService.ApplyRecommendation() : 0;
+                InformationManager.DisplayMessage(new InformationMessage(
+                    changed > 0
+                        ? "Companion Suite: reassigned " + changed + " governor(s)."
+                        : "Companion Suite: governors already optimal.",
+                    Colors.Green));
+            }
+
+            OpenGovernors();
+        }
+
+        private static string FreeSlotSuffix()
+        {
+            if (ClanPartyService == null)
+            {
+                return string.Empty;
+            }
+
+            int free = ClanPartyService.FreeSlots();
+            return free > 0 ? "  (" + free + " slot(s) free)" : "  (no free slots)";
+        }
+
+        /// <summary>
+        /// Lists companions who could take a free party slot. Creating one is always an explicit
+        /// choice - it costs gold now and wages from then on - so the confirmation says so plainly.
+        /// </summary>
+        private static void OpenClanParties()
+        {
+            if (ClanPartyService == null)
+            {
+                return;
+            }
+
+            int free = ClanPartyService.FreeSlots();
+            IReadOnlyList<GovernorScore> suggestions = ClanPartyService.Suggestions();
+
+            var elements = new List<InquiryElement>();
+            foreach (GovernorScore suggestion in suggestions)
+            {
+                elements.Add(new InquiryElement(suggestion.HeroId,
+                    HeroName(suggestion.HeroId) + "  -  " + suggestion.Reason, null, true,
+                    "Select to send " + HeroName(suggestion.HeroId) + " off to lead their own party."));
+            }
+
+            string description;
+            if (free <= 0)
+            {
+                description = "Your clan already fields as many parties as its tier allows ("
+                    + ClanPartyService.ActivePartyCount() + " / " + ClanPartyService.PartyLimit() + ").";
+            }
+            else if (elements.Count == 0)
+            {
+                description = free + " slot(s) free, but no companion is both available and capable of "
+                    + "leading. Governors and party-role holders are left where they are.";
+            }
+            else
+            {
+                description = free + " of " + ClanPartyService.PartyLimit()
+                    + " party slot(s) free. Pick a companion to lead one.";
+            }
+
+            var data = new MultiSelectionInquiryData(
+                "Clan Parties",
+                description,
+                elements,
+                true,
+                0,
+                1,
+                "Select",
+                "Back",
+                OnClanPartyConfirmed,
+                _ => Open());
+
+            MBInformationManager.ShowMultiSelectionInquiry(data);
+        }
+
+        private static void OnClanPartyConfirmed(List<InquiryElement> selected)
+        {
+            if (selected == null || selected.Count == 0 || ClanPartyService == null)
+            {
+                Open();
+                return;
+            }
+
+            var heroId = selected[0].Identifier as string;
+            Hero hero = FindManagedHero(heroId);
+            if (hero == null)
+            {
+                Open();
+                return;
+            }
+
+            InformationManager.ShowInquiry(new InquiryData(
+                "Send " + hero.Name + " to lead a party?",
+                hero.Name + " leaves your party and takes command of their own.\n\n"
+                + "This costs gold to raise troops and adds their wages permanently. "
+                + "You can disband the party later, but the spent gold is gone.",
+                true,
+                true,
+                "Send",
+                "Cancel",
+                () =>
+                {
+                    bool created = ClanPartyService.CreatePartyFor(hero);
+                    InformationManager.DisplayMessage(new InformationMessage(
+                        created
+                            ? "Companion Suite: " + hero.Name + " now leads their own party."
+                            : "Companion Suite: could not create a party for " + hero.Name + ".",
+                        created ? Colors.Green : Colors.Red));
+                    Open();
+                },
+                () => OpenClanParties()));
+        }
+
+        private static Hero FindManagedHero(string heroId)
+        {
+            if (heroId == null)
+            {
+                return null;
+            }
+
+            foreach (Hero hero in AllRoleHeroes())
+            {
+                if (hero.StringId == heroId)
+                {
+                    return hero;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>Off -> Suggest -> Auto -> Off. Suggest is the safe middle for irreversible changes.</summary>

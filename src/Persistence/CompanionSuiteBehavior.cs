@@ -46,6 +46,7 @@ namespace CompanionSuite.Persistence
             {
                 SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
                 SuiteLog.Kv("stored profiles", _profiles.Count);
+                PruneStaleProfiles();
                 RefreshSuggestions();
                 LogRoster();
                 SuiteLog.EndSection();
@@ -85,7 +86,7 @@ namespace CompanionSuite.Persistence
             var seen = new HashSet<Hero>();
             foreach (Hero hero in clan.Heroes)
             {
-                if (hero != null && hero.IsAlive && seen.Add(hero))
+                if (HeroEligibility.IsManageable(hero) && seen.Add(hero))
                 {
                     yield return hero;
                 }
@@ -93,7 +94,7 @@ namespace CompanionSuite.Persistence
 
             foreach (Hero hero in clan.Companions)
             {
-                if (hero != null && hero.IsAlive && seen.Add(hero))
+                if (HeroEligibility.IsManageable(hero) && seen.Add(hero))
                 {
                     yield return hero;
                 }
@@ -125,6 +126,32 @@ namespace CompanionSuite.Persistence
             }
 
             _profiles[hero] = CompanionProfileData.FromDomain(profile);
+        }
+
+        /// <summary>
+        /// Drop profiles of heroes who died or left the clan. The store is keyed by Hero and only ever
+        /// written, so without this it grows in the save forever.
+        /// </summary>
+        private void PruneStaleProfiles()
+        {
+            var stale = new List<Hero>();
+            foreach (KeyValuePair<Hero, CompanionProfileData> entry in _profiles)
+            {
+                if (entry.Key == null || !entry.Key.IsAlive)
+                {
+                    stale.Add(entry.Key);
+                }
+            }
+
+            foreach (Hero hero in stale)
+            {
+                _profiles.Remove(hero);
+            }
+
+            if (stale.Count > 0)
+            {
+                SuiteLog.Line("pruned " + stale.Count + " profile(s) of departed heroes");
+            }
         }
 
         /// <summary>Refresh the suggested archetype for every managed hero, respecting manual overrides.</summary>

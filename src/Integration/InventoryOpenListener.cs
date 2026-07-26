@@ -1,3 +1,4 @@
+using CompanionSuite.Diagnostics;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -27,6 +28,20 @@ namespace CompanionSuite.Integration
         }
 
         public void OnPushState(GameState gameState, bool isTopGameState)
+        {
+            // An exception escaping a game-state listener crashes the screen transition, so nothing
+            // may leak out of here - not even from the message calls.
+            try
+            {
+                OnInventoryOpened(gameState);
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("inventory-open pass", ex);
+            }
+        }
+
+        private void OnInventoryOpened(GameState gameState)
         {
             if (!(gameState is InventoryState))
             {

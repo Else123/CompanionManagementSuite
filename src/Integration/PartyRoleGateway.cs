@@ -47,7 +47,37 @@ namespace CompanionSuite.Integration
             }
 
             party.SetHeroPartyRole(hero, vanillaRole);
-            return true;
+
+            // Vanilla can refuse or reroute an assignment (role cap, hero not eligible), so report
+            // what actually happened rather than assuming the call took effect.
+            return party.GetRoleHolder(vanillaRole) == hero;
+        }
+
+        /// <summary>
+        /// Party roles the hero holds that the suite does not manage - the War Sails first mate and
+        /// navigator. They consume vanilla's per-hero role cap, so the advisor has to know about them
+        /// or it will push a hero over the cap and have one of these silently dropped.
+        /// </summary>
+        public static int UnmanagedRolesHeldBy(Hero hero)
+        {
+            MobileParty party = MobileParty.MainParty;
+            if (party == null || hero == null)
+            {
+                return 0;
+            }
+
+            int held = 0;
+            if (party.GetRoleHolder(PartyRole.FirstMate) == hero)
+            {
+                held++;
+            }
+
+            if (party.GetRoleHolder(PartyRole.Navigator) == hero)
+            {
+                held++;
+            }
+
+            return held;
         }
 
         /// <summary>

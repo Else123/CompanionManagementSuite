@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -77,6 +77,15 @@
       <HintPath>$(McmBinPath)\MCMv5.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <!-- UIExtenderEx - inline role badges in vanilla screens; optional at runtime. -->
+    <Reference Include="Bannerlord.UIExtenderEx">
+      <HintPath>$(UixBinPath)\Bannerlord.UIExtenderEx.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.CampaignSystem.ViewModelCollection">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.CampaignSystem.ViewModelCollection.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="CompanionSuiteSubModule.cs" />
@@ -87,6 +96,9 @@
     <Compile Include="PartyRoles\*.cs" />
     <Compile Include="Development\*.cs" />
     <Compile Include="Config\*.cs" />
+    <Compile Include="Assignments\*.cs" />
+    <Compile Include="Lords\*.cs" />
+    <Compile Include="Building\*.cs" />
     <Compile Include="Integration\*.cs" />
     <Compile Include="Persistence\*.cs" />
     <Compile Include="UI\*.cs" />
@@ -109,3 +121,4 @@
     <Message Text="Deployed Companion Management Suite to $(ModOutputPath)" Importance="high" />
   </Target>
 </Project>
+

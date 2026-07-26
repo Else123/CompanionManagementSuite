@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     Unit tests for the engine-free core. The Core and Suitability sources use only System,
@@ -25,6 +25,12 @@
     <Compile Include="..\..\src\Equip\*.cs" LinkBase="Equip" />
     <Compile Include="..\..\src\PartyRoles\*.cs" LinkBase="PartyRoles" />
     <Compile Include="..\..\src\Development\*.cs" LinkBase="Development" />
+    <Compile Include="..\..\src\Assignments\*.cs" LinkBase="Assignments" />
+    <Compile Include="..\..\src\Lords\*.cs" LinkBase="Lords" />
+    <Compile Include="..\..\src\Building\*.cs" LinkBase="Building" />
+    <!-- Only the engine-free part of UI: the rest of that folder talks to TaleWorlds/UIExtenderEx. -->
+    <Compile Include="..\..\src\UI\RoleBadge.cs" Link="UI\RoleBadge.cs" />
   </ItemGroup>
 
 </Project>
+

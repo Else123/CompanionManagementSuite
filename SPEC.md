@@ -207,15 +207,34 @@ facets default to `Suggest`.
   (development allowed for family). Governor/caravan likewise. Cheap once backbone exists.
   Wanderer-companion vs blood-family distinction -> open decision #8.
 
-### Domain 5 - Lords/AI (design now, impl Phase 2)
+### Domain 5 - Lords/AI (IMPLEMENTED)
 
-- Anchor: **`EquipmentSelectionModel`** (CampaignSystem) [V-BIN] - the GameModel choosing equipment
-  rosters for heroes. Override via own `GameModel` registered in `InitializeGameStarter`
-  (`gameStarter.AddModel`) [A]. **No inventory** -> intervene at generation time. Culture pools via
-  `MBEquipmentRoster`/`CharacterObject.AllEquipments` [A].
-- Same role logic (archetype from skills) biases equipment selection.
-- **Very large blast radius** (all NPC lords, performance, culture pools) -> behind flag, default off, Phase 2.
-- [OPEN]: `EquipmentSelectionModel` method names/signatures (`GetEquipmentRostersFor...` absent) -> decompile.
+Decompiling corrected an assumption made during design: `EquipmentSelectionModel` is **not** a general
+"lords get equipment" hook. It only covers life events - `GetEquipmentForHeroComeOfAge`,
+`GetEquipmentForHeroReachesTeenAge`, `GetEquipmentForInitialChildrenGeneration`,
+`GetEquipmentForDeliveredOffspring`, `GetEquipmentsForChangingRuler`,
+`GetEquipmentForCompanionWhenTurningToLord`. The only vanilla consumer is
+`NPCEquipmentsCampaignBehavior`, which reacts to `RulingClanChanged` alone.
+
+The real weakness is inside `DefaultEquipmentSelectionModel.GetSuitableEquipmentSet`: it collects the
+culture-appropriate lord templates and then calls **`GetRandomElement()`**. A lord's kit is therefore
+unrelated to their skills - a hero with high Bow can be handed a lance and no bow. There is no vanilla
+mechanism that ever improves a lord's gear as they grow.
+
+Implemented as `RoleAwareEquipmentSelectionModel : DefaultEquipmentSelectionModel`:
+- Keeps vanilla's candidate pool (same culture + `EquipmentCategories` filtering, including
+  `IsFemaleTemplate`) and replaces only the random draw with a role-scored pick.
+- Scoring is the engine-free `EquipmentSetScorer`: a set missing the role's defining weapon scores
+  zero, so a mismatch never beats a real fit; ammunition, mount and sidearm add weight.
+- Archetype comes from the same `CombatArchetypeAdvisor` used for companions - one brain, two anchors.
+- Subclasses the vanilla model rather than the abstract base, so vanilla stays the fallback whenever
+  the feature is off, the hero is the player, or nothing scores above zero. Registered via
+  `campaignStarter.AddModel`.
+- MCM toggle "Role-aware lord equipment", default on. It changes *fit*, not power level: lords draw
+  from exactly the same templates as before.
+
+Still not done: periodically re-equipping lords who already exist. That would need a new behavior and
+has a far larger blast radius; the model only acts when the game itself generates equipment.
 
 ## 5. UI strategy
 

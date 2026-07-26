@@ -21,5 +21,11 @@ namespace CompanionSuite.Suitability
         public const string Steward = "Steward";
         public const string Engineering = "Engineering";
         public const string Medicine = "Medicine";
+
+        // Governing skills.
+        public const string Leadership = "Leadership";
+        public const string Charm = "Charm";
+        public const string Trade = "Trade";
+        public const string Tactics = "Tactics";
     }
 }

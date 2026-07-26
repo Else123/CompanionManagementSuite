@@ -33,6 +33,9 @@ namespace CompanionSuite
         {
             base.OnSubModuleLoad();
             SuiteLog.Start(ModuleVersion);
+
+            // Mixins must be registered before any screen is built, hence at module load.
+            UiExtensionBridge.Register();
         }
 
         protected override void OnSubModuleUnloaded()
@@ -97,6 +100,11 @@ namespace CompanionSuite
             if (game.GameType is Campaign && gameStarterObject is CampaignGameStarter campaignStarter)
             {
                 AddBehaviors(campaignStarter);
+
+                // Replaces vanilla's random draw from the lord equipment templates with a role-scored
+                // pick. Extends the vanilla model, so its behaviour stays available as the fallback.
+                campaignStarter.AddModel(new RoleAwareEquipmentSelectionModel());
+                SuiteLog.Line("role-aware lord equipment model registered");
             }
         }
 
@@ -113,7 +121,10 @@ namespace CompanionSuite
             CompanionRosterInquiry.EquipService = _equipService;
             CompanionRosterInquiry.RoleService = _roleService;
             CompanionRosterInquiry.DevelopmentService = _developmentService;
-            SuiteLog.Line("behaviors registered; equip, role and development services ready");
+            CompanionRosterInquiry.GovernorService = new GovernorService(behavior);
+            CompanionRosterInquiry.ClanPartyService = new ClanPartyService(behavior);
+            campaignStarter.AddBehavior(new AutoBuildBehavior());
+            SuiteLog.Line("behaviors registered; equip, role, development and governor services ready");
         }
 
         /// <summary>

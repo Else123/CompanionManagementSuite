@@ -88,6 +88,36 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void RolesHeldOutsideTheManagedSet_ConsumeTheCap()
+        {
+            // The hero already holds a War Sails role (first mate or navigator). With a cap of one,
+            // giving them a managed role too would make vanilla silently drop the naval one, so they
+            // must be passed over in favour of the weaker candidate.
+            var candidates = new List<RoleCandidate>
+            {
+                Candidate("navigator", (Skills.Scouting, 200)),
+                Candidate("spare", (Skills.Scouting, 60)),
+            };
+            var held = new Dictionary<string, int> { { "navigator", 1 } };
+
+            var result = _advisor.Assign(candidates, 1, held);
+
+            Assert.Equal("spare", HolderOf(result, PartySupportRole.Scout));
+            Assert.DoesNotContain(result, a => a.HeroId == "navigator");
+        }
+
+        [Fact]
+        public void HigherCap_StillAllowsAHeroWithAnUnmanagedRole()
+        {
+            var candidates = new List<RoleCandidate> { Candidate("navigator", (Skills.Scouting, 200)) };
+            var held = new Dictionary<string, int> { { "navigator", 1 } };
+
+            var result = _advisor.Assign(candidates, 2, held);
+
+            Assert.Equal("navigator", HolderOf(result, PartySupportRole.Scout));
+        }
+
+        [Fact]
         public void EnoughHeroes_FillEveryRoleEvenUnderACapOfOne()
         {
             var candidates = new List<RoleCandidate>

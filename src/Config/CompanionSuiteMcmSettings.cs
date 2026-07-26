@@ -1,4 +1,4 @@
-using CompanionSuite.Development;
+﻿using CompanionSuite.Development;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using MCM.Abstractions.Attributes;
@@ -15,7 +15,9 @@ namespace CompanionSuite.Config
     {
         private const string DevelopmentGroup = "1. Development";
         private const string PerksGroup = "2. Perk excellence";
-        private const string DiagnosticsGroup = "3. Diagnostics";
+        private const string SettlementsGroup = "3. Settlements";
+        private const string LordsGroup = "4. Lords";
+        private const string DiagnosticsGroup = "5. Diagnostics";
 
         public override string Id => "CompanionManagementSuite_v1";
 
@@ -69,12 +71,35 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(PerksGroup, GroupOrder = 1)]
         public bool ExcludeDoctorsOath { get; set; } = true;
 
-        // --- 3. Diagnostics --------------------------------------------------
+        // --- 3. Settlements --------------------------------------------------
+
+        [SettingPropertyBool("Keep settlements building", Order = 0, RequireRestart = false,
+            HintText = "When one of your settlements has nothing queued, start the next sensible project and "
+                       + "tell you what and why. It never touches a queue you filled yourself - only an empty one.")]
+        [SettingPropertyGroup(SettlementsGroup, GroupOrder = 2)]
+        public bool AutoBuild { get; set; } = true;
+
+        // --- 4. Lords --------------------------------------------------------
+
+        [SettingPropertyBool("Role-aware lord equipment", Order = 0, RequireRestart = false,
+            HintText = "Vanilla picks a lord's gear at random from the culture templates, so their kit often "
+                       + "has nothing to do with their skills. This picks the best-fitting set instead. Applies "
+                       + "when the game generates equipment (coming of age, becoming a lord or ruler).")]
+        [SettingPropertyGroup(LordsGroup, GroupOrder = 3)]
+        public bool RoleAwareLordEquipment { get; set; } = true;
+
+        [SettingPropertyBool("Role badges in the clan screen", Order = 1, RequireRestart = false,
+            HintText = "Prefixes each clan hero's name in the vanilla clan screen with their combat role, "
+                       + "e.g. [Bow] Lyn. Requires UIExtenderEx; only the row's display text is changed.")]
+        [SettingPropertyGroup(LordsGroup, GroupOrder = 3)]
+        public bool RoleBadgesInClanScreen { get; set; } = true;
+
+        // --- 4. Diagnostics --------------------------------------------------
 
         [SettingPropertyBool("Verbose log", Order = 0, RequireRestart = false,
             HintText = "Writes the full candidate tables and skipped alternatives to the session log. On by "
                        + "default while the suite is being play-tested.")]
-        [SettingPropertyGroup(DiagnosticsGroup, GroupOrder = 2)]
+        [SettingPropertyGroup(DiagnosticsGroup, GroupOrder = 4)]
         public bool VerboseLog { get; set; } = true;
 
         /// <summary>
@@ -100,7 +125,11 @@ namespace CompanionSuite.Config
             }
 
             DevelopmentService.AllowIrreversibleAutomation = AllowIrreversibleAutomation;
+            AutoBuildBehavior.Enabled = AutoBuild;
+            RoleAwareEquipmentSelectionModel.Enabled = RoleAwareLordEquipment;
+            UI.ClanLordRoleBadgeMixin.Enabled = RoleBadgesInClanScreen;
             SuiteLog.Verbose = VerboseLog;
         }
     }
 }
+

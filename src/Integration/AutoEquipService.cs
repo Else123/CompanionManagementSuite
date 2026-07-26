@@ -51,6 +51,12 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
+                    if (!HeroEligibility.IsInMainParty(hero))
+                    {
+                        SuiteLog.Trace("skipped " + hero.Name + " - not travelling with the party");
+                        continue;
+                    }
+
                     CompanionProfile profile = _behavior.GetProfile(hero);
                     if (profile.EquipAutomation != AutomationLevel.Auto)
                     {
@@ -71,6 +77,16 @@ namespace CompanionSuite.Integration
             });
         }
 
+        /// <summary>
+        /// Whether a hero can be equipped at all. Gear comes out of the main party's inventory, so a
+        /// hero who is not travelling with it cannot be reached - equipping a governor two provinces
+        /// away would teleport the items to them.
+        /// </summary>
+        public static bool CanEquip(Hero hero)
+        {
+            return HeroEligibility.IsInMainParty(hero);
+        }
+
         /// <summary>Equip a single hero on explicit player command, whatever its automation level.</summary>
         public int EquipNow(Hero hero)
         {
@@ -79,18 +95,40 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
+            if (!CanEquip(hero))
+            {
+                SuiteLog.Line("cannot equip " + hero.Name + " - not travelling with the party");
+                return 0;
+            }
+
             return Guarded("manual equip: " + hero.Name, () => EquipWithProfile(hero, _behavior.GetProfile(hero)));
         }
 
-        /// <summary>Equip every managed hero on explicit player command, including the player hero.</summary>
+        /// <summary>
+        /// Equip every hero travelling with the party on explicit player command, including the
+        /// player hero.
+        /// </summary>
         public int EquipAllNow()
         {
             return Guarded("manual equip: everyone", () =>
             {
                 int changed = 0;
+                int skippedAway = 0;
                 foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
                 {
+                    if (!CanEquip(hero))
+                    {
+                        skippedAway++;
+                        SuiteLog.Trace("skipped " + hero.Name + " - not travelling with the party");
+                        continue;
+                    }
+
                     changed += EquipWithProfile(hero, _behavior.GetProfile(hero));
+                }
+
+                if (skippedAway > 0)
+                {
+                    SuiteLog.Line("heroes away from the party (governors, own parties): " + skippedAway);
                 }
 
                 return changed;

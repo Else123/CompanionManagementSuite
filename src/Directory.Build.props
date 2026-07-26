@@ -22,6 +22,8 @@
     <BannerlordExePath>$(BannerlordPath)\bin\Win64_Shipping_Client\Bannerlord.exe</BannerlordExePath>
     <!-- MCM (Mod Configuration Menu) workshop assemblies, derived from the Steam library. -->
     <McmBinPath>$(BannerlordPath)\..\..\workshop\content\261550\2859238197\bin\Win64_Shipping_Client</McmBinPath>
+    <!-- UIExtenderEx workshop assemblies, used for the inline role badges in vanilla screens. -->
+    <UixBinPath>$(BannerlordPath)\..\..\workshop\content\261550\2859222409\bin\Win64_Shipping_Client</UixBinPath>
   </PropertyGroup>
 
   <Target Name="ValidateBannerlordPath" BeforeTargets="BeforeBuild">

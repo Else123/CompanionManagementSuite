@@ -29,6 +29,12 @@ namespace CompanionSuite.Integration
             { Skills.Steward, DefaultSkills.Steward },
             { Skills.Engineering, DefaultSkills.Engineering },
             { Skills.Medicine, DefaultSkills.Medicine },
+
+            // Governing skills.
+            { Skills.Leadership, DefaultSkills.Leadership },
+            { Skills.Charm, DefaultSkills.Charm },
+            { Skills.Trade, DefaultSkills.Trade },
+            { Skills.Tactics, DefaultSkills.Tactics },
         };
 
         /// <summary>The vanilla skill behind one of the mod's skill ids, or null if unknown.</summary>
