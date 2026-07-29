@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Suitability;
 
@@ -23,7 +23,7 @@ namespace CompanionSuite.Assignments
         };
 
         /// <summary>Weighted governing score for one hero, and the skills that drove it.</summary>
-        public GovernorScore Score(RoleCandidate candidate)
+        public HeroScore Score(RoleCandidate candidate)
         {
             return Score(candidate, null);
         }
@@ -33,25 +33,10 @@ namespace CompanionSuite.Assignments
         /// wants someone who can hold it, a half-built one wants an engineer; the generic weighting
         /// only applies once neither is pressing.
         /// </summary>
-        public GovernorScore Score(RoleCandidate candidate, SettlementNeed need)
+        public HeroScore Score(RoleCandidate candidate, SettlementNeed need)
         {
-            int total = 0;
-            string best = null;
-            int bestValue = 0;
-
-            foreach (KeyValuePair<string, int> weight in Weights)
-            {
-                int value = candidate.Stats.GetSkill(weight.Key);
-                total += value * WeightFor(weight.Key, weight.Value, need);
-                if (value > bestValue)
-                {
-                    bestValue = value;
-                    best = weight.Key;
-                }
-            }
-
-            string reason = best != null ? best + " " + bestValue : "no administrative skills";
-            return new GovernorScore(candidate.HeroId, total, reason);
+            return SkillWeighting.Score(candidate, Weights, "no administrative skills",
+                (skill, weight) => WeightFor(skill, weight, need));
         }
 
         /// <summary>
@@ -118,7 +103,7 @@ namespace CompanionSuite.Assignments
                 return result;
             }
 
-            var ranked = new List<GovernorScore>();
+            var ranked = new List<HeroScore>();
             foreach (RoleCandidate candidate in candidates)
             {
                 // A hero holding a party support role stays where they are.
@@ -127,7 +112,7 @@ namespace CompanionSuite.Assignments
                     continue;
                 }
 
-                GovernorScore score = Score(candidate);
+                HeroScore score = Score(candidate);
                 if (score.Value > 0)
                 {
                     ranked.Add(score);
@@ -168,7 +153,7 @@ namespace CompanionSuite.Assignments
                 // hero would be posted.
                 string settlementCulture = CultureOf(settlementCultures, settlementId);
                 int incumbentScore = ScoreFor(ranked, incumbentId, settlementCulture, heroCultures);
-                GovernorScore challenger = BestAvailableFor(ranked, taken, settlementCulture, heroCultures,
+                HeroScore challenger = BestAvailableFor(ranked, taken, settlementCulture, heroCultures,
                     out int challengerScore, out string cultureNote);
 
                 if (challenger == null)
@@ -207,7 +192,7 @@ namespace CompanionSuite.Assignments
 
         /// <summary>Administrative score plus the culture bonus for that particular settlement.</summary>
         private static int ScoreFor(
-            List<GovernorScore> ranked,
+            List<HeroScore> ranked,
             string heroId,
             string settlementCulture,
             IReadOnlyDictionary<string, string> heroCultures)
@@ -217,7 +202,7 @@ namespace CompanionSuite.Assignments
                 return 0;
             }
 
-            foreach (GovernorScore score in ranked)
+            foreach (HeroScore score in ranked)
             {
                 if (score.HeroId == heroId)
                 {
@@ -241,19 +226,19 @@ namespace CompanionSuite.Assignments
         /// Best candidate for this settlement once the culture bonus is applied. The administrative
         /// ranking alone is not enough: a slightly weaker local beats a stronger foreigner.
         /// </summary>
-        private static GovernorScore BestAvailableFor(
-            List<GovernorScore> ranked,
+        private static HeroScore BestAvailableFor(
+            List<HeroScore> ranked,
             HashSet<string> taken,
             string settlementCulture,
             IReadOnlyDictionary<string, string> heroCultures,
             out int bestScore,
             out string cultureNote)
         {
-            GovernorScore best = null;
+            HeroScore best = null;
             bestScore = 0;
             cultureNote = string.Empty;
 
-            foreach (GovernorScore score in ranked)
+            foreach (HeroScore score in ranked)
             {
                 if (taken.Contains(score.HeroId))
                 {
@@ -274,3 +259,4 @@ namespace CompanionSuite.Assignments
         }
     }
 }
+

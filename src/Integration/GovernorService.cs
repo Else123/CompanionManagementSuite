@@ -52,29 +52,6 @@ namespace CompanionSuite.Integration
             return settlement?.Town?.Governor;
         }
 
-        /// <summary>
-        /// Heroes currently holding a party support role. Governing and quartermastering draw on the
-        /// same administrative skills, so without protecting them the best quartermaster is the first
-        /// hero sent off to a town - the party loses the function it just gained.
-        /// </summary>
-        private static HashSet<string> PartyRoleHolderIds()
-        {
-            var held = new HashSet<string>();
-            foreach (PartySupportRole role in new[]
-            {
-                PartySupportRole.Scout, PartySupportRole.Quartermaster,
-                PartySupportRole.Engineer, PartySupportRole.Surgeon,
-            })
-            {
-                Hero holder = PartyRoleGateway.GetHolder(role);
-                if (holder != null)
-                {
-                    held.Add(holder.StringId);
-                }
-            }
-
-            return held;
-        }
 
         /// <summary>Who should govern where, without changing anything.</summary>
         public IReadOnlyList<GovernorAssignment> Recommend()
@@ -128,7 +105,7 @@ namespace CompanionSuite.Integration
             }
 
             return _advisor.Assign(settlements, candidates, incumbents,
-                settlementCultures, heroCultures, PartyRoleHolderIds());
+                settlementCultures, heroCultures, CommittedHeroes.Ids());
         }
 
         /// <summary>Apply the recommendation; returns how many settlements changed governor.</summary>

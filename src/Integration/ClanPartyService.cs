@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using CompanionSuite.Assignments;
 using CompanionSuite.Core;
@@ -55,7 +55,7 @@ namespace CompanionSuite.Integration
         /// Companions who could take a free slot, best first. Governors and party-role holders are
         /// left alone - they are already doing something the clan depends on.
         /// </summary>
-        public IReadOnlyList<GovernorScore> Suggestions()
+        public IReadOnlyList<HeroScore> Suggestions()
         {
             var candidates = new List<RoleCandidate>();
             foreach (Hero hero in _behavior.ManagedHeroes())
@@ -68,7 +68,7 @@ namespace CompanionSuite.Integration
                 candidates.Add(new RoleCandidate(hero.StringId, new HeroStatsAdapter(hero)));
             }
 
-            return _advisor.Suggest(candidates, FreeSlots(), CommittedHeroIds());
+            return _advisor.Suggest(candidates, FreeSlots(), CommittedHeroes.Ids());
         }
 
         /// <summary>
@@ -109,24 +109,6 @@ namespace CompanionSuite.Integration
             }
         }
 
-        /// <summary>Heroes already committed to a role the clan depends on.</summary>
-        private HashSet<string> CommittedHeroIds()
-        {
-            var committed = new HashSet<string>();
-            foreach (PartySupportRole role in new[]
-            {
-                PartySupportRole.Scout, PartySupportRole.Quartermaster,
-                PartySupportRole.Engineer, PartySupportRole.Surgeon,
-            })
-            {
-                Hero holder = PartyRoleGateway.GetHolder(role);
-                if (holder != null)
-                {
-                    committed.Add(holder.StringId);
-                }
-            }
-
-            return committed;
-        }
     }
 }
+

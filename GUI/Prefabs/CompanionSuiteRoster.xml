@@ -1,0 +1,109 @@
+<Prefab>
+  <Window>
+
+    <!--
+      Companion roster. Deliberately plain for a first custom screen: a dimmed backdrop, a panel,
+      a scrolling list of heroes and a close button. Styling comes once the layout is confirmed to
+      render at all - a prefab that fails silently is much easier to diagnose when it is small.
+    -->
+    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+            Sprite="BlankWhiteSquare9" Color="#000000FF" AlphaFactor="0.65">
+      <Children>
+
+        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+                SuggestedWidth="900" SuggestedHeight="700"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Sprite="BlankWhiteSquare9" Color="#1B1712FF">
+          <Children>
+
+            <RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
+                            SuggestedHeight="50" HorizontalAlignment="Center" MarginTop="18"
+                            Text="@TitleText" Brush.FontSize="34" Brush.GlobalColor="#E8D5A9FF" />
+
+            <RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
+                            SuggestedHeight="30" HorizontalAlignment="Center" MarginTop="62"
+                            Text="@SubtitleText" Brush.FontSize="20" Brush.GlobalColor="#A89A83FF" />
+
+            <ScrollablePanel WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+                             SuggestedWidth="840" SuggestedHeight="530"
+                             HorizontalAlignment="Center" VerticalAlignment="Top" MarginTop="100"
+                             AutoHideScrollBars="true"
+                             ClipRect="ClipRect" InnerPanel="ClipRect\HeroList"
+                             VerticalScrollbar="..\RosterScrollbar\Scrollbar">
+              <Children>
+                <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+                        ClipContents="true">
+                  <Children>
+
+                    <ListPanel Id="HeroList" DataSource="{Heroes}"
+                               WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren"
+                               LayoutImp.LayoutMethod="VerticalTopToBottom">
+                      <ItemTemplate>
+
+                        <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
+                                      SuggestedHeight="54" MarginBottom="4"
+                                      Sprite="BlankWhiteSquare9" Color="#2A241CFF"
+                                      Command.Click="ExecuteSelect">
+                          <Children>
+
+                            <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
+                                            SuggestedWidth="300" HorizontalAlignment="Left"
+                                            MarginLeft="16" Text="@NameText"
+                                            Brush.FontSize="22" Brush.GlobalColor="#E8D5A9FF" />
+
+                            <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
+                                            SuggestedWidth="220" HorizontalAlignment="Center"
+                                            Text="@RoleText"
+                                            Brush.FontSize="20" Brush.GlobalColor="#C8A96AFF" />
+
+                            <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
+                                            SuggestedWidth="280" HorizontalAlignment="Right"
+                                            MarginRight="16" Text="@StatusText"
+                                            Brush.FontSize="18" Brush.GlobalColor="#8E836EFF" />
+
+                          </Children>
+                        </ButtonWidget>
+
+                      </ItemTemplate>
+                    </ListPanel>
+
+                  </Children>
+                </Widget>
+              </Children>
+            </ScrollablePanel>
+
+            <Widget Id="RosterScrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+                    SuggestedWidth="8" SuggestedHeight="530"
+                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                    MarginTop="100" MarginRight="16">
+              <Children>
+                <ScrollbarWidget Id="Scrollbar" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+                                 AlignmentAxis="Vertical" Handle="Handle">
+                  <Children>
+                    <Widget Id="Handle" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
+                            SuggestedHeight="40" Sprite="BlankWhiteSquare9" Color="#6B5F4CFF" />
+                  </Children>
+                </ScrollbarWidget>
+              </Children>
+            </Widget>
+
+            <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+                          SuggestedWidth="180" SuggestedHeight="44"
+                          HorizontalAlignment="Center" VerticalAlignment="Bottom" MarginBottom="18"
+                          Sprite="BlankWhiteSquare9" Color="#3A3226FF"
+                          Command.Click="ExecuteClose">
+              <Children>
+                <RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Text="@CloseText" Brush.FontSize="22" Brush.GlobalColor="#E8D5A9FF" />
+              </Children>
+            </ButtonWidget>
+
+          </Children>
+        </Widget>
+
+      </Children>
+    </Widget>
+
+  </Window>
+</Prefab>

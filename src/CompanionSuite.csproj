@@ -86,6 +86,27 @@
       <HintPath>$(BannerlordBinPath)\TaleWorlds.CampaignSystem.ViewModelCollection.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <!-- Gauntlet UI: the suite's own screen. -->
+    <Reference Include="TaleWorlds.GauntletUI">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.GauntletUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.GauntletUI.Data">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.GauntletUI.Data.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.Engine.GauntletUI">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.Engine.GauntletUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.ScreenSystem">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.ScreenSystem.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.TwoDimension">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.TwoDimension.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="CompanionSuiteSubModule.cs" />
@@ -102,6 +123,7 @@
     <Compile Include="Integration\*.cs" />
     <Compile Include="Persistence\*.cs" />
     <Compile Include="UI\*.cs" />
+    <Compile Include="UI\Gauntlet\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">
@@ -118,6 +140,11 @@
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModOutputPath)\bin\Win64_Shipping_Client" />
     <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModOutputPath)\bin\Win64_Shipping_Client" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
     <Copy SourceFiles="$(ProjectDir)SubModule.xml" DestinationFiles="$(ModOutputPath)\SubModule.xml" />
+    <!-- Gauntlet prefabs live outside src and must ship alongside the assembly. -->
+    <ItemGroup>
+      <GuiFiles Include="$(ProjectDir)..\GUI\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(GuiFiles)" DestinationFiles="@(GuiFiles-&gt;'$(ModOutputPath)\GUI\%(RecursiveDir)%(Filename)%(Extension)')" />
     <Message Text="Deployed Companion Management Suite to $(ModOutputPath)" Importance="high" />
   </Target>
 </Project>

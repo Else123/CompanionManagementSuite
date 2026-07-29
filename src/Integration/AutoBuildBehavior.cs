@@ -20,6 +20,15 @@ namespace CompanionSuite.Integration
     /// </summary>
     public sealed class AutoBuildBehavior : CampaignBehaviorBase
     {
+        /// <summary>
+        /// Highest tier a building reaches. Vanilla caps this in <c>Building.LevelUp</c> with a plain
+        /// <c>if (CurrentLevel &lt; 3)</c>; there is no per-building maximum to query. Note that
+        /// <c>BuildingHelper.GetTierOfBuilding</c> is *not* that maximum - despite the name it returns
+        /// the building's current level, which is what made an earlier version of this class believe
+        /// every settlement was already fully developed.
+        /// </summary>
+        private const int MaxBuildingLevel = 3;
+
         private readonly BuildingPlanner _planner = new BuildingPlanner();
 
         /// <summary>Whether idle settlements are built out automatically. Exposed through MCM.</summary>
@@ -36,8 +45,14 @@ namespace CompanionSuite.Integration
 
         private void OnDailyTickSettlement(Settlement settlement)
         {
-            if (!Enabled || settlement?.Town == null || settlement.OwnerClan != Clan.PlayerClan)
+            if (settlement?.Town == null || settlement.OwnerClan != Clan.PlayerClan)
             {
+                return;
+            }
+
+            if (!Enabled)
+            {
+                SuiteLog.Trace("auto-build " + settlement.Name + ": disabled in settings");
                 return;
             }
 
@@ -57,6 +72,10 @@ namespace CompanionSuite.Integration
             // decided what happens next and we stay out of it.
             if (town.BuildingsInProgress == null || !town.BuildingsInProgress.IsEmpty())
             {
+                // Traced so the log distinguishes "nothing to do" from "never ran" - silence alone
+                // cannot tell those apart.
+                SuiteLog.Trace("auto-build " + town.Settlement.Name + ": queue busy ("
+                    + (town.CurrentBuilding?.BuildingType?.Name?.ToString() ?? "unknown") + ") - left alone");
                 return;
             }
 
@@ -64,6 +83,10 @@ namespace CompanionSuite.Integration
             BuildingChoice choice = _planner.PickNext(candidates, NeedOf(town, candidates));
             if (choice == null)
             {
+                // Spell out the levels rather than just asserting the settlement is finished: the
+                // claim is only worth anything if it can be checked against the town screen.
+                SuiteLog.Trace("auto-build " + town.Settlement.Name
+                    + ": queue empty and nothing buildable - levels: " + LevelSummary(candidates));
                 return;
             }
 
@@ -94,15 +117,37 @@ namespace CompanionSuite.Integration
                     continue;
                 }
 
+                // Vanilla's own test for "can this be worked on": GetProductionCost returns 0 both at
+                // the cap and below a building's StartLevel, so it covers more than a level compare.
+                bool buildable = type.GetProductionCost(building.CurrentLevel) > 0;
+
                 candidates.Add(new BuildingCandidate(
                     type.StringId,
                     type.Name?.ToString() ?? type.StringId,
                     FocusOf(type),
                     building.CurrentLevel,
-                    BuildingHelper.GetTierOfBuilding(type, town)));
+                    buildable ? MaxBuildingLevel : building.CurrentLevel));
             }
 
             return candidates;
+        }
+
+        /// <summary>Every building with its level, so "nothing left to build" can be verified.</summary>
+        private static string LevelSummary(List<BuildingCandidate> candidates)
+        {
+            if (candidates.Count == 0)
+            {
+                return "(no buildings found)";
+            }
+
+            var summary = new System.Text.StringBuilder();
+            foreach (BuildingCandidate candidate in candidates)
+            {
+                summary.Append(candidate.DisplayName).Append(' ').Append(candidate.CurrentLevel)
+                    .Append('/').Append(candidate.MaxLevel).Append("  ");
+            }
+
+            return summary.ToString().TrimEnd();
         }
 
         private static SettlementNeed NeedOf(Town town, List<BuildingCandidate> candidates)

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using CompanionSuite.Core;
 using CompanionSuite.Suitability;
@@ -71,28 +71,13 @@ namespace CompanionSuite.Equip
                     continue;
                 }
 
-                if (best == null || IsBetter(candidate, best))
+                if (best == null || ItemRanking.IsBetter(candidate, best))
                 {
                     best = candidate;
                 }
             }
 
             return best;
-        }
-
-        private static bool IsBetter(ItemView candidate, ItemView current)
-        {
-            if (candidate.Effectiveness != current.Effectiveness)
-            {
-                return candidate.Effectiveness > current.Effectiveness;
-            }
-
-            if (candidate.Tier != current.Tier)
-            {
-                return candidate.Tier > current.Tier;
-            }
-
-            return string.CompareOrdinal(candidate.ItemId, current.ItemId) < 0;
         }
 
         internal static bool IsUsable(ItemView item, IHeroStats hero)
@@ -106,3 +91,4 @@ namespace CompanionSuite.Equip
         }
     }
 }
+

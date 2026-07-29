@@ -20,7 +20,8 @@ namespace CompanionSuite
     /// </summary>
     public class CompanionSuiteSubModule : MBSubModuleBase
     {
-        private const string ModuleVersion = "0.3.0 (slices 0-2)";
+        private const string ModuleVersion =
+            "0.6.0 (equip, party roles, development, governors, building, clan parties, lord gear)";
 
         // Rising-edge latch so holding the combo opens the roster once, not every tick.
         private bool _rosterHotkeyDown;
@@ -82,7 +83,7 @@ namespace CompanionSuite
             if (combo && !_rosterHotkeyDown && IsOnMap() && !InformationManager.IsAnyInquiryActive())
             {
                 SuiteLog.Line("hotkey Alt+A - opening companion roster");
-                CompanionRosterInquiry.Open();
+                UI.Gauntlet.RosterGauntletScreen.Open();
             }
 
             _rosterHotkeyDown = combo;
@@ -118,11 +119,11 @@ namespace CompanionSuite
             _equipService = new AutoEquipService(behavior, applier);
             _roleService = new PartyRoleService(behavior);
             _developmentService = new DevelopmentService(behavior, new DevelopmentApplier());
-            CompanionRosterInquiry.EquipService = _equipService;
-            CompanionRosterInquiry.RoleService = _roleService;
-            CompanionRosterInquiry.DevelopmentService = _developmentService;
-            CompanionRosterInquiry.GovernorService = new GovernorService(behavior);
-            CompanionRosterInquiry.ClanPartyService = new ClanPartyService(behavior);
+            SuiteServices.EquipService = _equipService;
+            SuiteServices.RoleService = _roleService;
+            SuiteServices.DevelopmentService = _developmentService;
+            SuiteServices.GovernorService = new GovernorService(behavior);
+            SuiteServices.ClanPartyService = new ClanPartyService(behavior);
             campaignStarter.AddBehavior(new AutoBuildBehavior());
             SuiteLog.Line("behaviors registered; equip, role, development and governor services ready");
         }

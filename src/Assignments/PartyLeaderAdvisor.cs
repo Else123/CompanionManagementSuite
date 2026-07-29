@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Suitability;
 
@@ -31,18 +31,18 @@ namespace CompanionSuite.Assignments
         /// Heroes that must not be proposed - governors and party-role holders are already doing
         /// something the clan depends on. May be null.
         /// </param>
-        public IReadOnlyList<GovernorScore> Suggest(
+        public IReadOnlyList<HeroScore> Suggest(
             IReadOnlyList<RoleCandidate> candidates,
             int freeSlots,
             ISet<string> unavailableHeroIds = null)
         {
-            var result = new List<GovernorScore>();
+            var result = new List<HeroScore>();
             if (candidates == null || freeSlots <= 0)
             {
                 return result;
             }
 
-            var ranked = new List<GovernorScore>();
+            var ranked = new List<HeroScore>();
             foreach (RoleCandidate candidate in candidates)
             {
                 if (unavailableHeroIds != null && unavailableHeroIds.Contains(candidate.HeroId))
@@ -50,7 +50,7 @@ namespace CompanionSuite.Assignments
                     continue;
                 }
 
-                GovernorScore score = Score(candidate);
+                HeroScore score = Score(candidate);
                 if (score.Value > 0)
                 {
                     ranked.Add(score);
@@ -72,25 +72,10 @@ namespace CompanionSuite.Assignments
         }
 
         /// <summary>Weighted leadership score for one hero, plus the skill that drove it.</summary>
-        public GovernorScore Score(RoleCandidate candidate)
+        public HeroScore Score(RoleCandidate candidate)
         {
-            int total = 0;
-            string best = null;
-            int bestValue = 0;
-
-            foreach (KeyValuePair<string, int> weight in Weights)
-            {
-                int value = candidate.Stats.GetSkill(weight.Key);
-                total += value * weight.Value;
-                if (value > bestValue)
-                {
-                    bestValue = value;
-                    best = weight.Key;
-                }
-            }
-
-            string reason = best != null ? best + " " + bestValue : "no leadership ability";
-            return new GovernorScore(candidate.HeroId, total, reason);
+            return SkillWeighting.Score(candidate, Weights, "no leadership ability");
         }
     }
 }
+
