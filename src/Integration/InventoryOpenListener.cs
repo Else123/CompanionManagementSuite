@@ -1,5 +1,8 @@
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.CampaignSystem.Inventory;
+using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
@@ -16,6 +19,10 @@ namespace CompanionSuite.Integration
         private readonly AutoEquipService _service;
         private readonly PartyRoleService _roleService;
         private readonly DevelopmentService _developmentService;
+
+        // The state's InventoryLogic is already null in OnPopState, so the subscribed instance is kept.
+        private InventoryLogic _watchedLogic;
+        private AutoEquipSession _session;
 
         public InventoryOpenListener(
             AutoEquipService service,
@@ -48,16 +55,24 @@ namespace CompanionSuite.Integration
                 return;
             }
 
+            // Assumes one inventory at a time; drop any session left over from an earlier visit.
+            StopWatching();
+
             // Re-read settings here so a change in MCM takes effect without restarting the game.
             Config.SettingsBridge.Apply();
 
             int changed = _service.RunAutomaticPass();
-            if (changed > 0)
+            var session = new AutoEquipSession(changed);
+            InventoryLogic logic = ((InventoryState)gameState).InventoryLogic;
+            if (CanRollBack(logic))
             {
-                InformationManager.DisplayMessage(new InformationMessage(
-                    new TextObject("{=CMSAutoEquipped}Companion Suite: updated {COUNT} equipment slots.")
-                        .SetTextVariable("COUNT", changed).ToString(),
-                    Colors.Green));
+                WatchForReset(logic, session);
+            }
+            else
+            {
+                // Vanilla's snapshot would not cover our changes (no logic, or a sub-party inventory),
+                // so a later reset cannot undo them: report right away, as before.
+                ShowNotice(session.OnClosed(), session.ChangedSlots);
             }
 
             int roles = _roleService != null ? _roleService.RunAutomaticPass() : 0;
@@ -85,10 +100,93 @@ namespace CompanionSuite.Integration
 
         public void OnPopState(GameState gameState)
         {
+            if (!(gameState is InventoryState))
+            {
+                return;
+            }
+
+            try
+            {
+                AutoEquipSession session = _session;
+                StopWatching();
+                if (session != null)
+                {
+                    ShowNotice(session.OnClosed(), session.ChangedSlots);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("inventory-close pass", ex);
+            }
         }
 
         public void OnCleanStates()
         {
+            StopWatching();
+        }
+
+        // Vanilla snapshots only the logic's owner party; our pass changes the main party.
+        private static bool CanRollBack(InventoryLogic logic)
+        {
+            return logic != null && logic.OwnerParty == MobileParty.MainParty;
+        }
+
+        private void WatchForReset(InventoryLogic logic, AutoEquipSession session)
+        {
+            _watchedLogic = logic;
+            _session = session;
+            _watchedLogic.AfterReset += OnAfterReset;
+        }
+
+        private void StopWatching()
+        {
+            if (_watchedLogic != null)
+            {
+                _watchedLogic.AfterReset -= OnAfterReset;
+            }
+
+            _watchedLogic = null;
+            _session = null;
+        }
+
+        private void OnAfterReset(InventoryLogic logic, bool fromCancel)
+        {
+            try
+            {
+                if (_session != null)
+                {
+                    ShowNotice(_session.OnReset(fromCancel), _session.ChangedSlots);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("inventory-reset pass", ex);
+            }
+        }
+
+        private static void ShowNotice(AutoEquipNotice notice, int changed)
+        {
+            string text;
+            Color color = Colors.Green;
+            switch (notice)
+            {
+                case AutoEquipNotice.Applied:
+                    text = new TextObject("{=CMSAutoEquipped}Companion Suite: updated {COUNT} equipment slots.")
+                        .SetTextVariable("COUNT", changed).ToString();
+                    break;
+                case AutoEquipNotice.RevertedByCancel:
+                    text = new TextObject("{=CMSAutoEquipCancelled}Companion Suite: inventory cancelled, automatic equipment changes were rolled back.").ToString();
+                    color = Colors.Yellow;
+                    break;
+                case AutoEquipNotice.RevertedByReset:
+                    text = new TextObject("{=CMSAutoEquipReset}Companion Suite: inventory reset, automatic equipment changes were rolled back.").ToString();
+                    color = Colors.Yellow;
+                    break;
+                default:
+                    return;
+            }
+
+            InformationManager.DisplayMessage(new InformationMessage(text, color));
         }
 
         public void OnSavedGameLoadFinished()

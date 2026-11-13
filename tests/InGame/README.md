@@ -1,0 +1,27 @@
+# In-game test scenarios
+
+`CompanionManagementSuite.Scenarios` is a plugin module for the Bannerlord test rig (the sibling
+`BannerlordTestRig` repo). It holds `IScenario` implementations that the rig's harness
+(`TestRig.Harness`) discovers and runs inside a real campaign.
+
+It exists for the test rig only. It is not part of the shipped mod, not in the normal mod build
+and not in any solution; never install it for normal play.
+
+## Build
+
+The rig runner builds it, not you. It builds `src/CompanionSuite.csproj`, then the harness, then
+`CompanionManagementSuite.Scenarios/CompanionManagementSuite.Scenarios.csproj`, all with the same
+`/p:BannerlordModulesPath=<stage folder>`. This project references the staged `CompanionSuite.dll`
+and `TestRig.Harness.dll` from that folder and copies its own DLL, PDB and `SubModule.xml` to
+`<stage folder>\CompanionManagementSuite.Scenarios\`.
+
+## Scenarios
+
+| Id | Class | Checks |
+|----|-------|--------|
+| `companionsuite.health` | `HealthScenario` | `CompanionSuiteBehavior` and `AutoBuildBehavior` are registered; `Models.EquipmentSelectionModel` is the mod's `RoleAwareEquipmentSelectionModel` |
+| `companion.equip-now` | `EquipNowScenario` | CS-1: `EquipNow` on a hired companion swaps a worn body armor for a better one from the party inventory: exactly 1 slot changes, the two items trade places in the inventory, no other row moves |
+| `companion.roles-apply` | `RolesApplyScenario` | CS-2: with the 2-role limit, `Recommend` yields {Scout A, Quartermaster B, Engineer C, Surgeon C}; `ApplyRecommendation` makes them the holders, returns the number of changed roles and a second call returns 0 |
+| `companion.development-guard` | `DevelopmentGuardScenario` | CS-3: the automatic development pass changes nothing while `AllowIrreversibleAutomation` is off (and logs why), spends exactly the measured focus/attribute/perk change when it is on, and never touches the main hero |
+
+The three `companion.*` scenarios share one campaign and hire their own companions through `CompanionFixture` (template `spc_wanderer_empire_0`, vanilla hire path). They never save: the setup check `setup.autosave-off` requires `AutoSaveInterval == -1`. CS-3 fixes the MCM instance values for its run and restores them in a `finally`, as it does the main hero's unspent points and profile; it needs `MCMv5` (`$(McmBinPath)`) to compile. CS-3 phase `a.bridge` is weak on its own: when the static default of `DevelopmentService.AllowIrreversibleAutomation` is already false it only shows that `SettingsBridge.Apply()` did not flip it; phase `b.bridge` is the one that proves the value arrives. The hero's numbers are random, so checks only ever report stable texts (the same scenario run twice yields identical `checks[]`).

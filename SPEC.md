@@ -1,10 +1,26 @@
 # Companion Management Suite - Architecture Spec
 
-Mount & Blade II: Bannerlord mod (v1.4.7 + War Sails / NavalDLC).
+Mount & Blade II: Bannerlord mod (v1.5.7 + War Sails / NavalDLC).
 Own module on vanilla anchors - **no fork, no third-party code copied**.
 Public repo -> English only. New code: high standard (Clean Code, SRP/DI).
 
-Status: **design approved pending** (gate before implementation).
+Status: **Slices 0-3, 5, 6 done; Slice 4 partial (no caravan)**. The design below is approved;
+per-slice state is in the table. Version note: `SubModule.xml` versions are the game version (v1.5.7);
+"0.6.0" (`src/CompanionSuiteSubModule.cs:23`) is the mod's own feature version.
+
+| Slice | State | Code |
+|-------|-------|------|
+| 0 Backbone + profiles | done | `Core/`, `Persistence/`, `UI/RosterScreen` |
+| 1 Auto-Equip (armor + weapons) | done | `Equip/`, `Integration/AutoEquipService`, `InventoryOpenListener` |
+| 2 Party support roles | done | `PartyRoles/`, `Integration/PartyRoleService` |
+| 3 Development + Perk Excellence | done | `Development/`, `Integration/DevelopmentService` |
+| 4 Assignments | governor + auto-build + own clan parties done; caravan not implemented | `Assignments/`, `Building/`, `Integration/GovernorService`, `AutoBuildBehavior`, `ClanPartyService` |
+| 5 Family complete (decision 8) + inline badges (UIExtenderEx) | done (optional dependency) | `UI/ClanLordRoleBadgeMixin`, `UiExtensionBridge` |
+| 6 Lords equipment | done (`EquipmentSelectionModel` override) | `Integration/RoleAwareEquipmentSelectionModel`, `Lords/` |
+| Own Gauntlet UI | first roster screen only | `UI/Gauntlet/` |
+
+Sergeant/formation captain stays deferred (section 7, item 6). Most [OPEN] items in section 8 were
+resolved while building the slices above; where [OPEN] still appears, it is historical - the code is authoritative.
 
 ## 0. Vision & scope
 
@@ -265,13 +281,13 @@ Principle: **vertical** (model -> engine -> persistence -> trigger -> UI per fac
   inventory, inventory-open trigger + button, respects locks/skill/BattleEquipment, returns displaced
   items. Reversible -> may `Auto`. (Player hero: button/`Suggest` only.)
 - **Slice 2 - Party support roles:** Scout/Quartermaster/Engineer/Surgeon. Reversible -> `Auto`.
-  *Blocked until role setter decompiled (Domain 2 [OPEN]).*
+  *(Role setter decompiled; done.)*
 - **Slice 3 - Auto-Development:** focus/attribute/perk. Irreversible -> late, default `Suggest`,
   `Auto` only with opt-in + master switch + dry-run.
 - **Slice 4 - Independent assignments:** Governor (`ChangeGovernorAction`) first, then caravan,
   then own party/army. Default `Suggest`.
 - **Slice 5 - Family complete + optional inline badges (UIExtenderEx).**
-- **Slice 6 / Phase 2 - Lords equipment (`EquipmentSelectionModel` GameModel).** Default off, largest
+- **Slice 6 / Phase 2 - Lords equipment (`EquipmentSelectionModel` GameModel).** Default off in this design (the code ships `RoleAwareLordEquipment = true`, `src/Config/CompanionSuiteMcmSettings.cs:89`), largest
   blast radius last.
 
 ## 7. Open product decisions (with recommendation)
@@ -302,7 +318,7 @@ Principle: **vertical** (model -> engine -> persistence -> trigger -> UI per fac
 
 ## 8b. Slice 1 (Auto-Equip) - verified APIs & plan
 
-Verified via ilspycmd (v1.4.7):
+Verified via ilspycmd (v1.4.7; code builds against v1.4.8):
 
 - **Equipment** (TaleWorlds.Core): indexer `this[EquipmentIndex]`, `GetEquipmentFromSlot(EquipmentIndex)`,
   `AddEquipmentToSlotWithoutAgent(EquipmentIndex, EquipmentElement)`, copy ctor `Equipment(Equipment)`.

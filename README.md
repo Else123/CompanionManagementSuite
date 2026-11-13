@@ -1,6 +1,6 @@
 # Companion Management Suite
 
-A gameplay mod for **Mount & Blade II: Bannerlord** (v1.4.7, War Sails compatible) that takes the
+A gameplay mod for **Mount & Blade II: Bannerlord** (v1.5.7, War Sails compatible) that takes the
 micromanagement out of running a clan: put the right companion on the right job, and let the ones you
 have chosen keep themselves equipped.
 
@@ -45,7 +45,7 @@ changing fit, not power level.
 
 ## Requirements
 
-- Mount & Blade II: Bannerlord v1.4.7
+- Mount & Blade II: Bannerlord v1.5.7
 - [Mod Configuration Menu (MCM)](https://www.nexusmods.com/mountandblade2bannerlord/mods/612) - optional,
   for the settings screen
 - [UIExtenderEx](https://www.nexusmods.com/mountandblade2bannerlord/mods/2102) - optional, for role

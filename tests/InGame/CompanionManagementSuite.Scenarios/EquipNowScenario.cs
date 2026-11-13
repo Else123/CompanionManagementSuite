@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using System.Linq;
+using CompanionSuite.Core;
+using CompanionSuite.Integration;
+using CompanionSuite.Persistence;
+using CompanionSuite.UI;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.Core;
+using TaleWorlds.ObjectSystem;
+using TestRig.Harness.Logic;
+// Vanilla also defines an ItemCategory (trade goods); alias ours to keep both usable here.
+using ItemCategory = CompanionSuite.Equip.ItemCategory;
+
+namespace CompanionManagementSuite.Scenarios
+{
+    /// <summary>
+    /// CS-1: EquipNow swaps a worn body armor for a better one from the party inventory. Exactly one
+    /// slot changes, the better piece leaves the inventory, the displaced piece enters it and no other
+    /// inventory row moves.
+    /// </summary>
+    public sealed class EquipNowScenario : IScenario
+    {
+        private const string WornItemId = "padded_leather_shirt";
+        private const string BetterItemId = "lamellar_with_scale_skirt";
+
+        public string Id => "companion.equip-now";
+
+        public IEnumerable<ScenarioStep> Run(IScenarioContext ctx)
+        {
+            if (!CompanionFixture.CommonSetup(ctx))
+            {
+                yield break;
+            }
+
+            ItemObject worn = MBObjectManager.Instance.GetObject<ItemObject>(WornItemId);
+            ItemObject better = MBObjectManager.Instance.GetObject<ItemObject>(BetterItemId);
+            bool itemsExist = worn != null && better != null;
+            ctx.Check("setup.items", itemsExist, WornItemId + " and " + BetterItemId + " exist",
+                itemsExist ? "ok" : "item not found");
+            if (!itemsExist)
+            {
+                yield break;
+            }
+
+            // The mod ranks armor by Effectiveness (fact 9 of the S7 plan was an assumption).
+            bool betterRanksHigher = better.Effectiveness > worn.Effectiveness;
+            ctx.Check("setup.effectiveness", betterRanksHigher,
+                BetterItemId + " Effectiveness > " + WornItemId,
+                better.Effectiveness + " vs " + worn.Effectiveness);
+            if (!betterRanksHigher)
+            {
+                yield break;
+            }
+
+            ItemRoster roster = MobileParty.MainParty.ItemRoster;
+            int gearRows = CountGearRows(roster);
+            int wornInStock = CountOf(roster, worn);
+            bool cleanInventory = gearRows == 0 && wornInStock == 0;
+            ctx.Check("setup.clean-inventory", cleanInventory,
+                "no armor, weapon or mount rows and 0 x " + WornItemId,
+                gearRows + " gear row(s), " + wornInStock + " x " + WornItemId);
+            if (!cleanInventory)
+            {
+                yield break;
+            }
+
+            Hero hero = CompanionFixture.Hire(ctx, "E");
+            if (!CompanionFixture.CheckJoined(ctx, hero, "E"))
+            {
+                yield break;
+            }
+
+            CompanionFixture.ClearBattleEquipment(hero);
+            hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Body, new EquipmentElement(worn));
+            roster.AddToCounts(better, 1);
+
+            CompanionSuiteBehavior behavior = Campaign.Current.GetCampaignBehavior<CompanionSuiteBehavior>();
+            CompanionProfile profile = behavior.GetProfile(hero);
+            profile.SetManualArchetype(CombatArchetype.Infantry);
+            behavior.SetProfile(hero, profile);
+
+            yield return ScenarioStep.Ticks(1);
+
+            Dictionary<string, int> before = Snapshot(roster);
+
+            int changed = SuiteServices.EquipService.EquipNow(hero);
+
+            Dictionary<string, int> after = Snapshot(roster);
+            string wornKey = Key(new EquipmentElement(worn));
+            string betterKey = Key(new EquipmentElement(better));
+
+            ctx.Check("equip.changed", changed == 1, "1", changed.ToString());
+
+            ItemObject bodyItem = hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Body).Item;
+            string bodyId = bodyItem != null ? bodyItem.StringId : "(empty)";
+            ctx.Check("equip.body", bodyId == BetterItemId, BetterItemId, bodyId);
+
+            ctx.Check("inventory.better", Get(before, betterKey) == 1 && Get(after, betterKey) == 0,
+                BetterItemId + " 1 -> 0", Get(before, betterKey) + " -> " + Get(after, betterKey));
+            ctx.Check("inventory.worn", Get(before, wornKey) == 0 && Get(after, wornKey) == 1,
+                WornItemId + " 0 -> 1", Get(before, wornKey) + " -> " + Get(after, wornKey));
+
+            List<string> otherChanges = before.Keys.Union(after.Keys)
+                .Where(key => key != wornKey && key != betterKey && Get(before, key) != Get(after, key))
+                .ToList();
+            ctx.Check("inventory.others-unchanged", otherChanges.Count == 0,
+                "no other row changes",
+                otherChanges.Count == 0 ? "none" : string.Join(", ", otherChanges));
+        }
+
+        private static string Key(EquipmentElement element)
+        {
+            return element.Item.StringId + "|" + (element.ItemModifier != null ? element.ItemModifier.StringId : string.Empty);
+        }
+
+        private static Dictionary<string, int> Snapshot(ItemRoster roster)
+        {
+            var rows = new Dictionary<string, int>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                if (row.EquipmentElement.Item != null && row.Amount > 0)
+                {
+                    rows[Key(row.EquipmentElement)] = row.Amount;
+                }
+            }
+
+            return rows;
+        }
+
+        private static int Get(Dictionary<string, int> rows, string key)
+        {
+            return rows.TryGetValue(key, out int amount) ? amount : 0;
+        }
+
+        private static int CountGearRows(ItemRoster roster)
+        {
+            int rows = 0;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemObject item = roster.GetElementCopyAtIndex(i).EquipmentElement.Item;
+                if (item != null && ItemViewMapper.ToView(item).Category != ItemCategory.Other)
+                {
+                    rows++;
+                }
+            }
+
+            return rows;
+        }
+
+        private static int CountOf(ItemRoster roster, ItemObject item)
+        {
+            return Get(Snapshot(roster), Key(new EquipmentElement(item)));
+        }
+    }
+}
