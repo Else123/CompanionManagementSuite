@@ -31,8 +31,8 @@ namespace CompanionManagementSuite.Scenarios
     {
         private const string WornItemId = "padded_leather_shirt";
         private const string BetterItemId = "lamellar_with_scale_skirt";
-        private const string SummaryLogText = "equip summary day";
-        private const string AwayLineText = "equip away:";
+        private const string SummaryLogText = "equip-chat day";
+        private const string AwayLineText = "equip away pass:";
 
         public string Id => "companion.away-equip";
 
@@ -193,16 +193,16 @@ namespace CompanionManagementSuite.Scenarios
                 string mainAfter = MainHeroEquipment();
                 ctx.Check("mainhero.unchanged", mainAfter == mainBefore, "MainHero equipment unchanged", mainAfter == mainBefore ? "ok" : "changed");
 
-                // Logs: one equip line per change with its path tag, one count line, exactly one summary line.
+                // Logs: one equip decision per change with its path trigger, one away-pass decision, exactly one summary (equip-chat).
                 string appended = CompanionFixture.ReadLogSince(logOffset);
                 string[] lines = appended == null ? new string[0] : appended.Split('\n');
                 string memberName = member.Name.ToString();
                 string leaderName = leader.Name.ToString();
-                bool memberLine = lines.Any(l => l.Contains("equip " + memberName + " | Body") && l.Contains("| away:"));
-                bool leaderLine = lines.Any(l => l.Contains("equip " + leaderName + " | Body") && l.Contains("| loot:"));
-                ctx.Check("log.member-line", memberLine, "an 'equip " + memberName + " | Body ... | away:' line",
+                bool memberLine = lines.Any(l => l.Contains("equip " + memberName + ": swap Body [away") && l.Contains(" -> "));
+                bool leaderLine = lines.Any(l => l.Contains("equip " + leaderName + ": swap Body [loot") && l.Contains(" -> "));
+                ctx.Check("log.member-line", memberLine, "an 'equip " + memberName + ": swap Body [away, ...] (old -> new)' line",
                     appended == null ? "no mod log file" : (memberLine ? "ok" : "not found"));
-                ctx.Check("log.leader-line", leaderLine, "an 'equip " + leaderName + " | Body ... | loot:' line",
+                ctx.Check("log.leader-line", leaderLine, "an 'equip " + leaderName + ": swap Body [loot, ...] (old -> new)' line",
                     appended == null ? "no mod log file" : (leaderLine ? "ok" : "not found"));
                 int awayLines = lines.Count(l => l.Contains(AwayLineText));
                 ctx.Check("log.one-away-count-line", awayLines == 1, "exactly 1 '" + AwayLineText + "' line", awayLines.ToString());

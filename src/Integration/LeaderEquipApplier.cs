@@ -96,8 +96,13 @@ namespace CompanionSuite.Integration
                 displaced = current;
             }
 
-            SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + index, "equip bought/looted item",
-                MarketGateway.Describe(current), MarketGateway.Describe(element));
+            // A governor's change is logged by the shopping service as an "equip" decision with its trigger.
+            if (!MarketGateway.IsPartyless(leader))
+            {
+                SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + index, "equip bought/looted item",
+                    MarketGateway.Describe(current), MarketGateway.Describe(element));
+            }
+
             return true;
         }
 

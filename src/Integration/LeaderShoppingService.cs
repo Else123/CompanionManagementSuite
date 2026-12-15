@@ -588,11 +588,14 @@ namespace CompanionSuite.Integration
                 inFlight.Remove(acquired[i]);
                 if (MarketGateway.IsPartyless(leader))
                 {
-                    // One plain line per change (governor path); leaders keep their own shopping log lines.
-                    SuiteLog.Line("equip " + leader.Name + " | " + targets[i] + " | "
-                        + MarketGateway.Describe(displaced) + " -> " + MarketGateway.Describe(acquired[i])
-                        + " | governor: " + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
-                        + " in " + settlement.Name + " (" + purchase.Step + ")");
+                    // One equip decision per change (governor path); leaders keep their own shopping decisions.
+                    SuiteLog.Decision("equip", leader.Name.ToString(),
+                        "governor, " + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
+                            + " in " + settlement.Name + " (" + purchase.Step + ")",
+                        "swap " + targets[i],
+                        displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
+                        MarketGateway.Describe(acquired[i]));
+                    SuiteLog.Count("equip", ProofOutcome.Changed);
                 }
 
                 result.BoughtItemIds.Add(acquired[i].Item.StringId);

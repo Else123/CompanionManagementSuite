@@ -55,7 +55,8 @@ namespace CompanionSuite.Integration
                 return tally;
             }
 
-            SuiteLog.Section("automatic equip pass (away)");
+            // Quiet pass: a day without a change writes no per-hero block and no pass decision.
+            PassScope scope = SuiteLog.Pass("automatic equip pass (away)", true);
             try
             {
                 // One lock set for the whole run, not one per hero.
@@ -69,14 +70,27 @@ namespace CompanionSuite.Integration
 
                     // Cheapest filter first: heroes whose automation is not Auto cost nothing here.
                     CompanionProfile profile = _behavior.GetProfile(hero);
+                    AwayHeroFacts facts = FactsOf(hero);
                     if (profile.EquipAutomation != AutomationLevel.Auto)
                     {
+                        // Only heroes this pass would otherwise handle are worth a skip line.
+                        if (AwayEquipEligibility.Classify(facts) != AwayPath.None)
+                        {
+                            SuiteLog.Skip("equip", hero.Name.ToString(), "auto-equip is " + profile.EquipAutomation + ", not Auto");
+                        }
+
                         continue;
                     }
 
-                    AwayPath path = AwayEquipEligibility.Classify(FactsOf(hero));
+                    AwayPath path = AwayEquipEligibility.Classify(facts);
                     if (path == AwayPath.None)
                     {
+                        if (facts.InBattleOrSiege && (facts.PartyKind == AwayPartyKind.OwnClanParty
+                            || (facts.PartyKind == AwayPartyKind.None && facts.IsGovernorInPlace)))
+                        {
+                            SuiteLog.Skip("equip", hero.Name.ToString(), "in battle or siege");
+                        }
+
                         continue;
                     }
 
@@ -88,6 +102,7 @@ namespace CompanionSuite.Integration
                     catch (Exception ex)
                     {
                         SuiteLog.Error("away equip " + hero.Name + " (" + path + ")", ex);
+                        SuiteLog.Count("equip", ProofOutcome.Failed);
                         continue;
                     }
 
@@ -101,13 +116,18 @@ namespace CompanionSuite.Integration
                     }
                 }
 
-                SuiteLog.Line(tally.Line());
-                SuiteLog.EndSection("total slots changed: " + tally.TotalSlots);
+                SuiteLog.Decision("equip", "away pass", tally.Line(), tally.TotalSlots + " slot(s) changed", null, null);
+                scope.Complete(tally.TotalSlots > 0 || tally.ItemsMovedToInventory > 0, "total slots changed: " + tally.TotalSlots);
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("automatic equip pass (away)", ex);
-                SuiteLog.EndSection("aborted after error");
+                SuiteLog.Count("equip", ProofOutcome.Failed);
+                scope.Fail("aborted after error");
+            }
+            finally
+            {
+                scope.Dispose();
             }
 
             return tally;
@@ -128,7 +148,7 @@ namespace CompanionSuite.Integration
                 if (result == null || !result.Ran)
                 {
                     // No account, siege, switched off ...: skipped, not counted as a checked governor.
-                    SuiteLog.Trace("governor " + hero.Name + " did not shop: " + (result?.SkipReason ?? "error"));
+                    SuiteLog.Skip("equip", hero.Name.ToString(), "governor did not shop: " + (result?.SkipReason ?? "error"));
                     tally.NoteGovernorSkipped();
                     return -1;
                 }
@@ -154,7 +174,7 @@ namespace CompanionSuite.Integration
             string source;
             CombatArchetype archetype = _equip.ResolveArchetype(hero, profile, out source);
             string tag = path == AwayPath.Leader ? "loot" : "away";
-            SuiteLog.Line(hero.Name + ": archetype " + archetype + " from " + source + ", " + tag
+            SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source + ", " + tag
                 + " pass from the roster of " + party.Name);
             return _applier.EquipHero(hero, archetype, tag, party.ItemRoster, locked);
         }

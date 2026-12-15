@@ -174,10 +174,10 @@ namespace CompanionSuite.Equip
             get { return _itemsMovedToInventory; }
         }
 
-        /// <summary>The one daily line of the away pass.</summary>
+        /// <summary>The key inputs of the daily "away pass" decision (counts per path).</summary>
         public string Line()
         {
-            return "equip away: members " + Checked(AwayPath.Member) + " checked/" + Slots(AwayPath.Member)
+            return "members " + Checked(AwayPath.Member) + " checked/" + Slots(AwayPath.Member)
                 + " slot(s), leaders " + Checked(AwayPath.Leader) + "/" + Slots(AwayPath.Leader)
                 + ", governors " + Checked(AwayPath.Governor) + "/" + Slots(AwayPath.Governor)
                 + " (" + _governorsNotDue + " not due, " + _governorsSkipped + " skipped); "

@@ -206,7 +206,7 @@ namespace CompanionSuite.Tests
         // ---- tally and merged summary -----------------------------------------------------------------
 
         [Fact]
-        public void Tally_CountsPerPath_AndWritesOneLineStartingWithEquip()
+        public void Tally_CountsPerPath_AndWritesOneLineOfCounts()
         {
             var tally = new AwayTally();
             tally.Add(AwayPath.Member, 2);
@@ -221,7 +221,7 @@ namespace CompanionSuite.Tests
             Assert.Equal(2, tally.Slots(AwayPath.Member));
             Assert.Equal(6, tally.TotalSlots);
             string line = tally.Line();
-            Assert.StartsWith("equip ", line);
+            Assert.StartsWith("members 2 checked/2 slot(s)", line);
             Assert.DoesNotContain("\n", line);
             Assert.Contains("(1 not due, 1 skipped)", line);
             Assert.Contains("2 item(s) moved to your inventory", line);
