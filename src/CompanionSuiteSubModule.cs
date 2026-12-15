@@ -48,6 +48,7 @@ namespace CompanionSuite
         public override void OnGameInitializationFinished(Game game)
         {
             base.OnGameInitializationFinished(game);
+            SettingsBridge.ResetChangeTracking();
             SuiteLog.Section("Game initialization finished");
             SuiteLog.Kv("game type", game?.GameType?.GetType().Name);
 

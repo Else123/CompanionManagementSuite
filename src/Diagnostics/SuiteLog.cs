@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -19,11 +18,11 @@ namespace CompanionSuite.Diagnostics
         private const string FileName = "companion-suite.log";
         private const string PreviousFileName = "companion-suite.prev.log";
 
+        // Main-thread use is assumed: the quiet buffer and indent are global, not per thread.
         private static readonly object Gate = new object();
         private static StreamWriter _writer;
         private static int _indent;
-        private static List<string> _quiet;
-        private static bool _quietKeep;
+        private static readonly QuietBuffer Quiet = new QuietBuffer(WriteToFile);
 
         public static string LogPath { get; private set; }
 
@@ -63,12 +62,12 @@ namespace CompanionSuite.Diagnostics
                     _writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
                     LogPath = path;
                     _indent = 0;
+                    Quiet.Reset();
 
                     WriteRaw("========================================================================");
                     WriteRaw("Companion Management Suite - session log");
                     WriteRaw("Module version : " + moduleVersion);
-                    WriteRaw("Verbose        : " + (Verbose ? "on" : "off"));
-                    WriteRaw("Started        : " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                            WriteRaw("Started        : " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
                     WriteRaw("Log file       : " + path);
                     WriteRaw("========================================================================");
                 }
@@ -92,6 +91,7 @@ namespace CompanionSuite.Diagnostics
 
                 try
                 {
+                    Quiet.Reset();
                     WriteRaw("--- log closed " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " ---");
                     _writer.Dispose();
                 }
@@ -123,46 +123,52 @@ namespace CompanionSuite.Diagnostics
         }
 
         /// <summary>
-        /// Like <see cref="Section"/>, but everything written until <see cref="EndQuietSection"/> is
-        /// held back and only emitted if the pass changed something, hit an error, or Verbose is on.
-        /// For automatic passes that run on every inventory open and usually do nothing.
+        /// A section for an automatic pass that usually does nothing: everything written until the
+        /// returned scope is disposed is held back and only emitted if the pass was marked changed,
+        /// logged a warning or error, or Verbose is on. With <paramref name="quiet"/> false it is a
+        /// plain <see cref="Section"/>. Sections nest; inner ones join the outermost.
         /// </summary>
-        public static void BeginQuietSection(string title)
+        public static PassScope Pass(string title, bool quiet)
+        {
+            if (quiet)
+            {
+                BeginQuietSection(title);
+                return new PassScope(EndQuietSection);
+            }
+
+            Section(title);
+            return new PassScope((changed, summary) => EndSection(summary));
+        }
+
+        /// <summary>Forces the open quiet section to be emitted, e.g. for Suggest previews that must reach the player.</summary>
+        public static void Keep()
         {
             lock (Gate)
             {
-                if (_quiet == null && !Verbose)
-                {
-                    _quiet = new List<string>();
-                    _quietKeep = false;
-                }
+                Quiet.Keep();
+            }
+        }
 
+        private static void BeginQuietSection(string title)
+        {
+            lock (Gate)
+            {
+                Quiet.Begin(Verbose);
                 Section(title);
             }
         }
 
-        /// <summary>Ends a <see cref="BeginQuietSection"/>; the held-back block is dropped when nothing changed.</summary>
-        public static void EndQuietSection(bool changed, string summary = null)
+        private static void EndQuietSection(bool changed, string summary)
         {
             lock (Gate)
             {
+                if (Quiet.Depth == 0)
+                {
+                    return; // unbalanced End: ignore, leave indentation alone
+                }
+
                 EndSection(summary);
-                if (_quiet == null)
-                {
-                    return;
-                }
-
-                List<string> held = _quiet;
-                _quiet = null;
-                if (changed || _quietKeep)
-                {
-                    foreach (string line in held)
-                    {
-                        WriteRaw(line);
-                    }
-                }
-
-                _quietKeep = false;
+                Quiet.End(changed);
             }
         }
 
@@ -229,7 +235,7 @@ namespace CompanionSuite.Diagnostics
         {
             lock (Gate)
             {
-                _quietKeep = true;
+                Quiet.Keep();
                 Write("WARN  " + text);
             }
         }
@@ -242,7 +248,8 @@ namespace CompanionSuite.Diagnostics
         {
             lock (Gate)
             {
-                _quietKeep = true;
+                Quiet.Keep();
+                Quiet.Flush(); // crash context: the lines before the fault go out with it
                 Write("ERROR " + context + ": " + (ex != null ? ex.GetType().Name + " - " + ex.Message : "(no exception)"));
                 if (ex != null && ex.StackTrace != null)
                 {
@@ -269,9 +276,13 @@ namespace CompanionSuite.Diagnostics
 
         private static void WriteRaw(string text)
         {
-            if (_quiet != null)
+            Quiet.Write(text);
+        }
+
+        private static void WriteToFile(string text)
+        {
+            if (_writer == null)
             {
-                _quiet.Add(text);
                 return;
             }
 

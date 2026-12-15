@@ -141,6 +141,25 @@ Implementation decision (owner, M1 #14): a lower-tier troop that can reach sever
 once (greedy: tier descending, then ordinal id, to the planned troop with the largest remaining deficit), not counted
 for every branch; otherwise a 10 + 10 plan would stop recruiting after 10 shared recruits.
 
+### Equipment autonomy queue (coordinator, adopted per standing approval, 2026-12-15)
+
+Background: in the maintainer's first session every companion was at the default Off, so the inventory-open pass ran
+134 times with 0 changes - working as designed, but the companions never acted on their own. Order after the joint
+T-0637/T-0638 merge (Q4 moved ahead of Q3 because it is what the maintainer feels in play): Q4a (auto defaults for
+never-touched companions) -> Q4b+ -> Q3 -> E-away -> T-0630 -> D19 -> rest. If T-0638 takes long, Q4a runs in
+parallel in its own worktree based on main.
+
+| # | Decision |
+|---|----------|
+| Q4b+ | In addition to Q4b: an automatic equip pass daily or on an inventory change (debounced), not only when the inventory screen opens; at most one summary chat line per day. |
+| E-away (a) | Governors buy at the market of the town they govern, paid from their allowance. |
+| E-away (b) | Companions who are members (not leaders) of another clan party equip from that party's roster. |
+| E-away (c) | Party leaders also get a daily loot-only pass, not only on town entry. |
+| E-away (d) | Check the no-downgrade rule on the leader path. |
+
+Rules for every equip path: inventory first, buying only as the addition (D19); never take locked items or the items
+the player is wearing; never downgrade.
+
 ## Ansatz + Architektur
 
 Same Logic + Connector split as the rest of the suite. All decisions above are engine-free and

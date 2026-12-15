@@ -35,5 +35,14 @@ namespace CompanionSuite.Tests
             Assert.True(detector.Update(null));
             Assert.False(detector.Update(string.Empty));
         }
+
+        [Fact]
+        public void Reset_MakesNextSnapshotAChangeAgain()
+        {
+            var detector = new ChangeDetector();
+            detector.Update("a=1");
+            detector.Reset();
+            Assert.True(detector.Update("a=1"));
+        }
     }
 }

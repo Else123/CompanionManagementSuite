@@ -17,13 +17,19 @@ namespace CompanionSuite.Config
         // Apply runs on every inventory open; the log line is only worth writing when a value moved.
         private static readonly ChangeDetector LastApplied = new ChangeDetector();
 
+        /// <summary>Forget what was applied, so the first apply of a new game/load is logged once.</summary>
+        public static void ResetChangeTracking()
+        {
+            LastApplied.Reset();
+        }
+
         public static void Apply()
         {
             try
             {
                 if (ApplyCore())
                 {
-                    SuiteLog.Line("MCM settings applied");
+                    SuiteLog.Line("MCM settings applied (verbose log: " + (SuiteLog.Verbose ? "on" : "off") + ")");
                 }
             }
             catch (Exception ex)

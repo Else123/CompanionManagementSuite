@@ -97,71 +97,53 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            if (quietWhenUnchanged)
+            using (PassScope scope = SuiteLog.Pass("Party role assignment", quietWhenUnchanged))
             {
-                SuiteLog.BeginQuietSection("Party role assignment");
-            }
-            else
-            {
-                SuiteLog.Section("Party role assignment");
-            }
-
-            try
-            {
-                var byId = new Dictionary<string, Hero>();
-                foreach (Hero hero in Heroes())
+                try
                 {
-                    byId[hero.StringId] = hero;
+                    var byId = new Dictionary<string, Hero>();
+                    foreach (Hero hero in Heroes())
+                    {
+                        byId[hero.StringId] = hero;
+                    }
+
+                    SuiteLog.Kv("candidates", byId.Count);
+                    SuiteLog.Kv("max roles per hero", PartyRoleGateway.MaxRolesPerHero());
+                    LogCurrentHolders();
+
+                    int changed = 0;
+                    foreach (RoleAssignment assignment in Recommend(automaticOnly))
+                    {
+                        if (!byId.TryGetValue(assignment.HeroId, out Hero hero))
+                        {
+                            SuiteLog.Warn(assignment.Role + ": recommended hero " + assignment.HeroId + " not found");
+                            continue;
+                        }
+
+                        Hero before = PartyRoleGateway.GetHolder(assignment.Role);
+                        if (PartyRoleGateway.Assign(assignment.Role, hero))
+                        {
+                            changed++;
+                            SuiteLog.Detail(assignment.Role + ": "
+                                + (before != null ? before.Name.ToString() : "(nobody)")
+                                + "  ->  " + hero.Name + "   [" + assignment.Reason + "]");
+                        }
+                        else
+                        {
+                            SuiteLog.Detail(assignment.Role + ": already held by " + hero.Name
+                                + " [" + assignment.Reason + "] - no change");
+                        }
+                    }
+
+                    scope.Complete(changed > 0, changed + " role(s) reassigned");
+                    return changed;
                 }
-
-                SuiteLog.Kv("candidates", byId.Count);
-                SuiteLog.Kv("max roles per hero", PartyRoleGateway.MaxRolesPerHero());
-                LogCurrentHolders();
-
-                int changed = 0;
-                foreach (RoleAssignment assignment in Recommend(automaticOnly))
+                catch (Exception ex)
                 {
-                    if (!byId.TryGetValue(assignment.HeroId, out Hero hero))
-                    {
-                        SuiteLog.Warn(assignment.Role + ": recommended hero " + assignment.HeroId + " not found");
-                        continue;
-                    }
-
-                    Hero before = PartyRoleGateway.GetHolder(assignment.Role);
-                    if (PartyRoleGateway.Assign(assignment.Role, hero))
-                    {
-                        changed++;
-                        SuiteLog.Detail(assignment.Role + ": "
-                            + (before != null ? before.Name.ToString() : "(nobody)")
-                            + "  ->  " + hero.Name + "   [" + assignment.Reason + "]");
-                    }
-                    else
-                    {
-                        SuiteLog.Detail(assignment.Role + ": already held by " + hero.Name
-                            + " [" + assignment.Reason + "] - no change");
-                    }
+                    SuiteLog.Error("party role assignment", ex);
+                    scope.Fail("aborted after error");
+                    return 0;
                 }
-
-                EndPass(quietWhenUnchanged, changed > 0, changed + " role(s) reassigned");
-                return changed;
-            }
-            catch (Exception ex)
-            {
-                SuiteLog.Error("party role assignment", ex);
-                EndPass(quietWhenUnchanged, true, "aborted after error");
-                return 0;
-            }
-        }
-
-        private static void EndPass(bool quiet, bool changed, string summary)
-        {
-            if (quiet)
-            {
-                SuiteLog.EndQuietSection(changed, summary);
-            }
-            else
-            {
-                SuiteLog.EndSection(summary);
             }
         }
 

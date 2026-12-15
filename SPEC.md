@@ -393,6 +393,12 @@ Design notes:
   would be granted before anything is applied.
 - The log records every grant with the milestone, the hero's skill and the offset that triggered it.
 
+**Backlog (T-0646, adopted per standing approval): coexist with ProgressivePerks.** ProgressivePerks
+stays a separate mod. Development automation detects it at runtime (module loaded plus its own
+toggles; soft detection, no `DependedModules` entry). When ProgressivePerks grants both perks of a
+pair for a hero, Perk Excellence plans and spends nothing on that pair. Not built yet; scheduled
+after T-0637/T-0638.
+
 [OPEN] before implementing: decompile `HeroDeveloper` for the exact perk API surface
 (`SelectPerk`, `GetPerkValue`, milestone/perk enumeration per skill, and whether companions
 receive perks automatically in vanilla), plus `AddFocus`/`AddAttribute` signatures.

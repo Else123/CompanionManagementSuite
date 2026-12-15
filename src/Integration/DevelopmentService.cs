@@ -107,14 +107,18 @@ namespace CompanionSuite.Integration
             });
         }
 
+        // Passes run on every inventory open; log a hero's preview only when it changed since last time.
+        private readonly PreviewDedupe _previews = new PreviewDedupe();
+
         private void LogSuggestion(Hero hero)
         {
             IReadOnlyList<string> preview = _applier.Preview(hero, ArchetypeOf(hero));
-            if (preview.Count == 0)
+            if (!_previews.ShouldLog(hero.StringId, preview))
             {
                 return;
             }
 
+            SuiteLog.Keep(); // a Suggest preview is the output the player asked for: never drop it as "nothing changed"
             SuiteLog.Line("suggestion for " + hero.Name + " (not applied - set to Suggest):");
             foreach (string line in preview)
             {
@@ -136,38 +140,20 @@ namespace CompanionSuite.Integration
 
         private static int Guarded(string what, bool quietWhenUnchanged, Func<int> pass)
         {
-            if (quietWhenUnchanged)
+            using (PassScope scope = SuiteLog.Pass(what, quietWhenUnchanged))
             {
-                SuiteLog.BeginQuietSection(what);
-            }
-            else
-            {
-                SuiteLog.Section(what);
-            }
-
-            try
-            {
-                int changed = pass();
-                EndPass(quietWhenUnchanged, changed > 0, "total development changes: " + changed);
-                return changed;
-            }
-            catch (Exception ex)
-            {
-                SuiteLog.Error(what, ex);
-                EndPass(quietWhenUnchanged, true, "aborted after error");
-                return 0;
-            }
-        }
-
-        private static void EndPass(bool quiet, bool changed, string summary)
-        {
-            if (quiet)
-            {
-                SuiteLog.EndQuietSection(changed, summary);
-            }
-            else
-            {
-                SuiteLog.EndSection(summary);
+                try
+                {
+                    int changed = pass();
+                    scope.Complete(changed > 0, "total development changes: " + changed);
+                    return changed;
+                }
+                catch (Exception ex)
+                {
+                    SuiteLog.Error(what, ex);
+                    scope.Fail("aborted after error");
+                    return 0;
+                }
             }
         }
     }

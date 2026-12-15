@@ -19,5 +19,11 @@ namespace CompanionSuite.Core
             _last = snapshot ?? string.Empty;
             return true;
         }
+
+        /// <summary>Forgets the stored snapshot, so the next one counts as a change again (e.g. after a game load).</summary>
+        public void Reset()
+        {
+            _last = null;
+        }
     }
 }

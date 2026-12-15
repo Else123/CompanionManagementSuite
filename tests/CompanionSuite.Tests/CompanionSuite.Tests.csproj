@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\Core\*.cs" LinkBase="Core" />
+    <Compile Include="..\..\src\Diagnostics\QuietBuffer.cs" LinkBase="Diagnostics" />
+    <Compile Include="..\..\src\Diagnostics\PreviewDedupe.cs" LinkBase="Diagnostics" />
     <Compile Include="..\..\src\Suitability\*.cs" LinkBase="Suitability" />
     <Compile Include="..\..\src\Equip\*.cs" LinkBase="Equip" />
     <Compile Include="..\..\src\PartyRoles\*.cs" LinkBase="PartyRoles" />

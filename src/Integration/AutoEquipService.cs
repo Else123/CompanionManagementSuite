@@ -185,38 +185,20 @@ namespace CompanionSuite.Integration
         /// </summary>
         private static int Guarded(string what, bool quietWhenUnchanged, Func<int> pass)
         {
-            if (quietWhenUnchanged)
+            using (PassScope scope = SuiteLog.Pass(what, quietWhenUnchanged))
             {
-                SuiteLog.BeginQuietSection(what);
-            }
-            else
-            {
-                SuiteLog.Section(what);
-            }
-
-            try
-            {
-                int changed = pass();
-                EndPass(quietWhenUnchanged, changed > 0, "total slots changed: " + changed);
-                return changed;
-            }
-            catch (Exception ex)
-            {
-                SuiteLog.Error(what, ex);
-                EndPass(quietWhenUnchanged, true, "aborted after error");
-                return 0;
-            }
-        }
-
-        private static void EndPass(bool quiet, bool changed, string summary)
-        {
-            if (quiet)
-            {
-                SuiteLog.EndQuietSection(changed, summary);
-            }
-            else
-            {
-                SuiteLog.EndSection(summary);
+                try
+                {
+                    int changed = pass();
+                    scope.Complete(changed > 0, "total slots changed: " + changed);
+                    return changed;
+                }
+                catch (Exception ex)
+                {
+                    SuiteLog.Error(what, ex);
+                    scope.Fail("aborted after error");
+                    return 0;
+                }
             }
         }
 
