@@ -24,6 +24,12 @@ namespace CompanionSuite.Tests
         {
             var problems = new List<string>();
             XDocument doc = XDocument.Parse(xml);
+            // The rule below only knows ButtonWidget; a click command on another widget type would escape it.
+            foreach (XElement other in doc.Descendants().Where(e => e.Name.LocalName != "ButtonWidget" && e.Attribute("Command.Click") != null))
+            {
+                problems.Add(file + ": " + other.Name.LocalName + " has Command.Click; only ButtonWidget click targets are checked here");
+            }
+
             foreach (XElement button in doc.Descendants("ButtonWidget"))
             {
                 if ((string)button.Attribute("DoNotPassEventsToChildren") == "true")
@@ -83,7 +89,7 @@ namespace CompanionSuite.Tests
         public void No_prefab_button_has_a_child_that_swallows_its_clicks()
         {
             string dir = Path.Combine(RepoRoot(), "GUI", "Prefabs");
-            string[] files = Directory.GetFiles(dir, "*.xml");
+            string[] files = Directory.GetFiles(dir, "*.xml", SearchOption.AllDirectories);
             Assert.NotEmpty(files);
 
             var problems = new List<string>();

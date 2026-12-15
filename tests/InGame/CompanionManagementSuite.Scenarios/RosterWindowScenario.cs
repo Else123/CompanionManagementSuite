@@ -207,9 +207,11 @@ namespace CompanionManagementSuite.Scenarios
                 {
                     ButtonWidget musterInRow = heroRow.GetAllChildrenOfTypeRecursive<ButtonWidget>(b => b != heroRow).FirstOrDefault();
 
-                    // A point on the row's text (left of the Muster button), its far left edge, and the Muster button.
                     // Real clicks through the engine's hit test (TestRig UiClick): a point on the row's text (left of the
                     // Muster button), the row's far left edge, the player row and the Muster button.
+                    // The far left edge lies in the panel's left margin, so it reaches the row button even without the
+                    // fix: a control for the hit test, and the workaround the deployed build had.
+                    long logStart = SuiteLogLength();
                     System.Numerics.Vector2 leftEdge = heroRow.GlobalPosition + new System.Numerics.Vector2(8f, heroRow.Size.Y / 2f);
                     System.Numerics.Vector2 onText = UiClick.PointIn(heroRow, 0.3f);
                     System.Numerics.Vector2 onPlayer = UiClick.PointIn(playerRowButton, 0.3f);
@@ -224,7 +226,12 @@ namespace CompanionManagementSuite.Scenarios
                     Widget hitEdge = UiClick.HitAt(clicks.Root, leftEdge);
                     ctx.Check("click.row-left-edge-hit", hitEdge == heroRow, "a press on the row's far left edge lands on the row button",
                         "hit " + UiClick.Describe(hitEdge));
-                    if (musterInRow != null && musterInRow.IsVisible)
+                    if (musterInRow == null || !musterInRow.IsVisible)
+                    {
+                        ctx.Check("click.muster-hit", false, "the Muster button inside the row stays clickable on its own",
+                            musterInRow == null ? "Muster button not found" : "Muster button hidden");
+                    }
+                    else
                     {
                         Widget hitMuster = UiClick.HitAt(clicks.Root, UiClick.PointIn(musterInRow));
                         ctx.Check("click.muster-hit", hitMuster == musterInRow, "the Muster button inside the row stays clickable on its own",
@@ -241,6 +248,9 @@ namespace CompanionManagementSuite.Scenarios
                     clicks.Vm.ExecuteBackToList();
                     yield return ScenarioStep.Ticks(3);
 
+                    ctx.Check("click.no-inquiry-before-row", !InformationManager.IsAnyInquiryActive(), "no inquiry is active before the row click",
+                        "inquiry " + InformationManager.IsAnyInquiryActive());
+
                     // Hero row: the click closes the window and opens the role editor (where Auto is set). The harness
                     // closes inquiries on its own tick, so the inquiry is read right after the click.
                     UiClickResult rowClick = UiClick.Click(heroRow, 0.3f);
@@ -250,7 +260,7 @@ namespace CompanionManagementSuite.Scenarios
                         rowClick.Describe() + ", inquiry " + editor + ", top " + ScreenManager.TopScreen);
 
                     // Proof log: the click and its result are in the mod log, so a dead click shows up in the player's log.
-                    string log = ReadSuiteLog();
+                    string log = ReadSuiteLog(logStart);
                     bool logged = log.Contains("UI click: roster row " + leader.Name + " -> role editor")
                         && log.Contains("role editor opened for " + leader.Name)
                         && log.Contains("UI click: roster row 'Your character' -> player detail");
@@ -544,8 +554,24 @@ namespace CompanionManagementSuite.Scenarios
             return null;
         }
 
-        /// <summary>The mod log as written so far; the suite keeps it open for writing, so it is read with shared access.</summary>
-        private static string ReadSuiteLog()
+        /// <summary>Current size of the mod log in bytes, the start offset for <see cref="ReadSuiteLog"/>.</summary>
+        private static long SuiteLogLength()
+        {
+            try
+            {
+                return string.IsNullOrEmpty(SuiteLog.LogPath) || !File.Exists(SuiteLog.LogPath) ? 0 : new FileInfo(SuiteLog.LogPath).Length;
+            }
+            catch (IOException)
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// The mod log written after <paramref name="offset"/> (a byte position from <see cref="SuiteLogLength"/>); the suite
+        /// keeps the file open for writing, so it is read with shared access.
+        /// </summary>
+        private static string ReadSuiteLog(long offset)
         {
             try
             {
@@ -555,9 +581,16 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 using (var stream = new FileStream(SuiteLog.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var reader = new StreamReader(stream))
                 {
-                    return reader.ReadToEnd();
+                    if (offset > 0 && offset <= stream.Length)
+                    {
+                        stream.Seek(offset, SeekOrigin.Begin);
+                    }
+
+                    using (var reader = new StreamReader(stream))
+                    {
+                        return reader.ReadToEnd();
+                    }
                 }
             }
             catch (IOException)
