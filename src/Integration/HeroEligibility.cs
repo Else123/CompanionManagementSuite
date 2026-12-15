@@ -39,5 +39,24 @@ namespace CompanionSuite.Integration
                 && !hero.IsFugitive
                 && hero.PartyBelongedTo?.LeaderHero != hero;
         }
+
+        /// <summary>
+        /// A non-player clan hero who currently leads an active lord party of their own - the heroes
+        /// the allowance applies to.
+        /// </summary>
+        public static bool IsOwnPartyLeader(Hero hero)
+        {
+            if (hero == null || hero == Hero.MainHero || hero.Clan != Clan.PlayerClan || !hero.IsAlive)
+            {
+                return false;
+            }
+
+            MobileParty party = hero.PartyBelongedTo;
+            return party != null
+                && party.LeaderHero == hero
+                && party.IsLordParty
+                && party.IsActive
+                && !party.IsDisbanding;
+        }
     }
 }

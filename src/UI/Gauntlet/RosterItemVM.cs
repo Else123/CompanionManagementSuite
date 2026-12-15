@@ -1,7 +1,9 @@
 using System;
 using CompanionSuite.Core;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core.ViewModelCollection.Information;
 using TaleWorlds.Library;
+using TaleWorlds.Localization;
 
 namespace CompanionSuite.UI.Gauntlet
 {
@@ -17,10 +19,17 @@ namespace CompanionSuite.UI.Gauntlet
         private string _roleText;
         private string _statusText;
 
-        public RosterItemVM(Hero hero, CompanionProfile profile, string suggestionReason, Action<Hero> onSelected)
+        private readonly Action<Hero> _onMuster;
+
+        public RosterItemVM(Hero hero, CompanionProfile profile, string suggestionReason, Action<Hero> onSelected, Action<Hero> onMuster)
         {
             Hero = hero;
             _onSelected = onSelected;
+            _onMuster = onMuster;
+            CanMuster = SuiteServices.MusterService != null && SuiteServices.MusterService.IsEligible(hero);
+            MusterText = new TextObject("{=CMS_Muster_ButtonOpen}Muster plan...").ToString();
+            MusterHint = new HintViewModel(new TextObject(
+                "{=CMS_Muster_HintOpen}Open the troop plan of this leader: which troops they should keep in the party."));
 
             _nameText = hero.Name?.ToString() ?? string.Empty;
             _roleText = ArchetypeDisplay.Label(profile.Archetype)
@@ -72,10 +81,26 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
+        /// <summary>True for heroes who lead an own party: they get a Muster plan button.</summary>
+        [DataSourceProperty]
+        public bool CanMuster { get; }
+
+        [DataSourceProperty]
+        public string MusterText { get; }
+
+        [DataSourceProperty]
+        public HintViewModel MusterHint { get; }
+
         /// <summary>Bound to the row's Command.Click.</summary>
         public void ExecuteSelect()
         {
             _onSelected?.Invoke(Hero);
+        }
+
+        /// <summary>Bound to the row's Muster plan button.</summary>
+        public void ExecuteMuster()
+        {
+            _onMuster?.Invoke(Hero);
         }
 
         /// <summary>

@@ -20,10 +20,13 @@ namespace CompanionSuite.UI.Gauntlet
         private string _subtitleText;
         private string _closeText;
 
-        public RosterVM(Action onClose, Action<Hero> onHeroSelected)
+        private readonly Action<Hero> _onMusterSelected;
+
+        public RosterVM(Action onClose, Action<Hero> onHeroSelected, Action<Hero> onMusterSelected)
         {
             _onClose = onClose;
             _onHeroSelected = onHeroSelected;
+            _onMusterSelected = onMusterSelected;
             _heroes = new MBBindingList<RosterItemVM>();
             _titleText = "Companions";
             _closeText = "Close";
@@ -111,7 +114,7 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 CompanionProfile profile = behavior.GetProfile(hero);
                 string reason = behavior.SuggestArchetype(hero).Reason;
-                Heroes.Add(new RosterItemVM(hero, profile, reason, _onHeroSelected));
+                Heroes.Add(new RosterItemVM(hero, profile, reason, _onHeroSelected, _onMusterSelected));
                 count++;
             }
 

@@ -1,4 +1,5 @@
 using CompanionSuite.Equip;
+using CompanionSuite.Shopping;
 using CompanionSuite.Suitability;
 using TaleWorlds.Core;
 // Vanilla also defines an ItemCategory (trade goods); alias ours to keep both usable here.
@@ -55,6 +56,97 @@ namespace CompanionSuite.Integration
                 (int)item.Tier,
                 SkillIdOf(item),
                 item.Difficulty);
+        }
+
+        /// <summary>
+        /// Modifier-aware view, used by market shopping only (Auto-Equip keeps <see cref="ToView(ItemObject)"/>).
+        /// Without a modifier it equals the base view. With one, the item id becomes "id|modifier" (so two
+        /// variants of one item stay distinct for the planner) and the effectiveness is the base value times
+        /// the modifier's <see cref="ModifierFactor"/>, derived from the engine's modified stats against the
+        /// base stats: armor = weighted armor sum, melee = better of swing/thrust speed x damage, ranged and
+        /// ammo = missile damage x speed, shield = hit points, mount = (charge, speed, maneuver) x hit points.
+        /// </summary>
+        public static ItemView ToView(EquipmentElement element)
+        {
+            ItemView view = ToView(element.Item);
+            ItemModifier modifier = element.ItemModifier;
+            if (modifier == null)
+            {
+                return view;
+            }
+
+            double factor = FactorOf(element);
+            return new ItemView(
+                element.Item.StringId + "|" + modifier.StringId,
+                view.Category,
+                (float)(view.Effectiveness * factor),
+                view.Tier,
+                view.RequiredSkillId,
+                view.Difficulty);
+        }
+
+        private static double FactorOf(EquipmentElement element)
+        {
+            ItemObject item = element.Item;
+            var plain = new EquipmentElement(item);
+
+            if (item.ArmorComponent != null)
+            {
+                ArmorComponent armor = item.ArmorComponent;
+                if (item.ItemType == ItemObject.ItemTypeEnum.HorseHarness)
+                {
+                    return ModifierFactor.Ratio(element.GetModifiedMountBodyArmor(), armor.BodyArmor);
+                }
+
+                return ModifierFactor.Armor(
+                    element.GetModifiedHeadArmor(), element.GetModifiedBodyArmor(),
+                    element.GetModifiedLegArmor(), element.GetModifiedArmArmor(),
+                    armor.HeadArmor, armor.BodyArmor, armor.LegArmor, armor.ArmArmor);
+            }
+
+            if (item.WeaponComponent != null)
+            {
+                WeaponComponentData weapon = item.WeaponComponent.PrimaryWeapon;
+                if (weapon.IsRangedWeapon || (weapon.IsConsumable && !weapon.IsMeleeWeapon))
+                {
+                    return ModifierFactor.Product(
+                        element.GetModifiedMissileDamageForUsage(0), element.GetModifiedMissileSpeedForUsage(0),
+                        plain.GetModifiedMissileDamageForUsage(0), plain.GetModifiedMissileSpeedForUsage(0));
+                }
+
+                if (weapon.IsMeleeWeapon)
+                {
+                    return ModifierFactor.Melee(
+                        element.GetModifiedSwingSpeedForUsage(0) * (double)element.GetModifiedSwingDamageForUsage(0),
+                        element.GetModifiedThrustSpeedForUsage(0) * (double)element.GetModifiedThrustDamageForUsage(0),
+                        plain.GetModifiedSwingSpeedForUsage(0) * (double)plain.GetModifiedSwingDamageForUsage(0),
+                        plain.GetModifiedThrustSpeedForUsage(0) * (double)plain.GetModifiedThrustDamageForUsage(0));
+                }
+
+                if (weapon.IsShield)
+                {
+                    return ModifierFactor.Ratio(
+                        element.GetModifiedMaximumHitPointsForUsage(0), plain.GetModifiedMaximumHitPointsForUsage(0));
+                }
+
+                return 1.0;
+            }
+
+            if (item.HorseComponent != null)
+            {
+                return ModifierFactor.Mount(
+                    element.GetModifiedMountCharge(EquipmentElement.Invalid),
+                    element.GetModifiedMountSpeed(EquipmentElement.Invalid),
+                    element.GetModifiedMountManeuver(EquipmentElement.Invalid),
+                    element.GetModifiedMountHitPoints(),
+                    plain.GetModifiedMountCharge(EquipmentElement.Invalid),
+                    plain.GetModifiedMountSpeed(EquipmentElement.Invalid),
+                    plain.GetModifiedMountManeuver(EquipmentElement.Invalid),
+                    plain.GetModifiedMountHitPoints(),
+                    item.HorseComponent.BodyLength * (double)item.Weight * 0.025);
+            }
+
+            return 1.0;
         }
 
         /// <summary>Vanilla slot index for an armor/mount slot.</summary>

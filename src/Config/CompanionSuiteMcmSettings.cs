@@ -1,6 +1,8 @@
-﻿using CompanionSuite.Development;
+﻿using CompanionSuite.Allowance;
+using CompanionSuite.Development;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
+using CompanionSuite.Trips;
 using MCM.Abstractions.Attributes;
 using MCM.Abstractions.Attributes.v2;
 using MCM.Abstractions.Base.Global;
@@ -18,6 +20,9 @@ namespace CompanionSuite.Config
         private const string SettlementsGroup = "3. Settlements";
         private const string LordsGroup = "4. Lords";
         private const string DiagnosticsGroup = "5. Diagnostics";
+        private const string AllowanceGroup = "6. Allowance";
+        private const string ShoppingGroup = "7. Shopping";
+        private const string MusterTripsGroup = "8. Muster & trips";
 
         public override string Id => "CompanionManagementSuite_v1";
 
@@ -102,6 +107,91 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(DiagnosticsGroup, GroupOrder = 4)]
         public bool VerboseLog { get; set; } = true;
 
+        // --- 6. Allowance ----------------------------------------------------
+
+        [SettingPropertyBool("Enable allowance", Order = 0, RequireRestart = false,
+            HintText = "Master switch for the weekly allowance of your party leaders. While off, no new "
+                       + "allowance is set aside; balances already saved stay as they are. The allowance panel in the Clan screen is hidden "
+                       + "while this is off.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public bool AllowanceEnabled { get; set; } = true;
+
+        [SettingPropertyInteger("Default weekly allowance", 0, AllowanceAccount.MaxWeeklyAmount, "0", Order = 1, RequireRestart = false,
+            HintText = "Weekly amount for a party leader whose allowance has not been set yet. Leave at 0 so "
+                       + "no leader gets to spend your gold until you decide it per leader.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public int AllowanceDefaultWeekly { get; set; } = 0;
+
+        [SettingPropertyInteger("Allowance cap", 0, 200000, "0", Order = 2, RequireRestart = false,
+            HintText = "Highest balance a leader can save up. Set to 0 for no cap.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public int AllowanceCap { get; set; } = 30000;
+
+        [SettingPropertyInteger("Player minimum reserve", 0, 1000000, "0", Order = 3, RequireRestart = false,
+            HintText = "Gold you always keep. Leaders never spend your purse below this amount, whatever "
+                       + "their balance says.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public int PlayerMinimumReserve { get; set; } = 5000;
+
+        [SettingPropertyBool("Show allowance messages", Order = 4, RequireRestart = false,
+            HintText = "Show a message on payday and when a leader spends from the allowance.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public bool ShowAllowanceMessages { get; set; } = true;
+
+        // --- 7. Shopping -----------------------------------------------------
+
+        [SettingPropertyFloatingInteger("{=CMSShopMaxShare}Max share per item", 0.05f, 1f, "0%", Order = 0, RequireRestart = false,
+            HintText = "{=CMSShopMaxShareHint}Highest share of a leader's available budget a single purchase may "
+                       + "cost, so one expensive piece does not eat the whole allowance.")]
+        [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
+        public float ShoppingMaxSharePerItem { get; set; } = 0.40f;
+
+        [SettingPropertyFloatingInteger("{=CMSShopMargin}Improvement margin", 0f, 1f, "0%", Order = 1, RequireRestart = false,
+            HintText = "{=CMSShopMarginHint}How much better a new item must be than the one worn before a leader "
+                       + "buys it. Stops gold being spent on barely better gear.")]
+        [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
+        public float ShoppingImprovementMargin { get; set; } = 0.10f;
+
+        [SettingPropertyBool("{=CMSShopBuyHorse}Buy a horse if none", Order = 2, RequireRestart = false,
+            HintText = "{=CMSShopBuyHorseHint}Mounted leaders without a horse buy one once their Riding is high "
+                       + "enough.")]
+        [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
+        public bool ShoppingBuyHorseIfNone { get; set; } = true;
+
+        [SettingPropertyInteger("{=CMSShopMinRiding}Minimum Riding for a first horse", 0, 300, "0", Order = 3, RequireRestart = false,
+            HintText = "{=CMSShopMinRidingHint}Riding skill a leader needs before buying a first horse.")]
+        [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
+        public int ShoppingMinRidingForFirstHorse { get; set; } = 30;
+
+        [SettingPropertyBool("{=CMSShopLootFirst}Use own party loot first", Order = 4, RequireRestart = false,
+            HintText = "{=CMSShopLootFirstHint}Leaders equip fitting items from their own party's loot before "
+                       + "buying at the market. Your own inventory is never touched.")]
+        [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
+        public bool ShoppingUseOwnLootFirst { get; set; } = true;
+
+        // --- 8. Muster & trips (trip settings; the muster settings join this group in slice M2) -----
+
+        [SettingPropertyBool("{=CMS_Trip_McmAuto}Automatic shopping trips", Order = 0, RequireRestart = false,
+            HintText = "{=CMS_Trip_McmAutoHint}Party leaders with an allowance travel to a friendly town by themselves "
+                       + "when they have not bought anything for a while. Never while in an army, battle or siege.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public bool TripsAutomatic { get; set; } = true;
+
+        [SettingPropertyInteger("{=CMS_Trip_McmDays}Days without purchase before a trip", 1, 60, "0", Order = 1, RequireRestart = false,
+            HintText = "{=CMS_Trip_McmDaysHint}How many days a leader may go without buying anything before an automatic trip starts.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public int TripsDaysWithoutPurchase { get; set; } = 14;
+
+        [SettingPropertyInteger("{=CMS_Trip_McmMinBudget}Minimum budget for a trip", 0, 50000, "0", Order = 2, RequireRestart = false,
+            HintText = "{=CMS_Trip_McmMinBudgetHint}An automatic trip only starts when the leader can spend at least this much gold.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public int TripsMinimumBudget { get; set; } = 3000;
+
+        [SettingPropertyInteger("{=CMS_Trip_McmMaxDays}Maximum trip duration (days)", 1, 30, "0", Order = 3, RequireRestart = false,
+            HintText = "{=CMS_Trip_McmMaxDaysHint}A trip that has not reached its town after this many days is cancelled.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public int TripsMaxDays { get; set; } = 10;
+
         /// <summary>
         /// Push the current values into the plain settings objects. Called on load and whenever a
         /// setting changes, so the logic never reads MCM types directly.
@@ -123,6 +213,28 @@ namespace CompanionSuite.Config
             {
                 settings.ExcludedPerkIds.Remove(DevelopmentSettings.DoctorsOathPerkId);
             }
+
+            AllowanceSettings allowance = AllowanceSettings.Current;
+            allowance.Enabled = AllowanceEnabled;
+            // The Clan panel slider moves in steps of 500, so the default is a multiple of 500 too.
+            allowance.DefaultWeeklyAmount = (int)System.Math.Round(AllowanceDefaultWeekly / 500.0) * 500;
+            allowance.AllowanceCap = AllowanceCap;
+            allowance.PlayerMinimumReserve = PlayerMinimumReserve;
+            allowance.ShowMessages = ShowAllowanceMessages;
+
+            Shopping.ShoppingSettings shopping = LeaderShoppingService.Settings;
+            // Rounded so the float slider value (0.4f = 0.4000000059) reaches the planner as the intended percentage.
+            shopping.MaxShareOfBudgetPerItem = System.Math.Round(ShoppingMaxSharePerItem, 2);
+            shopping.ImprovementMargin = System.Math.Round(ShoppingImprovementMargin, 2);
+            shopping.BuyHorseIfNone = ShoppingBuyHorseIfNone;
+            shopping.MinRidingForFirstHorse = ShoppingMinRidingForFirstHorse;
+            shopping.UseOwnLootFirst = ShoppingUseOwnLootFirst;
+
+            TripSettings trips = TripSettings.Current;
+            trips.AutomaticShoppingTrips = TripsAutomatic;
+            trips.DaysWithoutPurchaseBeforeTrip = TripsDaysWithoutPurchase;
+            trips.MinimumTripBudget = TripsMinimumBudget;
+            trips.MaxTripDays = TripsMaxDays;
 
             DevelopmentService.AllowIrreversibleAutomation = AllowIrreversibleAutomation;
             AutoBuildBehavior.Enabled = AutoBuild;

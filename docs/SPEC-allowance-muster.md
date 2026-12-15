@@ -1,0 +1,402 @@
+# Allowance & Muster - Spec
+
+Feature spec for the Companion Management Suite (game v1.5.7 + War Sails/NavalDLC v1.3.7).
+Ticket: T-0590 (agent vault). Architecture baseline: `SPEC.md`. Public repo -> English only.
+
+Provenance: the feature *ideas* come from a third-party Workshop mod that has no published source
+and no license. Nothing is copied from it - no code, no texts, no art, no name. Everything below is an
+own design on vanilla anchors (workspace fork gate).
+
+Working names (own): **Allowance** = per-leader shopping budget; **Muster plan** = per-leader troop
+composition target; **Muster window** = the per-leader dashboard screen.
+
+## Problem
+
+Companions and family members who lead their own clan party are frozen in time. Vanilla never improves
+a hero's gear after creation (no behavior buys or swaps hero equipment; verified by decompile, see
+Kontext), and the suite's Auto-Equip deliberately skips heroes outside the main party. Their troops
+grow by a weighted-random upgrade pick and by recruiting whatever volunteers happen to be in the next
+settlement, so the player cannot shape an army the leader keeps. The only remedy today is
+micromanagement: call the party back, re-equip by hand, swap troops in the party screen. The player
+(The maintainer) wants these leaders to look after themselves with a budget the player controls, shaped by a
+per-leader plan, and wants that control in polished in-game dashboards (Gauntlet), not MCM lists.
+
+## Kontext
+
+Read before writing (file:line verified in this repo at `119cd6e`, vanilla facts verified by ilspycmd
+against the 1.5.7 DLLs).
+
+Suite code:
+- Auto-Equip selection core is engine-free and source-agnostic but has no price: `ItemView`
+  (`src/Equip/ItemView.cs:9`), `IArmorSelector.SelectArmor` (`src/Equip/ArmorSelector.cs:14`),
+  `IWeaponSelector.SelectWeapons` (`src/Equip/WeaponSelector.cs:17`, max 4 slots), ranking
+  `ItemRanking.IsBetter` (`src/Equip/ItemRanking.cs:13`), skill gate `ArmorSelector.IsUsable`
+  (`src/Equip/ArmorSelector.cs:83`), mount only for Cavalry/HorseArcher (`ArmorSelector.cs:25,35-42`).
+- The applier is hard-wired to the main party roster: `EquipApplier.EquipHero`
+  (`src/Integration/EquipApplier.cs:40-42`), swap with roster bookkeeping `TrySwapSlot` (`:172`),
+  worn items as candidates (`:121`).
+- Heroes with their own party are excluded on purpose: `AutoEquipService` (`src/Integration/AutoEquipService.cs:54,85`),
+  `PartyRoleService.Heroes()` (`src/Integration/PartyRoleService.cs:152`), `HeroEligibility.IsInMainParty`
+  (`src/Integration/HeroEligibility.cs:27`).
+- Party creation exists, management of existing parties does not: `ClanPartyService.CreatePartyFor`
+  (`src/Integration/ClanPartyService.cs:86`).
+- UI: own Gauntlet screen pattern `RosterGauntletScreen` (`src/UI/Gauntlet/RosterGauntletScreen.cs:16-62`),
+  Alt+A hotkey polling (`src/CompanionSuiteSubModule.cs:72-90`), prefab `GUI/Prefabs/CompanionSuiteRoster.xml`
+  (plain widgets, no vanilla brushes). UIExtenderEx is optional and used only for a VM mixin
+  (`src/UI/ClanLordRoleBadgeMixin.cs:19`, `src/UI/UiExtensionBridge.cs:17-31`); no prefab extension yet.
+- Config: MCM `AttributeGlobalSettings`, groups 1-5 (`src/Config/CompanionSuiteMcmSettings.cs:16-20`),
+  bridged by `SettingsBridge.Apply` (`src/Config/SettingsBridge.cs:14`). MCM and UIExtenderEx are
+  `Optional="true"` (`src/SubModule.xml:14-15`). No Harmony, no ButterLib in the project.
+- Persistence: `CompanionSuiteSaveDefiner` base id `5_713_100`, class id 1 used
+  (`src/Persistence/CompanionSuiteSaveDefiner.cs:15,21`); `CompanionSuiteBehavior.SyncData`
+  (`src/Persistence/CompanionSuiteBehavior.cs:26`) registers only `OnSessionLaunchedEvent` (`:21-24`).
+- Tests: xUnit net10.0 links `src/{Core,Suitability,Equip,PartyRoles,Development,Assignments,Lords,Building}/*.cs`
+  (`tests/CompanionSuite.Tests/CompanionSuite.Tests.csproj:23-30`); 131 tests. In-game scenarios
+  in `tests/InGame/CompanionManagementSuite.Scenarios/` (`IScenario`, `ctx.Check`, `CompanionFixture`).
+- csproj: .NET Framework 4.8, LangVersion 7.3; new source folders need a `<Compile Include>`
+  (`src/CompanionSuite.csproj:112-126`).
+
+Vanilla anchors (decompiled, 1.5.7):
+- **Party money = leader's gold.** `MobileParty.PartyTradeGold` returns/sets `LeaderHero.Gold` for lord
+  parties. `DefaultClanFinanceModel.AddPartyExpense` pays wages from it daily and tops it up from the
+  clan to `ClanFinanceModel.PartyGoldLowerThreshold` (5000) for every war party whose leader is not
+  the clan leader. On death `KillCharacterAction` gives the victim's gold to the clan leader.
+- Wage limit: `MobileParty.PaymentLimit`, `SetWagePaymentLimit(int)`, unlimited = 10000; slider VM
+  `ClanFinanceExpenseItemVM` (max 2000 in UI).
+- Clan > Parties: VM `ClanPartiesVM.CurrentSelectedParty : ClanPartyItemVM` (abstract, `Hero Leader`);
+  prefab `Modules/SandBox/GUI/Prefabs/Clan/ClanPartiesRightPanel.xml`, wage block anchored on
+  `Widget Id="PartiesWageCapParent"`; NavalDLC ships an overriding `ClanPartiesRightPanel.xml` with
+  the same anchor.
+- Market: stock in `Settlement.ItemRoster` (= `town.Owner.ItemRoster`), price
+  `Town.GetItemPrice(EquipmentElement, MobileParty, bool isSelling)`, transfer
+  `SellItemsAction.Apply(sellerParty, buyerParty, ItemRosterElement, int, Settlement)` (used by vanilla
+  AI in both directions), gold `GiveGoldAction.ApplyBetweenCharacters(Hero, Hero, int, bool)`.
+  Items come from `MBObjectManager` -> modded items included.
+- Troop upgrades: `PartyUpgraderCampaignBehavior.UpgradeReadyTroops` runs daily and after map events
+  for every non-main party (companion parties included); target pick weighted by
+  `PartyTroopUpgradeModel.GetUpgradeChanceForTroopUpgrade`. NavalDLC overrides the upgrade model
+  (`NavalDLCPartyTroopUpgradeModel`, gold cost only).
+- Recruitment: `RecruitmentCampaignBehavior.OnBeforeSettlementEntered` -> `CheckRecruiting` for every
+  lord party (companion parties included), index cap from
+  `VolunteerModel.MaximumIndexHeroCanRecruitFromHero`, cost `PartyWageModel.GetTroopRecruitmentCost`,
+  paid from leader gold. Apply logic is private.
+- Troop tree: `CultureObject.BasicTroop/EliteBasicTroop` + `CharacterObject.UpgradeTargets` (works for
+  modded cultures); class via `CharacterObject.GetFormationClass()`/`IsMounted`/`IsRanged`.
+- Party AI: `MobileParty.SetMoveGoToSettlement(Settlement, NavigationType, bool)`,
+  `MobilePartyAi.RethinkAtNextHourlyTick`, `CampaignEvents.AiHourlyTickEvent` with `PartyThinkParams.AddBehaviorScore`; state `Army`, `MapEvent`,
+  `SiegeEvent`, `BesiegedSettlement`, `Settlement.IsUnderSiege`, `FactionManager.IsAtWarAgainstFaction`.
+  Events: `WeeklyTickEvent`, `SettlementEntered`, `HourlyTickPartyEvent`, `OnSiegeEventStartedEvent`,
+  `WarDeclared`, `HeroKilledEvent`.
+- Dialog: player lines attach to `hero_main_options` (vanilla `CompanionRolesCampaignBehavior` does
+  this). No remote talk in vanilla - only meeting on the map or in the same settlement.
+
+## Decisions
+
+Each decision has a recommended option (**bold**). The maintainer confirms or overrides them at Gate 2.
+
+| # | Question | Options | Recommendation and why |
+|---|----------|---------|------------------------|
+| D1 | Where does the allowance live? | (a) **virtual ledger**: the mod tracks a per-leader balance, gold stays with the player until the moment of a purchase; (b) real gold moved weekly into the leader's `Hero.Gold` | **(a).** `Hero.Gold` is the party's wage purse and vanilla refills it to 5000 from the clan daily; real allowance gold there would be eaten by wages and vanilla recruiting, and the balance shown would be meaningless. The ledger is exact, nothing is stranded if the mod is removed, and "give it back" is instant. Trade-off: the player can spend the gold in the meantime; the purchase then stops at the player's minimum reserve and says so. |
+| D2 | Who is managed? | (a) **every clan party leader except the player** (companions and family); (b) wanderer companions only | **(a).** SPEC.md treats family and companions the same (decision 8); the vanilla gap is identical. |
+| D3 | Opt-in for spending player gold | (a) **allowance starts at 0 per leader; setting an amount or "unlimited" in the panel is the opt-in**; (b) an MCM default allowance applied to all leaders | **(a).** Spending gold is irreversible; the workspace rule wants irreversible automation behind an explicit choice. MCM still offers a default for newly created parties, shipped as 0. |
+| D4 | Relation to the existing Auto-Equip | (a) **shared selection core, separate trigger and source**: market shopping reuses `ArmorSelector`/`WeaponSelector`/`ItemRanking` through a new price-aware planner; Auto-Equip stays as is for the main party; (b) replace Auto-Equip with one shopping engine for everyone; (c) fully separate code | **(a).** One "brain" for what fits a hero (archetype, skill gate, ammo pairing), no duplicate logic, no behavior change for the main party. A leader who rejoins the main party is handled by the existing Auto-Equip as before. |
+| D5 | Relation to party support roles | (a) **unchanged and separate**; (b) extend roles to companion parties | **(a).** A companion party usually has one hero, the leader, who already holds every role in vanilla. Extending roles is a separate feature -> backlog if wanted. |
+| D6 | Who pays for troops? | (a) **the party's own gold as in vanilla** (clan-refilled `PartyTradeGold`); the allowance pays for gear only; (b) an equipment/troop share of the allowance like the reference | **(a).** Vanilla already pays every recruit and upgrade of these parties from the clan via the daily refill. A troop share would create a second pocket for the same costs and need vanilla's own spending switched off. The muster plan steers *what* is bought, not *who* pays. The "equipment/troop share" settings are therefore dropped. |
+| D7 | How are upgrades steered toward the plan? | (a) **GameModel decorator** around the active `PartyTroopUpgradeModel` (wraps NavalDLC's model, changes only target choice for plan-managed parties); (b) Harmony patch on `UpgradeReadyTroops`; (c) own upgrade engine | **(a).** Patch-free, keeps vanilla costs, XP rules and NavalDLC perks; parties without a plan are untouched. |
+| D8 | How is recruiting steered? | (a) **plan-managed parties skip vanilla recruiting; an own recruiter on settlement entry buys only troops that lead to the plan, paid like vanilla**; (b) let vanilla recruit and release unwanted troops afterwards | **(a).** (b) wastes the clan's gold on troops that are thrown away. Mechanism: decorator on `VolunteerModel` if its callers allow it ([OPEN] O3), otherwise an isolated Harmony prefix on `CheckRecruiting` (requires adding Harmony). |
+| D9 | Releasing unwanted troops | (a) **MCM switch, default off; when on: only if the party is at its size limit, at most N per week, lowest tier first**; (b) always on | **(a).** Releasing troops is irreversible. |
+| D10 | How are orders given? | (a) **dialog lines when the player meets the leader + the same commands as buttons in the Clan panel**; (b) dialog only | **(a).** Vanilla has no remote talk, so a dialog-only order needs a meeting on the map; the panel button makes the feature usable from anywhere. Both call the same command. |
+| D11 | UI layout | (a) **compact panel in Clan > Parties below the wage control (allowance slider, balance, unlimited, self-shopping toggle, "Send to market", "Muster plan...") + one own Muster window per leader (allowance details, last purchases, troop plan); window also reachable from the Alt+A roster**; (b) everything in the Clan panel; (c) everything in an own window | **(a).** The panel gives one-glance control where the wage already lives; the window has room for the troop table. UIExtenderEx stays optional: without it the window is still reachable via Alt+A. |
+| D12 | Visual standard | (a) **native look: vanilla brushes, sprites and widget templates (Clan screen frames, sliders, toggles, troop portraits), no own textures**; (b) own art | **(a).** Looks like part of the game, survives theme-independent, no art assets to maintain. The existing roster prefab is plain widgets; restyling it is a follow-up, not in scope. |
+| D13 | Muster presets across saves | (a) **text file in the Bannerlord `Configs` folder, engine-free format**; (b) MCM preset storage | **(a).** Saves are per campaign; presets must outlive them. Format is engine-free and unit-tested. |
+| D14 | Refund on death | (a) **dropped as a setting** | With the ledger (D1) no allowance gold ever sits with the leader; vanilla already gives a dead leader's gold to the clan leader. |
+| D15 | Languages | (a) **English with `{=id}` text keys; translations out of scope** | Keys make later translations possible without code changes. |
+| D16 | SPEC.md locked decision "Troops: out of scope" | (a) **reopened for leaders of own parties only** (main-party troops stay out of scope) | This feature cannot exist otherwise; the maintainer decides at Gate 2. |
+| D17 | Hand-over with SmithingSuite smelting | (a) **no shared interface; invariant: shopping never routes an item through the player's inventory** - bought items go from the town roster straight onto the leader, replaced items go straight back to the town, own-loot items come from the leader's party roster; (b) a reservation list the CompanionSuite publishes and SmithingSuite honours | **(a).** SmithingSuite smelts only from `PartyBase.MainParty.MobileParty.ItemRoster` (`BannerlordSmithingSuite/src/Integration/SmithingConnector.cs:89,112,202`), which the new feature never touches, so nothing it buys or plans to buy can be smelted. Item locks are no reservation (Auto-Equip skips locked items, `src/Integration/EquipApplier.cs:401-419`). The remaining overlap is pre-existing: the main-party Auto-Equip and smelting compete for the player's weapons; SmithingSuite's own protection rules (never player-forged, never quality "Fine" or better, optional value limit; built in session "SmithingSuite: Paket S-A") cover that. (b) couples two mods through load order and a shared contract for a conflict the invariant already removes; revisit only if Auto-Equip losses show up in play. |
+| D18 | **OPEN - not covered by the Gate 2 approval, the maintainer decides later.** Companion hub: replace the five inquiry-popup screens (`src/UI/ClanPartiesScreen.cs`, `GovernorsScreen.cs`, `HeroScreen.cs`, `PartyRolesScreen.cs`, `RosterScreen.cs`) with one Gauntlet window | (a) own later slice after M2, same native look and UI principles as the Muster window; (b) not at all | Recommendation (a) as a separate follow-up spec, not part of slices A1-M2. Reason: the workspace UI standard is now "Workshop-level in-game UI"; the popups are the suite's weakest surface. Use the workspace UI principles (`Modding/docs/design/PRINZIPIEN.md`, in progress) and the rig screenshot proof once available. |
+
+### Decisions after Gate 2 (decided by coordinator under the maintainer's standing approval, 2026-12-14)
+
+Product direction from the maintainer: "say the loadout and the training direction once, the companion does the rest; no
+single perk picking". Checked against slices A2-M2; gaps G1-G5 decided as follows (order: A2/A3/M1, then G1+G2+G5,
+then M2, then G3, then G4):
+
+| # | Decision |
+|---|----------|
+| G1 | Archetype and development automation level become selectors in the per-leader Muster window, so a leader is set up in one place. |
+| G2 | Muster plan default = composition shares per troop class + culture; the planner picks the troop lines itself. Per-troop counts stay as "advanced". Built as its own slice on top of M1; `MusterPlanData` reserves the fields now (no later save migration). |
+| G3 | Later slice after M1: light loadout preferences per hero on top of the archetype (shield vs two-hander, polearm yes/no, armor light/medium/heavy). Ticket T-0598. |
+| G4 | Later slice: main-party companions also re-equip autonomously from a per-hero allowance, same mechanism as A2 (never through the player's inventory, D17); default off per hero. Ticket T-0599. |
+| G5 | One-step opt-in: an "Autonomous" toggle per companion turns on allowance (sensible default amount), development Auto and self-shopping together; the global irreversible-automation switch still asks once via MCM. Built with G1. |
+| D18 | Companion hub: adopted as recommended (a), a separate slice after M2 with its own spec. |
+| A3 steering | AI behaviour score via `AiHourlyTickEvent` instead of the `DoNotMakeNewDecisions` lock (keeps flee/avoid, nothing locked is ever saved) - adopted per standing approval after the A3 review. |
+
+Localisation (owner, adopted per standing approval; supersedes D15 for new UI): the workspace UI principles
+(`Modding/docs/design/PRINZIPIEN.md` §7) require English and German in-game text. Source code and prefabs stay
+English only: every visible string is a `TextObject` `{=CMS_<Area>_<Key>}English text`; German lives only in the
+translation file `ModuleData/Languages/DE/CompanionSuite_strings_de.xml`; a unit test checks every `CMS_` key has a
+German entry. Started with the Muster window (M1); older A1/A2 strings are converted in the G1 slice.
+
+Implementation decision (owner, M1 #14): a lower-tier troop that can reach several planned troops is allocated
+once (greedy: tier descending, then ordinal id, to the planned troop with the largest remaining deficit), not counted
+for every branch; otherwise a 10 + 10 plan would stop recruiting after 10 shared recruits.
+
+## Ansatz + Architektur
+
+Same Logic + Connector split as the rest of the suite. All decisions above are engine-free and
+unit-tested; the connector layer only reads/writes the game.
+
+New engine-free folders (linked into the test project):
+- `src/Allowance/` - `AllowanceAccount` (weekly credit, cap, unlimited, available budget given player
+  gold and reserve, withdraw/refund, hand back), `AllowanceSettings`.
+- `src/Shopping/` - `MarketOffer` (`ItemView` + buy price), `ShoppingRequest`/`ShoppingPlan`/`Purchase`,
+  `ShoppingPlanner` (priority order Body -> Weapons -> Head -> Leg -> Gloves -> Cape -> Horse ->
+  Harness; per step: best affordable usable item via the existing selectors; net cost = buy price -
+  resale of the replaced item; improvement margin; max share per item; ranged weapons bought only
+  with matching ammo as one step; first horse when Riding >= threshold).
+- `src/Muster/` - `TroopNode`/`ITroopTree` (id, tier, class, upgrade targets), `MusterPlan`
+  (targets per troop id, culture id), `MusterPlanner` (composition shares target vs current, deficits
+  counting troops already on a path, upgrade target choice, recruit list, release list),
+  `MusterPresetFormat` (serialize/parse).
+- `src/Trips/` - `TripPlanner` (choose nearest eligible town: friendly, not besieged, has market or
+  right culture for recruiting) and `TripState` (Idle -> Travelling -> Arrived -> Done/Cancelled with
+  reason; max duration watchdog).
+
+Connector layer (`src/Integration/`):
+- `AllowanceBehavior : CampaignBehaviorBase` - weekly payday, `SettlementEntered` shopping/recruiting
+  hook, hourly trip watchdog, `SyncData` for allowance, plan and trip state.
+- `MarketGateway` - reads town stock and prices, executes buy/sell with gold flowing player -> leader
+  -> town and back so the leader's `Hero.Gold` is net unchanged; reconciles with the leader's actual
+  gold delta (prices move per unit).
+- `LeaderEquipApplier` - writes the chosen items into the leader's `BattleEquipment` (reusing the
+  existing `ItemViewMapper` and slot mapping).
+- `PartyTripController` - one `SetMoveGoToSettlement` + rethink at trip start; while the trip is
+  Travelling an `AiHourlyTickEvent` listener adds a high-scoring `GoToSettlement` behaviour for the town
+  (score 10, like vanilla `AiVisitSettlementBehavior`); restore = rethink on arrival or cancel (army,
+  battle, siege, war, timeout, leader lost). The AI is never locked, so fleeing and avoiding enemies keep
+  working and no AI lock is ever saved.
+- `PlanAwareTroopUpgradeModel` (decorator, D7), recruit control (D8), `MusterRecruiter`.
+- `CultureTroopTree` - builds `ITroopTree` from a culture (incl. modded).
+- `MusterPresetStore` - file IO for D13.
+
+UI (`src/UI/`, `GUI/Prefabs/`):
+- `ClanPartyAllowanceMixin` (VM mixin on the Clan party item) + `ClanPartyAllowancePanelPatch`
+  (UIExtenderEx prefab extension after `PartiesWageCapParent`).
+- `MusterGauntletScreen` + `MusterVM`/`MusterTroopRowVM`/`CompositionBarVM` + `CompanionSuiteMuster.xml`.
+- `LeaderDialogs` - three player lines on `hero_main_options`: ask about the allowance, send to market,
+  hand back the remaining allowance (hand back = ledger to 0; gold never left the player).
+- Messages via one small helper (`PlayerMessages`) so payday and purchase lines are uniform and can
+  be muted (MCM).
+
+Persistence: new saveable classes `AllowanceData` (class id 2) and `MusterPlanData` (class id 3) in
+their own dictionaries `Dictionary<Hero, AllowanceData>` / `Dictionary<Hero, MusterPlanData>`, new
+`SyncData` keys; plan targets stored as one string (`troopId=count;...`) to avoid extra container
+definitions. Additive, `Version` field, null guards, pruned on death.
+
+MCM (globals only; new groups after the existing five):
+- `6. Allowance`: master switch (on), default weekly allowance for new party leaders (0, 0-50,000),
+  allowance cap (30,000; 0 = none), player minimum reserve (5,000), payday/purchase messages (on).
+- `7. Shopping`: max share per item (40 % of available budget), improvement margin (10 %), buy a horse
+  if none (on), minimum Riding for a first horse (30), use own party loot first (on).
+- `8. Muster & trips`: automatic shopping trips (on), days without purchase before a trip (14),
+  minimum budget for a trip (3,000), maximum trip duration (10 days), recruitment trips (on), release
+  unwanted troops (off), max released per week (5).
+
+### Slices (vertical tracer bullets)
+
+| Slice | Delivers (end to end) | Depends on |
+|-------|-----------------------|------------|
+| A1 Allowance | account logic + persistence + weekly payday + messages + MCM group 6 + Clan panel (slider, balance, unlimited, self-shopping toggle) | - |
+| A2 Market shopping | planner + market gateway + equip on settlement entry + sell-back + messages + MCM group 7 | A1 |
+| A3 Orders & trips | trip planner/controller + automatic trips + cancel rules + dialog lines + panel button "Send to market" | A2 |
+| M1 Muster plan | troop tree + plan + composition + presets + Muster window (+ allowance section) + panel button | A1 |
+| M2 Muster execution | upgrade decorator + recruit control + recruiter + recruitment trips + optional release + MCM group 8 | A3, M1 |
+
+A2 and M1 can run in parallel after A1 (different files).
+
+## Scope
+
+In:
+- Allowance per clan party leader (not the player): weekly amount 0-50,000 or unlimited treasury
+  access, savings carry over, cap, never below the player's minimum reserve, hand back.
+- Shopping on entering a friendly town: best affordable item per slot in the fixed priority order,
+  replaced item sold back to the town, skill requirements and weapon class respected, first horse by
+  Riding, max share per item, own party loot used first, modded market items work.
+- Muster plan per leader: target count per troop of a culture tree (incl. modded cultures), target vs
+  current composition (infantry/archers/cavalry/horse archers), presets across saves.
+- Execution: promote along the plan, recruit troops that lead to the plan, recruitment trips to towns of
+  the plan's culture, optional gradual release.
+- Orders: three dialog lines, panel buttons, automatic shopping trips after N days without purchase;
+  never while in an army, battle or siege; trip cancelled if the town turns hostile or besieged.
+- On-screen messages per payday and per purchase (who, what, where, remaining budget).
+- MCM groups 6-8; per-leader settings in the Clan panel and the Muster window.
+
+Out of scope:
+- Main-party troops; party support roles in companion parties (D5); caravans and garrisons.
+- Translations (D15); restyling the existing Alt+A roster screen (follow-up).
+- Re-equipping AI lords of other clans (SPEC.md domain 5 remains life-event only).
+- Ships/fleets (NavalDLC) as purchasable equipment.
+- Size note: this exceeds the ~10-file guideline. It is split into five slices; each slice is its own
+  build-test-review cycle with its own commit.
+
+## Akzeptanzkriterien
+
+Unit (xUnit, engine-free):
+- [x] AC1 Weekly credit adds the allowance, respects the cap, carries savings over; unlimited mode
+  ignores the ledger; available budget never lets player gold fall below the reserve; hand back sets 0.
+- [x] AC2 Shopping planner: priority order kept when the budget runs out; never buys an item the hero
+  cannot use (skill gate, archetype weapon class); ranged weapon only together with matching ammo;
+  net cost (buy - resale) within budget and buy price within the per-item share; no purchase without
+  the improvement margin; first horse only at Riding >= threshold; deterministic tie-breaks.
+- [ ] AC3 Muster planner: composition shares correct; deficits count lower-tier troops already on a
+  path; upgrade choice leads toward a deficit and never toward an unplanned branch; recruit list
+  covers only remaining deficits; release list empty while the switch is off.
+- [x] AC4 Trip planner: never chooses a hostile, besieged or unreachable town; cancel reasons for army,
+  battle, siege, war and timeout; no start while in army/battle/siege.
+- [x] AC5 Preset format round-trips, ignores unknown troop ids, rejects malformed lines without crashing.
+
+In-game (TestRig scenarios, deterministic, never saving):
+- [x] AC6 `companion.allowance-payday`: leader with allowance 1,000 -> after a weekly tick
+  (the scenario calls the payday entry point `RunPayday()` directly; a real weekly tick is not
+  deterministic in the rig) balance 1,000; cap holds; player gold unchanged; allowance survives a save round-trip of the data object.
+- [x] AC7 `companion.market-shopping`: leader in a friendly town with seeded stock and budget -> better
+  body armor bought and equipped, replaced item in the town roster, leader `Hero.Gold` unchanged, player
+  gold and ledger reduced by exactly the net cost, message emitted, player inventory
+  (`MainParty.ItemRoster`) unchanged (D17 invariant).
+- [x] AC8 `companion.shopping-trip`: order -> party targets the chosen town; war declared on the town
+  owner -> trip cancelled, the party no longer heads for the town and `DoNotMakeNewDecisions == false` throughout (never locked); a party already standing in the town shops at once and the trip ends Done.
+- [ ] AC9 `companion.muster-upgrade`: plan-managed party with upgrade-ready troops -> upgrades go only
+  toward planned troops; a party without a plan upgrades as in vanilla.
+- [ ] AC10 `companion.muster-recruit`: plan-managed leader enters a town -> only troops on a path to the
+  plan are recruited, paid from the party's gold.
+
+UI (screenshot from the rig, else the maintainer at acceptance):
+- [ ] AC11 Clan > Parties shows the allowance panel below the wage control for a companion party (not for
+  the player's party), with SandBox and NavalDLC prefabs; slider, unlimited and self-shopping toggles
+  persist; merely viewing the panel creates no account (D3).
+- [ ] AC12 Muster window: culture switch, rows per troop with in-party count, target, -10/-/+/+10 and a
+  target-vs-current bar, composition bars, presets load/save/delete; opens from the panel and from Alt+A.
+- [ ] AC13 The three dialog lines appear only for clan party leaders and do what they say.
+
+Process:
+- [ ] AC14 Build green (probe build to a stage folder), all unit tests green, review done, committed and
+  pushed per slice; SPEC.md slice table updated.
+
+## Umsetzungs-Schritte (TODOs)
+
+Before each slice: close its [OPEN] points (see Verification). File paths relative to the repo.
+
+Slice A1 - Allowance
+1. [S] haengt ab von: - | betrifft: `src/Allowance/AllowanceAccount.cs`, `src/Allowance/AllowanceSettings.cs`,
+   `tests/CompanionSuite.Tests/AllowanceAccountTests.cs`, test csproj | account logic per AC1, tests first.
+2. [S] haengt ab von: 1 | betrifft: `src/Persistence/AllowanceData.cs`, `CompanionSuiteSaveDefiner.cs`,
+   `src/Integration/AllowanceBehavior.cs`, `src/CompanionSuiteSubModule.cs`, `src/CompanionSuite.csproj` |
+   saveable class id 2 + dictionary, behavior with weekly tick and `SyncData`, prune on `HeroKilledEvent`,
+   registration.
+3. [S] haengt ab von: 2 | betrifft: `src/Config/CompanionSuiteMcmSettings.cs`, `src/UI/PlayerMessages.cs` |
+   MCM group 6, bridge into `AllowanceSettings`, payday message.
+4. [S] haengt ab von: 2 | betrifft: `src/UI/ClanPartyAllowanceMixin.cs`, `src/UI/ClanPartyAllowancePanelPatch.cs`,
+   `GUI/Prefabs/CompanionSuiteAllowancePanel.xml` | panel per D11/D12 (without the two buttons).
+5. [S] haengt ab von: 2 | betrifft: `tests/InGame/.../AllowancePaydayScenario.cs` | AC6.
+
+Slice A2 - Market shopping
+6. [S] haengt ab von: 1 | betrifft: `src/Shopping/*.cs`, `tests/.../ShoppingPlannerTests.cs` | planner per AC2,
+   reusing `ArmorSelector`/`WeaponSelector`.
+7. [S] haengt ab von: 6 | betrifft: `src/Integration/MarketGateway.cs`, `src/Integration/LeaderEquipApplier.cs`,
+   `AllowanceBehavior.cs` | buy/sell/equip on `SettlementEntered`, own loot first, gold reconciliation.
+8. [S] haengt ab von: 7 | betrifft: `CompanionSuiteMcmSettings.cs`, `PlayerMessages.cs` | MCM group 7, purchase messages.
+9. [S] haengt ab von: 7 | betrifft: `tests/InGame/.../MarketShoppingScenario.cs` | AC7.
+
+Slice A3 - Orders & trips
+10. [S] haengt ab von: 7 | betrifft: `src/Trips/*.cs`, `tests/.../TripPlannerTests.cs` | AC4.
+11. [S] haengt ab von: 10 | betrifft: `src/Integration/PartyTripController.cs`, `AllowanceBehavior.cs`,
+    `src/Persistence/AllowanceData.cs` | trips, watchdog, cancel rules, trip state persisted.
+12. [S] haengt ab von: 11 | betrifft: `src/Integration/LeaderDialogs.cs`, `ClanPartyAllowanceMixin.cs`,
+    allowance panel prefab | three dialog lines, "Send to market" button.
+13. [S] haengt ab von: 11 | betrifft: `tests/InGame/.../ShoppingTripScenario.cs` | AC8.
+
+Slice M1 - Muster plan
+14. [P] haengt ab von: 1 | betrifft: `src/Muster/*.cs`, `tests/.../MusterPlannerTests.cs`,
+    `tests/.../MusterPresetFormatTests.cs` | AC3 (planning part), AC5.
+15. [S] haengt ab von: 14 | betrifft: `src/Integration/CultureTroopTree.cs`, `src/Integration/MusterPresetStore.cs`,
+    `src/Persistence/MusterPlanData.cs`, save definer, `AllowanceBehavior.cs` | tree, presets file, persistence.
+16. [S] haengt ab von: 15 | betrifft: `src/UI/Gauntlet/MusterGauntletScreen.cs`, `MusterVM.cs`,
+    `MusterTroopRowVM.cs`, `CompositionBarVM.cs`, `GUI/Prefabs/CompanionSuiteMuster.xml`, roster entry,
+    panel button | Muster window per AC12.
+
+Slice M2 - Muster execution
+17. [S] haengt ab von: 13, 16 | betrifft: `src/Integration/PlanAwareTroopUpgradeModel.cs`,
+    `CompanionSuiteSubModule.cs` | decorator around the registered model (D7).
+18. [S] haengt ab von: 17 | betrifft: recruit control (D8), `src/Integration/MusterRecruiter.cs`,
+    recruitment trips via `PartyTripController`, optional release, MCM group 8.
+19. [S] haengt ab von: 18 | betrifft: `tests/InGame/.../MusterUpgradeScenario.cs`,
+    `MusterRecruitScenario.cs` | AC9, AC10.
+20. [S] haengt ab von: 19 | betrifft: `SPEC.md`, `README.md` | slice table, feature docs, D16 recorded.
+
+Parallel waves: Welle 1: #1-#5 (A1) - Welle 2 (after A1, parallel, disjoint files except
+`AllowanceBehavior.cs` -> M1 touches it only in #15, scheduled after #7): #6-#9 (A2) and #14 (M1 logic)
+- Welle 3: #10-#13 (A3) and #15-#16 (M1) - Welle 4: #17-#20 (M2).
+
+## Verification
+
+Pre (close [OPEN] before the slice that needs it, with `ilspycmd`/runtime check):
+- O1 (A1) UIExtenderEx: mixin target for the abstract `ClanPartyItemVM` (abstract vs concrete
+  `ClanPartyItemWithPartyVM`) and whether the prefab extension on `ClanPartiesRightPanel` also applies
+  when NavalDLC's override is the one loaded.
+- O2 (A2) Which behavior stocks weapons/armor/horses into town `ItemRoster` (decompile found none);
+  check at runtime in the A2 scenario, seed stock there.
+- O3 (M2) All callers of `VolunteerModel.MaximumIndexHeroCanRecruitFromHero` - safe for a decorator? If
+  not: Harmony prefix (adds Harmony as dependency).
+- O4 (M2) Decorator chaining: obtain the previously registered `PartyTroopUpgradeModel`/`VolunteerModel`
+  (NavalDLC) and delegate every member; does `UpgradeReadyTroops` consult `IsTroopUpgradeable`?
+- O5 (A3) closed: `NavigationType` comes from `AiHelper.GetBestNavigationTypeAndAdjustedDistanceOfSettlementForMobileParty` (as vanilla's visit behaviour). `DoNotMakeNewDecisions` is a saved property, so the lock was dropped altogether: trips steer through an AI behaviour score instead (see "Decisions after Gate 2", A3 steering); nothing locked is ever saved and no README note is needed.
+- O6 (M1) Configs folder API for presets; troop portrait widget (`ImageIdentifierWidget` data) in 1.5.7.
+
+Post (per slice):
+- Unit: `dotnet test tests/CompanionSuite.Tests/CompanionSuite.Tests.csproj` (host .NET SDK, workspace rule).
+- Probe build only, never into the game folder while the maintainer plays:
+  `MSBuild.exe src/CompanionSuite.csproj -p:Configuration=Debug -p:Platform=x64 -p:BannerlordModulesPath=<stage>`
+  (Git-Bash: only `-p:` switches).
+- In-game: `BannerlordTestRig` `runner/Invoke-TestRig.ps1` on 192.168.178.20, scenarios of the slice;
+  the test PC is shared by several sessions: book every rig run beforehand with the coordinating
+  session. Keep runs few: one run per slice.
+
+## Originaltext
+
+> Diese Funktionen übernehmen. Generell kannst du daran sehen dass die ingame dashboards professioneller
+> gebaut werden können.
+
+(The maintainer, referring to the Workshop mod's feature slides: per-companion purse in Clan > Parties, shopping on
+town visits, dialog orders, army composition window, MCM with budget/purchases/autonomy groups.)
+
+## Status
+
+- Gate1: 2026-12-14 - problem confirmed by the maintainer together with the decisions
+- Gate2: 2026-12-14 - The maintainer: "Alle freigeben" (D1-D17 as recommended, incl. D16)
+- Mode: normal
+- Welle 1: [x] #1 [x] #2 [x] #3 [x] #4 [x] #5 (A1 done 2026-12-14: 165 unit tests green; rig job 20261214-185819-b584 `-Suite CS` 5/5 Passed. AC11 partly proven in WarSails mode by `companion.allowance-panel` - panel right after the wage block, mixin bound, slider write, hidden for the player's party, no account on view; NoDlc mode and the visual look still to be checked by the maintainer)
+- Welle 2: [x] #6 [x] #7 [x] #8 [x] #9 [x] #14 (A2 + M1 logic done 2026-12-15, see Welle 3 note)
+- Welle 3: [x] #10 [x] #11 [x] #12 [x] #13 [x] #15 [x] #16 (A2 + M1 on main 2026-12-15 as 7c624dc, feature commits
+  dcae93c/fa8bed9/6be0607: 365 unit tests green; rig job 20261215-074803-1ee3 `-Suite CS` 7/7 Passed incl.
+  `companion.market-shopping` (AC7) and `companion.muster-window` (AC12 logic part). AC3 planning part proven by
+  unit tests; upgrade/recruit/release parts follow in M2. AC12 visuals, Esc, inquiries and the panel button
+  still need the maintainer's screenshots.
+  A3 done 2026-12-15: feature commit bb0de97 (branch `feat/t0590-a3-trips`), merged to main; 436 unit tests green
+  (AC4); rig job 20261215-081941-32b6 `-Suite CS` 8/8 Passed incl. `companion.shopping-trip` (AC8: order, refusals,
+  order while already in the town, war cancels the trip, AI never locked). Opus review (K1 arrival in the current town,
+  K2 leader loss, W1 lock replaced by AI score steering, W2-W5) fixed; re-review clean. AC13 open: the dialog lines
+  are compiled and their actions share the rig-tested `TripService`, but the lines themselves are not shown in the rig
+  (needs the maintainer's in-game check). Follow-ups from the re-review (optional, not yet built): V-a panel button refresh when a
+  trip ends while the Clan screen is open; V-b naval parties: also try `isTargetingPort: true` like vanilla's visit
+  behaviour; V-c clean orphan trips in `RunDaily` before the master-switch return; V-e optional cancel when starving.)
+- Welle 4: [ ] #17 [ ] #18 [ ] #19 [ ] #20
+- AC: see above
+- Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`
+  with `[PrefabExtension("ClanPartiesRightPanel", "descendant::Widget[@Id='PartiesWageCapParent']")]`,
+  `InsertType.Append`, `[PrefabExtensionFileName]` (single root widget); patch matches by prefab file name, so it
+  applies to the SandBox and the NavalDLC file alike. Mixin on the abstract `ClanPartyItemVM` needs
+  `[ViewModelMixin(handleDerived: true)]` (without it UIExtenderEx skips abstract targets). The sibling insert is not
+  hidden with the wage block -> bind own `IsVisible`. Native brushes: `Clan.Party.Wage.Text`, `Clan.Subtitle.Text`,
+  `SPClan.Slider.*`, `SPOptions.Checkbox.*`, sprites `Clan\divider_mid`, `General\Icons\Coin@2x`.
+  Decompile notes from 2026-12-14 (three read-only research runs); follow-up idea: restyle the
+  Alt+A roster screen to the same native look (D12).

@@ -11,7 +11,7 @@
       <Children>
 
         <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                SuggestedWidth="900" SuggestedHeight="700"
+                SuggestedWidth="1060" SuggestedHeight="700"
                 HorizontalAlignment="Center" VerticalAlignment="Center"
                 Sprite="BlankWhiteSquare9" Color="#1B1712FF">
           <Children>
@@ -25,7 +25,7 @@
                             Text="@SubtitleText" Brush.FontSize="20" Brush.GlobalColor="#A89A83FF" />
 
             <ScrollablePanel WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                             SuggestedWidth="840" SuggestedHeight="530"
+                             SuggestedWidth="1000" SuggestedHeight="530"
                              HorizontalAlignment="Center" VerticalAlignment="Top" MarginTop="100"
                              AutoHideScrollBars="true"
                              ClipRect="ClipRect" InnerPanel="ClipRect\HeroList"
@@ -52,14 +52,27 @@
                                             Brush.FontSize="22" Brush.GlobalColor="#E8D5A9FF" />
 
                             <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
-                                            SuggestedWidth="220" HorizontalAlignment="Center"
-                                            Text="@RoleText"
+                                            SuggestedWidth="210" HorizontalAlignment="Left"
+                                            MarginLeft="330" Text="@RoleText"
                                             Brush.FontSize="20" Brush.GlobalColor="#C8A96AFF" />
 
                             <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
-                                            SuggestedWidth="280" HorizontalAlignment="Right"
-                                            MarginRight="16" Text="@StatusText"
+                                            SuggestedWidth="290" HorizontalAlignment="Left"
+                                            MarginLeft="550" Text="@StatusText"
                                             Brush.FontSize="18" Brush.GlobalColor="#8E836EFF" />
+
+                            <!--Per-leader Muster window; only for heroes who lead an own party-->
+                            <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+                                          SuggestedWidth="140" SuggestedHeight="44"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center" MarginRight="10"
+                                          Brush="ButtonBrush1" IsVisible="@CanMuster" Command.Click="ExecuteMuster">
+                              <Children>
+                                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+                                            MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@MusterText" />
+                                <HintWidget DataSource="{MusterHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+                                            Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+                              </Children>
+                            </ButtonWidget>
 
                           </Children>
                         </ButtonWidget>

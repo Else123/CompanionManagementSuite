@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<base xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" type="string">
+  <tags>
+    <tag language="Deutsch" />
+  </tags>
+  <strings>
+    <!-- Muster window (slice M1) -->
+    <string id="CMS_Muster_Title" text="Truppenplan: {LEADER}" />
+    <string id="CMS_Muster_Subtitle" text="Truppenzusammensetzung, auf die dieser Anführer beim Rekrutieren und Befördern hinarbeitet." />
+    <string id="CMS_Muster_SectionAllowance" text="Einkaufsbudget" />
+    <string id="CMS_Muster_SectionCulture" text="Truppenkultur" />
+    <string id="CMS_Muster_SectionComposition" text="Zusammensetzung" />
+    <string id="CMS_Muster_SectionPresets" text="Vorlagen" />
+    <string id="CMS_Muster_ColTroop" text="Truppe" />
+    <string id="CMS_Muster_ColTier" text="Stufe" />
+    <string id="CMS_Muster_ColClass" text="Klasse" />
+    <string id="CMS_Muster_ColParty" text="In Gruppe" />
+    <string id="CMS_Muster_ColTarget" text="Ziel" />
+    <string id="CMS_Muster_ColProgress" text="Gruppe / Ziel" />
+    <string id="CMS_Muster_LegendTarget" text="Ziel" />
+    <string id="CMS_Muster_LegendCurrent" text="Jetzt in der Gruppe" />
+    <string id="CMS_Muster_Empty" text="Für diese Kultur ist kein Truppenbaum vorhanden." />
+    <string id="CMS_Muster_SummaryNone" text="Noch keine Ziele. Mit + planst du eine Truppe ein." />
+    <string id="CMS_Muster_Summary" text="{PLANNED} Truppen geplant, {PARTY} dieser Kultur jetzt in der Gruppe" />
+    <string id="CMS_Muster_AllowanceNone" text="Kein Budget festgelegt. Lege es unter Clan > Gruppen fest." />
+    <string id="CMS_Muster_AllowancePerWeek" text="{AMOUNT} pro Woche" />
+    <string id="CMS_Muster_AllowanceUnlimited" text="Unbegrenzt, aus der Clankasse" />
+    <string id="CMS_Muster_AllowanceBalance" text="Zurückgelegt: {BALANCE}" />
+    <string id="CMS_Muster_ShopsOn" text="Kauft selbstständig ein: ja" />
+    <string id="CMS_Muster_ShopsOff" text="Kauft selbstständig ein: nein" />
+    <string id="CMS_Muster_PresetNone" text="Keine Vorlagen gespeichert" />
+    <string id="CMS_Muster_ClassInfantry" text="Fußvolk" />
+    <string id="CMS_Muster_ClassRanged" text="Fernkämpfer" />
+    <string id="CMS_Muster_ClassCavalry" text="Reiterei" />
+    <string id="CMS_Muster_ClassHorseArcher" text="Berittene Bogenschützen" />
+    <string id="CMS_Muster_ButtonLoad" text="Laden" />
+    <string id="CMS_Muster_ButtonSaveNew" text="Als neue speichern" />
+    <string id="CMS_Muster_ButtonDelete" text="Löschen" />
+    <string id="CMS_Muster_ButtonDone" text="Fertig" />
+    <string id="CMS_Muster_ButtonCancel" text="Abbrechen" />
+    <string id="CMS_Muster_ButtonOpen" text="Truppenplan..." />
+    <string id="CMS_Muster_InquirySaveTitle" text="Vorlage speichern" />
+    <string id="CMS_Muster_InquirySaveText" text="Name der neuen Vorlage:" />
+    <string id="CMS_Muster_InquirySaveConfirm" text="Speichern" />
+    <string id="CMS_Muster_InquiryDeleteTitle" text="Vorlage löschen" />
+    <string id="CMS_Muster_InquiryDeleteText" text="Die Vorlage {NAME} löschen? Das lässt sich nicht rückgängig machen." />
+    <string id="CMS_Muster_HintTarget" text="Wie viele Truppen dieser Art der Anführer in der Gruppe halten soll (0 bis 9999). 0 bedeutet: diese Art ist nicht eingeplant." />
+    <string id="CMS_Muster_HintBar" text="Truppen in der Gruppe im Vergleich zum Ziel." />
+    <string id="CMS_Muster_HintAllowance" text="Gold, das der Anführer für Ausrüstung ausgeben darf. Änderbar unter Clan > Gruppen." />
+    <string id="CMS_Muster_HintCulture" text="Die Kultur, deren Truppenbaum angezeigt wird. Der Plan gilt für eine Kultur." />
+    <string id="CMS_Muster_HintComposition" text="Anteil jeder Truppenklasse: Summe deiner Ziele im Vergleich zur Gruppe jetzt." />
+    <string id="CMS_Muster_HintPresets" text="Vorlagen liegen außerhalb deiner Spielstände und gelten für jeden Anführer." />
+    <string id="CMS_Muster_HintLoad" text="Ersetzt die Ziele in diesem Fenster durch die gewählte Vorlage." />
+    <string id="CMS_Muster_HintSaveNew" text="Speichert die Ziele in diesem Fenster als Vorlage unter einem Namen deiner Wahl." />
+    <string id="CMS_Muster_HintDelete" text="Entfernt die gewählte Vorlage endgültig. Vorher wirst du gefragt." />
+    <string id="CMS_Muster_HintDone" text="Speichert diesen Plan für den Anführer. Ein Plan ohne Ziele wird entfernt." />
+    <string id="CMS_Muster_HintCancel" text="Schließt das Fenster und verwirft deine Änderungen." />
+    <string id="CMS_Muster_HintClose" text="Schließt das Fenster und verwirft deine Änderungen." />
+    <string id="CMS_Muster_HintOpen" text="Öffnet den Truppenplan dieses Anführers: welche Truppen er in der Gruppe halten soll." />
+    <string id="CMS_Muster_MsgPresetCultureMissing" text="Diese Vorlage gehört zu einer Kultur, die nicht verfügbar ist. Es wurde nichts geladen." />
+    <string id="CMS_Muster_MsgPlanNotStored" text="Der Truppenplan wurde nicht gespeichert: {LEADER} führt keine Gruppe deines Clans mehr." />
+    <string id="CMS_Muster_MsgPresetSaveFailed" text="Die Vorlage {NAME} konnte nicht gespeichert werden." />
+    <string id="CMS_Muster_MsgPresetDeleteFailed" text="Die Vorlage {NAME} konnte nicht gelöscht werden." />
+    <string id="CMS_Muster_MsgOpenFailed" text="Das Truppenplan-Fenster konnte nicht geöffnet werden. Siehe das Mod-Protokoll." />
+    <string id="CMS_Muster_InquiryOverwriteTitle" text="Vorlage ersetzen" />
+    <string id="CMS_Muster_InquiryOverwriteText" text="Eine Vorlage namens {NAME} gibt es schon. Ersetzen?" />
+    <string id="CMS_Muster_InquiryOverwriteConfirm" text="Ersetzen" />
+    <!-- Leader dialog lines and market trip button (slice A3) -->
+    <string id="CMS_Trip_AskAllowance" text="Frag nach deinem Budget." />
+    <string id="CMS_Trip_AllowanceAnswerUnlimited" text="Ich bediene mich nach Bedarf aus der Clankasse und gehe nie unter deine Reserve." />
+    <string id="CMS_Trip_AllowanceAnswerSet" text="Ich habe {BALANCE} Denare beiseitegelegt, und jede Woche kommen {AMOUNT} dazu." />
+    <string id="CMS_Trip_AllowanceAnswerNone" text="Ich habe kein Budget zum Ausgeben." />
+    <string id="CMS_Trip_SendOrder" text="Geh auf den Markt und kauf bessere Ausrüstung." />
+    <string id="CMS_Trip_SendHere" text="Wir sind schon in {TOWN}. Ich sehe mich jetzt auf dem Markt um." />
+    <string id="CMS_Trip_SendOk" text="Verstanden. Ich mache mich auf nach {TOWN} und schaue, was der Markt hergibt." />
+    <string id="CMS_Trip_SendRefused" text="Das geht jetzt nicht: {REASON}." />
+    <string id="CMS_Trip_HandBackOrder" text="Gib dein Budget an die Clankasse zurück." />
+    <string id="CMS_Trip_HandBackDone" text="Erledigt. Die {AMOUNT} Denare, die ich beiseitegelegt hatte, sind zurück beim Clan." />
+    <string id="CMS_Trip_ButtonSend" text="Zum Markt schicken" />
+    <string id="CMS_Trip_ButtonOnTrip" text="Auf Einkaufsreise" />
+    <string id="CMS_Trip_HintSend" text="Schickt die Gruppe dieses Anführers in die nächste befreundete Stadt, um mit dem Budget bessere Ausrüstung zu kaufen." />
+    <string id="CMS_Trip_MsgAtOnce" text="{LEADER} ist schon in {TOWN} und geht jetzt einkaufen." />
+    <string id="CMS_Trip_MsgRefused" text="{LEADER} kann nicht zum Markt: {REASON}." />
+    <string id="CMS_Trip_AllowanceAnswerBalanceOnly" text="Ich habe {BALANCE} Denare beiseitegelegt, aber es kommt nichts mehr dazu." />
+    <string id="CMS_Trip_HintBlocked" text="Nicht möglich: {REASON}." />
+    <!-- Trip messages, cancel reasons, refusals and mod options (slice A3) -->
+    <string id="CMS_Trip_Started" text="{LEADER} macht sich auf den Weg nach {TOWN}, um einzukaufen." />
+    <string id="CMS_Trip_Cancelled" text="Die Einkaufsreise von {LEADER} wurde abgebrochen: {REASON}." />
+    <string id="CMS_Trip_ReasonArmy" text="die Gruppe hat sich einer Armee angeschlossen" />
+    <string id="CMS_Trip_ReasonBattle" text="die Gruppe ist in einem Kampf" />
+    <string id="CMS_Trip_ReasonSiege" text="die Gruppe ist in einer Belagerung" />
+    <string id="CMS_Trip_ReasonWar" text="die Stadt ist feindlich geworden" />
+    <string id="CMS_Trip_ReasonBesieged" text="die Stadt wird belagert" />
+    <string id="CMS_Trip_ReasonTimeout" text="die Reise hat zu lange gedauert" />
+    <string id="CMS_Trip_ReasonLost" text="die Stadt ist nicht mehr verfügbar" />
+    <string id="CMS_Trip_ReasonManual" text="auf Befehl abgebrochen" />
+    <string id="CMS_Trip_ReasonLeaderLost" text="der Anführer führt die Gruppe nicht mehr" />
+    <string id="CMS_Trip_ReasonOther" text="unbekannter Grund" />
+    <string id="CMS_Trip_RefusalAllowanceOff" text="das Budget-Feature ist ausgeschaltet" />
+    <string id="CMS_Trip_RefusalNotLeader" text="kein Anführer einer eigenen Gruppe des Clans" />
+    <string id="CMS_Trip_RefusalInMainParty" text="reist mit der Hauptgruppe" />
+    <string id="CMS_Trip_RefusalNoAccount" text="für diesen Anführer gibt es kein Budget" />
+    <string id="CMS_Trip_RefusalShoppingOff" text="Einkaufen auf eigene Faust ist ausgeschaltet" />
+    <string id="CMS_Trip_RefusalAlreadyOnTrip" text="schon auf einer Einkaufsreise" />
+    <string id="CMS_Trip_RefusalInArmy" text="die Gruppe ist in einer Armee" />
+    <string id="CMS_Trip_RefusalInBattle" text="die Gruppe ist in einem Kampf" />
+    <string id="CMS_Trip_RefusalInSiege" text="die Gruppe ist in einer Belagerung" />
+    <string id="CMS_Trip_RefusalNoTown" text="keine befreundete Stadt mit Markt erreichbar" />
+    <string id="CMS_Trip_RefusalNoRoute" text="es gibt keinen Weg nach {TOWN}" />
+    <string id="CMS_Trip_RefusalError" text="etwas ist schiefgegangen" />
+    <string id="CMS_Trip_McmAuto" text="Automatische Einkaufsreisen" />
+    <string id="CMS_Trip_McmAutoHint" text="Anführer mit Budget reisen von selbst in eine befreundete Stadt, wenn sie eine Weile nichts gekauft haben. Nie in einer Armee, einem Kampf oder einer Belagerung." />
+    <string id="CMS_Trip_McmDays" text="Tage ohne Einkauf bis zur Reise" />
+    <string id="CMS_Trip_McmDaysHint" text="Wie viele Tage ein Anführer nichts kaufen darf, bevor eine automatische Reise beginnt." />
+    <string id="CMS_Trip_McmMinBudget" text="Mindestbudget für eine Reise" />
+    <string id="CMS_Trip_McmMinBudgetHint" text="Eine automatische Reise beginnt nur, wenn der Anführer mindestens so viel Gold ausgeben kann." />
+    <string id="CMS_Trip_McmMaxDays" text="Längste Reisedauer (Tage)" />
+    <string id="CMS_Trip_McmMaxDaysHint" text="Eine Reise, die ihre Stadt nach so vielen Tagen nicht erreicht hat, wird abgebrochen." />
+  </strings>
+</base>

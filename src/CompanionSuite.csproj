@@ -86,6 +86,10 @@
       <HintPath>$(BannerlordBinPath)\TaleWorlds.CampaignSystem.ViewModelCollection.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="TaleWorlds.Core.ViewModelCollection">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.Core.ViewModelCollection.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <!-- Gauntlet UI: the suite's own screen. -->
     <Reference Include="TaleWorlds.GauntletUI">
       <HintPath>$(BannerlordBinPath)\TaleWorlds.GauntletUI.dll</HintPath>
@@ -120,6 +124,10 @@
     <Compile Include="Assignments\*.cs" />
     <Compile Include="Lords\*.cs" />
     <Compile Include="Building\*.cs" />
+    <Compile Include="Allowance\*.cs" />
+    <Compile Include="Shopping\*.cs" />
+    <Compile Include="Muster\*.cs" />
+    <Compile Include="Trips\*.cs" />
     <Compile Include="Integration\*.cs" />
     <Compile Include="Persistence\*.cs" />
     <Compile Include="UI\*.cs" />
@@ -145,6 +153,11 @@
       <GuiFiles Include="$(ProjectDir)..\GUI\**\*.*" />
     </ItemGroup>
     <Copy SourceFiles="@(GuiFiles)" DestinationFiles="@(GuiFiles-&gt;'$(ModOutputPath)\GUI\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- Language files (ModuleData\Languages\<code>\...) are picked up by the game from the module folder. -->
+    <ItemGroup>
+      <ModuleDataFiles Include="$(ProjectDir)..\ModuleData\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModuleDataFiles)" DestinationFiles="@(ModuleDataFiles-&gt;'$(ModOutputPath)\ModuleData\%(RecursiveDir)%(Filename)%(Extension)')" />
     <Message Text="Deployed Companion Management Suite to $(ModOutputPath)" Importance="high" />
   </Target>
 </Project>

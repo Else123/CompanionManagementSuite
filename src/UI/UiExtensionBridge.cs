@@ -19,12 +19,12 @@ namespace CompanionSuite.UI
             try
             {
                 RegisterCore();
-                SuiteLog.Line("UIExtenderEx mixins registered - role badges active in the clan screen");
+                SuiteLog.Line("UIExtenderEx mixins registered - role badges and allowance panel active in the clan screen");
             }
             catch (Exception ex)
             {
                 SuiteLog.Warn("UIExtenderEx unavailable (" + ex.GetType().Name
-                    + ") - inline role badges disabled, everything else unaffected");
+                    + ") - inline role badges and allowance panel disabled, everything else unaffected");
             }
         }
 

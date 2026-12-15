@@ -4,6 +4,12 @@
        mod -> harness -> this project with the same /p:BannerlordModulesPath, so the two referenced
        DLLs below come from that stage folder. See tests/InGame/README.md. -->
   <Import Project="..\..\..\src\Directory.Build.props" />
+  <!-- T-0606: test modules never deploy into the game folder. Without /p:BannerlordModulesPath (the TestRig runner
+       always passes its stage folder) this project stages into obj\stage\Modules; the mod and TestRig.Harness it
+       references must then be built into that same folder first. -->
+  <PropertyGroup>
+    <BannerlordModulesPath>$(MSBuildProjectDirectory)\obj\stage\Modules</BannerlordModulesPath>
+  </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
@@ -56,6 +62,38 @@
       <HintPath>$(BannerlordBinPath)\TaleWorlds.CampaignSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="TaleWorlds.CampaignSystem.ViewModelCollection">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.CampaignSystem.ViewModelCollection.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.GauntletUI">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.GauntletUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.Engine.GauntletUI">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.Engine.GauntletUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.Localization">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.Localization.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.ScreenSystem">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.ScreenSystem.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.Engine">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.Engine.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.InputSystem">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.InputSystem.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="SandBox.GauntletUI">
+      <HintPath>$(BannerlordPath)\Modules\SandBox\bin\Win64_Shipping_Client\SandBox.GauntletUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="TaleWorlds.Core">
       <HintPath>$(BannerlordBinPath)\TaleWorlds.Core.dll</HintPath>
       <Private>False</Private>
@@ -80,6 +118,11 @@
     <Compile Include="EquipNowScenario.cs" />
     <Compile Include="RolesApplyScenario.cs" />
     <Compile Include="DevelopmentGuardScenario.cs" />
+    <Compile Include="AllowancePaydayScenario.cs" />
+    <Compile Include="AllowancePanelScenario.cs" />
+    <Compile Include="MarketShoppingScenario.cs" />
+    <Compile Include="ShoppingTripScenario.cs" />
+    <Compile Include="MusterWindowScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

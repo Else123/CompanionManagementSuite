@@ -22,5 +22,17 @@ namespace CompanionSuite.UI
 
         /// <summary>Set during module init; suggests clan party leaders from the roster UI.</summary>
         public static ClanPartyService ClanPartyService { get; set; }
+
+        /// <summary>Set during module init; reads and edits leader allowance accounts from the UI.</summary>
+        public static AllowanceService AllowanceService { get; set; }
+
+        /// <summary>Set during module init; runs market shopping of party leaders (also called by the in-game test rig).</summary>
+        public static LeaderShoppingService ShoppingService { get; set; }
+
+        /// <summary>Set during module init; sends leaders to market, cancels and reads their shopping trips (dialog, Clan panel button, test rig).</summary>
+        public static TripService TripService { get; set; }
+
+        /// <summary>Set during module init; reads and edits leader muster plans and presets for the Muster window.</summary>
+        public static MusterService MusterService { get; set; }
     }
 }

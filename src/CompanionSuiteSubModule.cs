@@ -125,6 +125,23 @@ namespace CompanionSuite
             SuiteServices.GovernorService = new GovernorService(behavior);
             SuiteServices.ClanPartyService = new ClanPartyService(behavior);
             campaignStarter.AddBehavior(new AutoBuildBehavior());
+            var allowanceBehavior = new AllowanceBehavior();
+            campaignStarter.AddBehavior(allowanceBehavior);
+            SuiteServices.AllowanceService = new AllowanceService(allowanceBehavior);
+            var shopping = new LeaderShoppingService(
+                behavior,
+                SuiteServices.AllowanceService,
+                new MarketGateway(),
+                new LeaderEquipApplier(),
+                new Shopping.ShoppingPlanner());
+            allowanceBehavior.Shopping = shopping;
+            var troopTree = new CultureTroopTree();
+            SuiteServices.MusterService = new MusterService(allowanceBehavior, troopTree, new MusterPresetStore(troopTree));
+            SuiteServices.ShoppingService = shopping;
+            var tripService = new TripService(allowanceBehavior, new PartyTripController());
+            allowanceBehavior.Trips = tripService;
+            SuiteServices.TripService = tripService;
+            LeaderDialogs.Register(campaignStarter);
             SuiteLog.Line("behaviors registered; equip, role, development and governor services ready");
         }
 

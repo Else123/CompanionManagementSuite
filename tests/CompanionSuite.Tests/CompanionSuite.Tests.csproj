@@ -28,6 +28,10 @@
     <Compile Include="..\..\src\Assignments\*.cs" LinkBase="Assignments" />
     <Compile Include="..\..\src\Lords\*.cs" LinkBase="Lords" />
     <Compile Include="..\..\src\Building\*.cs" LinkBase="Building" />
+    <Compile Include="..\..\src\Allowance\*.cs" LinkBase="Allowance" />
+    <Compile Include="..\..\src\Shopping\*.cs" LinkBase="Shopping" />
+    <Compile Include="..\..\src\Muster\*.cs" LinkBase="Muster" />
+    <Compile Include="..\..\src\Trips\*.cs" LinkBase="Trips" />
     <!-- Only the engine-free part of UI: the rest of that folder talks to TaleWorlds/UIExtenderEx. -->
     <Compile Include="..\..\src\UI\RoleBadge.cs" Link="UI\RoleBadge.cs" />
   </ItemGroup>

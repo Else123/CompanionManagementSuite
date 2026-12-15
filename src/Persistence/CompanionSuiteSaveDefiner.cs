@@ -19,11 +19,15 @@ namespace CompanionSuite.Persistence
         protected override void DefineClassTypes()
         {
             AddClassDefinition(typeof(CompanionProfileData), 1);
+            AddClassDefinition(typeof(AllowanceData), 2);
+            AddClassDefinition(typeof(MusterPlanData), 3);
         }
 
         protected override void DefineContainerDefinitions()
         {
             ConstructContainerDefinition(typeof(Dictionary<Hero, CompanionProfileData>));
+            ConstructContainerDefinition(typeof(Dictionary<Hero, AllowanceData>));
+            ConstructContainerDefinition(typeof(Dictionary<Hero, MusterPlanData>));
         }
     }
 }

@@ -1,0 +1,540 @@
+using System;
+using System.Collections.Generic;
+using CompanionSuite.Allowance;
+using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
+using CompanionSuite.Persistence;
+using CompanionSuite.Shopping;
+using CompanionSuite.UI;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+
+namespace CompanionSuite.Integration
+{
+    /// <summary>
+    /// Market shopping of a party leader in a town: checks eligibility, reads the market, lets the
+    /// engine-free <see cref="ShoppingPlanner"/> decide, then executes the plan step by step and books the
+    /// player's actual gold delta against the leader's allowance ledger.
+    /// </summary>
+    public sealed class LeaderShoppingService
+    {
+        private readonly CompanionSuiteBehavior _profiles;
+        private readonly AllowanceService _allowance;
+        private readonly MarketGateway _gateway;
+        private readonly LeaderEquipApplier _applier;
+        private readonly ShoppingPlanner _planner;
+
+        public LeaderShoppingService(
+            CompanionSuiteBehavior profiles,
+            AllowanceService allowance,
+            MarketGateway gateway,
+            LeaderEquipApplier applier,
+            ShoppingPlanner planner)
+        {
+            _profiles = profiles;
+            _allowance = allowance;
+            _gateway = gateway;
+            _applier = applier;
+            _planner = planner;
+        }
+
+        /// <summary>Shopping tunables, written by the MCM bridge (group "7. Shopping").</summary>
+        public static ShoppingSettings Settings { get; } = new ShoppingSettings();
+
+        /// <summary>
+        /// One shopping visit of <paramref name="leader"/> in <paramref name="settlement"/>. Deterministic for a
+        /// given game state; the settlement-entered hook calls it and the in-game test rig can call it directly.
+        /// </summary>
+        public ShoppingResult ShopNow(Hero leader, Settlement settlement)
+        {
+            AllowanceAccount account;
+            string skip = CheckEligibility(leader, settlement, out account);
+            if (skip != null)
+            {
+                SuiteLog.Trace("shopping skipped for " + (leader != null ? leader.Name.ToString() : "(null hero)") + ": " + skip);
+                return ShoppingResult.Skipped(skip);
+            }
+
+            AllowanceSettings allowanceSettings = AllowanceSettings.Current;
+            int reserve = allowanceSettings.PlayerMinimumReserve;
+            int playerStart = Hero.MainHero.Gold;
+            int budget = account.AvailableBudget(playerStart, reserve);
+
+            // The player's reserve, not the allowance, is what limits the budget (D1: "says so" when it stops).
+            bool reserveBound = account.Unlimited || Math.Max(0, playerStart - reserve) < account.Balance;
+
+            CombatArchetype archetype = ResolveArchetype(leader);
+            if (archetype == CombatArchetype.Undefined)
+            {
+                SuiteLog.Trace("shopping skipped for " + leader.Name + ": no archetype");
+                return ShoppingResult.Skipped("no archetype");
+            }
+
+            SuiteLog.Section("Shopping: " + leader.Name + " in " + settlement.Name);
+            int leaderStart = leader.Gold;
+            ShoppingResult result = ShoppingResult.Executed();
+
+            // Items that sit in the leader's party roster on the way to the town; sold back after a fault.
+            var inFlight = new List<EquipmentElement>();
+
+            // Slots this visit emptied (slot + old item), so a fault before the new item is worn can put the old one back.
+            var emptiedSlots = new List<KeyValuePair<EquipmentIndex, EquipmentElement>>();
+            bool failed = false;
+            bool reserveStop = false;
+            try
+            {
+                SuiteLog.Kv("archetype", archetype);
+                SuiteLog.Kv("budget", budget + " (balance " + (account.Unlimited ? "unlimited" : account.Balance.ToString())
+                    + ", player gold " + playerStart + ", reserve " + reserve + ")");
+                if (budget <= 0)
+                {
+                    // No gold to spend, but the planner may still equip free loot (budget 0 buys nothing else).
+                    SuiteLog.Line("no budget - only own loot can be equipped");
+                }
+
+                MarketSnapshot snapshot = _gateway.Read(settlement, leader);
+                SuiteLog.Kv("offers", snapshot.Offers.Count + " (town gold " + snapshot.TownGold + ")");
+                var request = new ShoppingRequest(
+                    archetype,
+                    new HeroStatsAdapter(leader),
+                    snapshot.WornArmor,
+                    snapshot.WornWeapons,
+                    snapshot.Offers,
+                    Math.Max(0, budget),
+                    Settings,
+                    snapshot.TownGold);
+                ShoppingPlan plan = _planner.Plan(request);
+                SuiteLog.Kv("planned steps", plan.Purchases.Count + " (net " + plan.TotalNetCost + ")");
+
+                foreach (Purchase purchase in plan.Purchases)
+                {
+                    int spentSoFar = playerStart - Hero.MainHero.Gold;
+                    string detail;
+                    StopKind stop = ExecuteStep(
+                        leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, result, inFlight, emptiedSlots, out detail);
+                    if (stop != StopKind.None)
+                    {
+                        result.StopReason = detail;
+                        SuiteLog.Line("stopped: " + detail);
+                        reserveStop = stop == StopKind.Funds || (stop == StopKind.Budget && reserveBound);
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                SuiteLog.Error("shopping " + leader.Name, ex);
+                result.StopReason = "error: " + ex.GetType().Name;
+            }
+
+            if (failed)
+            {
+                Recover(leader, settlement, inFlight, emptiedSlots);
+            }
+
+            // Whatever gold the leader still holds goes back to the player BEFORE the cost is measured, so the
+            // ledger books what the player really lost and nothing stays stranded with the leader.
+            try
+            {
+                MarketGateway.RestoreLeaderGold(leader, leaderStart, reserve);
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("shopping gold restore " + leader.Name, ex);
+            }
+
+            // Book whatever actually moved, also after an error, so the ledger never drifts from the purse.
+            int netCost = playerStart - Hero.MainHero.Gold;
+            if (!account.Unlimited && netCost > account.Balance)
+            {
+                SuiteLog.Warn("net cost " + netCost + " exceeds the allowance balance " + account.Balance + " - balance drops to 0");
+            }
+
+            account.Spend(netCost);
+            _allowance.Save(leader, account);
+            result.NetCost = netCost;
+            result.RemainingBudget = account.AvailableBudget(Hero.MainHero.Gold, reserve);
+
+            if (leader.Gold != leaderStart)
+            {
+                SuiteLog.Warn("leader gold " + leaderStart + " -> " + leader.Gold + " after shopping, expected unchanged");
+            }
+
+            SuiteLog.Kv("bought", string.Join(", ", result.BoughtItemIds));
+            SuiteLog.Kv("sold", string.Join(", ", result.SoldItemIds));
+            SuiteLog.EndSection("net cost " + netCost + ", remaining budget " + result.RemainingBudget);
+
+            if (result.BoughtItemIds.Count > 0)
+            {
+                _allowance.NotePurchase(leader);
+                PlayerMessages.LeaderPurchase(
+                    leader.Name.ToString(),
+                    string.Join(", ", result.BoughtNames),
+                    string.Join(", ", result.LootNames),
+                    settlement.Name.ToString(),
+                    netCost,
+                    result.RemainingBudget,
+                    account.Unlimited,
+                    allowanceSettings.ShowMessages);
+            }
+
+            // Budget 0 because of the reserve and nothing equipped from loot: say why nothing was bought.
+            if (budget <= 0 && reserveBound && result.BoughtItemIds.Count == 0)
+            {
+                reserveStop = true;
+            }
+
+            if (failed && netCost != 0)
+            {
+                PlayerMessages.LeaderShoppingFailed(
+                    leader.Name.ToString(), settlement.Name.ToString(), netCost, allowanceSettings.ShowMessages);
+            }
+
+            if (reserveStop && !failed)
+            {
+                PlayerMessages.LeaderShoppingStopped(
+                    leader.Name.ToString(), settlement.Name.ToString(), reserve, allowanceSettings.ShowMessages);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// After a fault: sells every item still in transit in the leader's roster back to the town, so a
+        /// half-finished purchase does not leave bought gear in the party. Failures are logged, never thrown.
+        /// </summary>
+        private void Recover(
+            Hero leader,
+            Settlement settlement,
+            List<EquipmentElement> inFlight,
+            List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots)
+        {
+            // First put emptied slots back: an old item that is still in transit and whose slot is still empty
+            // was never replaced, so it is worn again instead of sold.
+            foreach (KeyValuePair<EquipmentIndex, EquipmentElement> emptied in emptiedSlots)
+            {
+                try
+                {
+                    if (inFlight.Contains(emptied.Value) && leader.BattleEquipment.GetEquipmentFromSlot(emptied.Key).IsEmpty)
+                    {
+                        EquipmentElement ignored;
+                        if (_applier.TryEquip(leader, emptied.Key, emptied.Value, out ignored))
+                        {
+                            inFlight.Remove(emptied.Value);
+                            SuiteLog.Line("recovery: put " + MarketGateway.Describe(emptied.Value) + " back into " + emptied.Key);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SuiteLog.Error("shopping recovery restore " + MarketGateway.Describe(emptied.Value), ex);
+                }
+            }
+
+            foreach (EquipmentElement element in inFlight.ToArray())
+            {
+                try
+                {
+                    int received;
+                    if (_gateway.TrySellUnit(settlement, leader, element, out received))
+                    {
+                        SuiteLog.Line("recovery: sold " + MarketGateway.Describe(element) + " back (" + received + " gold)");
+                    }
+                    else
+                    {
+                        SuiteLog.Warn("recovery: could not sell " + MarketGateway.Describe(element) + " back - it stays in the party inventory");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SuiteLog.Error("shopping recovery " + MarketGateway.Describe(element), ex);
+                }
+            }
+        }
+
+        /// <summary>Null if the leader may shop here now, else the reason why not. Never creates an account (D3).</summary>
+        private string CheckEligibility(Hero leader, Settlement settlement, out AllowanceAccount account)
+        {
+            account = null;
+            if (!AllowanceSettings.Current.Enabled)
+            {
+                return "allowance disabled";
+            }
+
+            if (leader == null || settlement == null)
+            {
+                return "no leader or settlement";
+            }
+
+            if (!HeroEligibility.IsManageable(leader) || !HeroEligibility.IsOwnPartyLeader(leader))
+            {
+                return "not an own-party leader of the player clan";
+            }
+
+            MobileParty party = leader.PartyBelongedTo;
+            if (party == MobileParty.MainParty)
+            {
+                return "travels with the main party";
+            }
+
+            if (!_allowance.TryGetAccount(leader, out account))
+            {
+                return "no allowance account";
+            }
+
+            if (!account.ShopsOnOwn)
+            {
+                return "shopping on own is off";
+            }
+
+            if (!settlement.IsTown || settlement.Town == null)
+            {
+                return "not a town";
+            }
+
+            if (party.CurrentSettlement != settlement)
+            {
+                return "party is not in " + settlement.Name;
+            }
+
+            if (FactionManager.IsAtWarAgainstFaction(party.MapFaction, settlement.MapFaction))
+            {
+                return "at war with the town";
+            }
+
+            if (settlement.IsUnderSiege)
+            {
+                return "town under siege";
+            }
+
+            if (party.MapEvent != null)
+            {
+                return "party is in a battle";
+            }
+
+            return null;
+        }
+
+        /// <summary>Pinned archetype, else the live suggestion (same fallback as Auto-Equip).</summary>
+        private CombatArchetype ResolveArchetype(Hero leader)
+        {
+            CombatArchetype archetype = _profiles.GetProfile(leader).Archetype;
+            return archetype != CombatArchetype.Undefined ? archetype : _profiles.SuggestArchetype(leader).Archetype;
+        }
+
+        private enum StopKind
+        {
+            None = 0,
+
+            /// <summary>The remaining budget no longer covers the step.</summary>
+            Budget = 1,
+
+            /// <summary>The player's gold would drop below the reserve (or the purchase cannot be paid).</summary>
+            Funds = 2,
+        }
+
+        /// <summary>
+        /// Executes one purchase step: buy (or take from loot), equip, sell what was displaced. Returns
+        /// <see cref="StopKind.None"/> to continue with the next step, or why the whole visit stops. A step
+        /// whose item vanished is skipped; a step the player cannot fund stops the visit so the priority
+        /// order holds. <paramref name="inFlight"/> tracks items that sit in the leader's roster mid-step.
+        /// </summary>
+        private StopKind ExecuteStep(
+            Hero leader,
+            Settlement settlement,
+            MarketSnapshot snapshot,
+            Purchase purchase,
+            int remainingBudget,
+            int reserve,
+            ShoppingResult result,
+            List<EquipmentElement> inFlight,
+            List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots,
+            out string detail)
+        {
+            detail = null;
+            SuiteLog.Line(purchase.Step + ": planned net " + purchase.NetCost);
+
+            // The mount may be gone since planning (e.g. its step was skipped): a harness needs a horse.
+            if (purchase.Step == ShoppingStep.Harness
+                && leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty)
+            {
+                SuiteLog.Warn("    no horse in the slot - harness step skipped");
+                return StopKind.None;
+            }
+
+            var acquired = new List<EquipmentElement>();
+            int grossNow = 0;
+            foreach (MarketOffer offer in purchase.Acquired)
+            {
+                EquipmentElement element;
+                if (!snapshot.TryGetElement(offer, out element))
+                {
+                    SuiteLog.Warn("    offer " + offer.Item.ItemId + " is not from this market snapshot - step skipped");
+                    return StopKind.None;
+                }
+
+                acquired.Add(element);
+                if (offer.Source == OfferSource.TownMarket)
+                {
+                    grossNow += _gateway.CurrentBuyPrice(settlement, leader, element);
+                }
+            }
+
+            var replacedSlots = new List<EquipmentIndex>();
+            foreach (WornItem worn in purchase.Replaced)
+            {
+                EquipmentIndex index;
+                if (!snapshot.TryGetSlot(worn, out index))
+                {
+                    SuiteLog.Warn("    replaced item " + worn.Item.ItemId + " is not worn - step skipped");
+                    return StopKind.None;
+                }
+
+                replacedSlots.Add(index);
+            }
+
+            List<EquipmentIndex> targets = _applier.TargetSlots(leader, purchase.Step, acquired.Count, replacedSlots);
+            if (targets == null)
+            {
+                SuiteLog.Warn("    " + acquired.Count + " item(s) do not fit the free/replaced slots - step skipped");
+                return StopKind.None;
+            }
+
+            // Prices move per unit; re-check against the budget left with the price the town asks right now.
+            if (grossNow - purchase.ResalePrice > remainingBudget)
+            {
+                detail = purchase.Step + " now costs " + (grossNow - purchase.ResalePrice) + " net, budget left " + remainingBudget;
+                return StopKind.Budget;
+            }
+
+            // Loot-only steps (grossNow == 0) cost nothing and must not trip the reserve guard.
+            if (grossNow > 0 && Hero.MainHero.Gold - grossNow < reserve)
+            {
+                detail = "player cannot fund " + purchase.Step + " (" + grossNow + " gold) above the reserve";
+                return StopKind.Funds;
+            }
+
+            // 1. Buy every market unit of the step into the leader's party roster; both-or-neither for weapon + ammo.
+            var bought = new List<EquipmentElement>();
+            var paidFor = new List<int>();
+            for (int i = 0; i < acquired.Count; i++)
+            {
+                if (purchase.Acquired[i].Source != OfferSource.TownMarket)
+                {
+                    continue;
+                }
+
+                int paid;
+                string failure;
+                if (!_gateway.TryBuyUnit(settlement, leader, acquired[i], reserve, out paid, out failure))
+                {
+                    SuiteLog.Warn("    " + failure);
+                    RollBack(settlement, leader, bought, paidFor, inFlight);
+
+                    // A vanished item only costs this step; missing funds end the visit.
+                    if (MarketGateway.InStock(settlement.ItemRoster, acquired[i]))
+                    {
+                        detail = failure;
+                        return StopKind.Funds;
+                    }
+
+                    return StopKind.None;
+                }
+
+                bought.Add(acquired[i]);
+                paidFor.Add(paid);
+                inFlight.Add(acquired[i]);
+            }
+
+            // 2. Free replaced weapon slots that no new item takes over, then equip; displaced items land in the leader's roster.
+            var toSell = new List<EquipmentElement>();
+            foreach (EquipmentIndex index in replacedSlots)
+            {
+                if (!targets.Contains(index))
+                {
+                    EquipmentElement removed = _applier.Unequip(leader, index);
+                    if (!removed.IsEmpty)
+                    {
+                        toSell.Add(removed);
+                        inFlight.Add(removed);
+                        emptiedSlots.Add(new KeyValuePair<EquipmentIndex, EquipmentElement>(index, removed));
+                    }
+                }
+            }
+
+            for (int i = 0; i < acquired.Count; i++)
+            {
+                EquipmentElement displaced;
+                if (!_applier.TryEquip(leader, targets[i], acquired[i], out displaced))
+                {
+                    continue;
+                }
+
+                inFlight.Remove(acquired[i]);
+                result.BoughtItemIds.Add(acquired[i].Item.StringId);
+                if (purchase.Acquired[i].Source == OfferSource.TownMarket)
+                {
+                    result.BoughtNames.Add(acquired[i].Item.Name.ToString());
+                }
+                else
+                {
+                    result.LootNames.Add(acquired[i].Item.Name.ToString());
+                }
+
+                if (!displaced.IsEmpty)
+                {
+                    toSell.Add(displaced);
+                    inFlight.Add(displaced);
+                }
+            }
+
+            // 3. Sell what the leader no longer wears straight back to the town; proceeds go to the player.
+            //    A town without the gold keeps nothing of ours: the old item stays in the leader's roster.
+            foreach (EquipmentElement old in toSell)
+            {
+                int received;
+                if (_gateway.TrySellUnit(settlement, leader, old, out received))
+                {
+                    inFlight.Remove(old);
+                    result.SoldItemIds.Add(old.Item.StringId);
+                }
+                else
+                {
+                    inFlight.Remove(old);
+                    SuiteLog.Warn("    " + MarketGateway.Describe(old) + " not sold - it stays in the party inventory");
+                }
+            }
+
+            return StopKind.None;
+        }
+
+        /// <summary>Undoes the market units of a step that could not be completed; logs failures and the spread loss.</summary>
+        private void RollBack(
+            Settlement settlement, Hero leader, List<EquipmentElement> bought, List<int> paidFor, List<EquipmentElement> inFlight)
+        {
+            int spreadLoss = 0;
+            for (int i = 0; i < bought.Count; i++)
+            {
+                int refunded;
+                if (_gateway.TrySellUnit(settlement, leader, bought[i], out refunded))
+                {
+                    inFlight.Remove(bought[i]);
+                    spreadLoss += paidFor[i] - refunded;
+                }
+                else
+                {
+                    SuiteLog.Warn("    rollback: could not sell " + MarketGateway.Describe(bought[i])
+                        + " back (paid " + paidFor[i] + ") - it stays in the party inventory");
+                }
+            }
+
+            if (bought.Count > 0)
+            {
+                SuiteLog.Warn("    rollback of " + bought.Count + " unit(s) cost " + spreadLoss + " gold in buy/sell spread");
+            }
+        }
+    }
+}

@@ -1,0 +1,587 @@
+using System.Collections.Generic;
+using CompanionSuite.Allowance;
+using CompanionSuite.Diagnostics;
+using CompanionSuite.Muster;
+using CompanionSuite.Persistence;
+using CompanionSuite.Trips;
+using CompanionSuite.UI;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Party.PartyComponents;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.CampaignSystem.Siege;
+
+namespace CompanionSuite.Integration
+{
+    /// <summary>
+    /// Keeps the per-leader allowance ledgers: persists them, runs the weekly payday and lets leaders
+    /// shop when they enter a town. The ledger is virtual - no gold moves, the player's purse is only
+    /// touched when a leader buys something.
+    /// </summary>
+    public sealed class AllowanceBehavior : CampaignBehaviorBase
+    {
+        private Dictionary<Hero, AllowanceData> _accounts = new Dictionary<Hero, AllowanceData>();
+
+        // Muster plans (slice M1); own dictionary and SyncData key, independent of the allowance ledgers.
+        private Dictionary<Hero, MusterPlanData> _musterPlans = new Dictionary<Hero, MusterPlanData>();
+
+        // Not saved: the town each party already shopped in during its current visit.
+        private readonly Dictionary<MobileParty, Settlement> _shoppedThisVisit = new Dictionary<MobileParty, Settlement>();
+
+        /// <summary>Set during module init; runs market shopping when a leader's party enters a town.</summary>
+        public LeaderShoppingService Shopping { get; set; }
+
+        /// <summary>Set during module init; runs the trip watchdog, automatic trips and arrival handling (slice A3).</summary>
+        public TripService Trips { get; set; }
+
+        public override void RegisterEvents()
+        {
+            CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
+            CampaignEvents.WeeklyTickEvent.AddNonSerializedListener(this, OnWeeklyTick);
+            CampaignEvents.HeroKilledEvent.AddNonSerializedListener(this, OnHeroKilled);
+            // Before, not after SettlementEntered: vanilla PartiesSellLootCampaignBehavior sells a party's loot on
+            // SettlementEntered, so a later hook would find the loot already gone. CurrentSettlement is already set here.
+            CampaignEvents.BeforeSettlementEnteredEvent.AddNonSerializedListener(this, OnBeforeSettlementEntered);
+            CampaignEvents.OnSettlementLeftEvent.AddNonSerializedListener(this, OnSettlementLeft);
+
+            // Trips (slice A3): watchdog, automatic start, fast reaction to war/siege, and the AI score that steers the party.
+            CampaignEvents.AiHourlyTickEvent.AddNonSerializedListener(this, OnAiHourlyTick);
+            CampaignEvents.HourlyTickPartyEvent.AddNonSerializedListener(this, OnHourlyTickParty);
+            CampaignEvents.DailyTickEvent.AddNonSerializedListener(this, OnDailyTick);
+            CampaignEvents.WarDeclared.AddNonSerializedListener(this, OnWarDeclared);
+            CampaignEvents.OnSiegeEventStartedEvent.AddNonSerializedListener(this, OnSiegeEventStarted);
+        }
+
+        public override void SyncData(IDataStore dataStore)
+        {
+            dataStore.SyncData("CompanionManagementSuite_Allowances", ref _accounts);
+            if (_accounts == null)
+            {
+                _accounts = new Dictionary<Hero, AllowanceData>();
+            }
+
+            dataStore.SyncData("CompanionManagementSuite_MusterPlans", ref _musterPlans);
+            if (_musterPlans == null)
+            {
+                _musterPlans = new Dictionary<Hero, MusterPlanData>();
+            }
+        }
+
+        public bool TryGetAccount(Hero hero, out AllowanceAccount account)
+        {
+            account = null;
+            if (hero != null && _accounts.TryGetValue(hero, out AllowanceData data) && data != null)
+            {
+                account = data.ToDomain();
+                return true;
+            }
+
+            return false;
+        }
+
+        public AllowanceAccount GetOrCreateAccount(Hero hero)
+        {
+            if (TryGetAccount(hero, out AllowanceAccount account))
+            {
+                return account;
+            }
+
+            // D3: a new account starts at the configured default (shipped 0); no gold is committed.
+            account = new AllowanceAccount(AllowanceSettings.Current.DefaultWeeklyAmount, false, 0, true);
+            SetAccount(hero, account);
+            return account;
+        }
+
+        /// <summary>Drops a hero's account (the test rig uses it to start from "no account"); false if there was none.</summary>
+        public bool RemoveAccount(Hero hero)
+        {
+            if (hero == null)
+            {
+                return false;
+            }
+
+            // The trip state lives in the account entry; hand the party back to the AI before it disappears.
+            Trips?.Drop(hero, TripCancelReason.Manual);
+            return _accounts.Remove(hero);
+        }
+
+        public void SetAccount(Hero hero, AllowanceAccount account)
+        {
+            if (hero == null || account == null)
+            {
+                return;
+            }
+
+            // Update in place: the entry also carries the trip fields, which a fresh object would wipe.
+            AllowanceData data;
+            if (_accounts.TryGetValue(hero, out data) && data != null)
+            {
+                data.ApplyDomain(account);
+            }
+            else
+            {
+                _accounts[hero] = AllowanceData.FromDomain(account);
+            }
+        }
+
+        #region Trips (slice A3)
+
+        /// <summary>The leader's trip state; Idle when the leader has no entry.</summary>
+        public TripState GetTripState(Hero hero)
+        {
+            AllowanceData data;
+            if (hero != null && _accounts.TryGetValue(hero, out data) && data != null)
+            {
+                return data.ToTripState();
+            }
+
+            return new TripState();
+        }
+
+        /// <summary>Stores the trip state in the leader's entry; false if the leader has no entry (trips need an account).</summary>
+        public bool SetTripState(Hero hero, TripState state)
+        {
+            AllowanceData data;
+            if (hero == null || state == null || !_accounts.TryGetValue(hero, out data) || data == null)
+            {
+                return false;
+            }
+
+            data.SetTripState(state);
+            return true;
+        }
+
+        /// <summary>Campaign day of the leader's last purchase; 0 = unknown.</summary>
+        public double GetLastPurchaseDay(Hero hero)
+        {
+            AllowanceData data;
+            return hero != null && _accounts.TryGetValue(hero, out data) && data != null ? data.LastPurchaseDay : 0;
+        }
+
+        public void SetLastPurchaseDay(Hero hero, double day)
+        {
+            AllowanceData data;
+            if (hero != null && _accounts.TryGetValue(hero, out data) && data != null)
+            {
+                data.SetLastPurchaseDay(day);
+            }
+        }
+
+        /// <summary>Snapshot of the leaders whose trip is Travelling or Arrived.</summary>
+        public List<Hero> HeroesWithActiveTrip()
+        {
+            var result = new List<Hero>();
+            foreach (KeyValuePair<Hero, AllowanceData> entry in _accounts)
+            {
+                if (entry.Key != null && entry.Value != null
+                    && (entry.Value.TripPhase == (int)TripPhase.Travelling || entry.Value.TripPhase == (int)TripPhase.Arrived))
+                {
+                    result.Add(entry.Key);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// One shopping visit for a trip arrival. Marks the visit first, so the normal settlement-entry hook does
+        /// not shop a second time, and ignores an earlier mark (the party may have shopped here on an earlier visit).
+        /// </summary>
+        public ShoppingResult ShopOnArrival(MobileParty party, Settlement settlement)
+        {
+            if (Shopping == null || party == null || party.LeaderHero == null || settlement == null)
+            {
+                return null;
+            }
+
+            _shoppedThisVisit[party] = settlement;
+            return Shopping.ShopNow(party.LeaderHero, settlement);
+        }
+
+        private void OnHourlyTickParty(MobileParty party)
+        {
+            try
+            {
+                if (Trips != null)
+                {
+                    // Before the leader filter: a party that lost its leader is exactly the one that fails it.
+                    Trips.CancelIfLeaderLost(party);
+                }
+
+                // Cheap filter first: this fires for every party every hour.
+                if (Trips == null || party == null || party == MobileParty.MainParty || party.LeaderHero == null
+                    || party.LeaderHero.Clan != Clan.PlayerClan)
+                {
+                    return;
+                }
+
+                Trips.CheckParty(party);
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("trip hourly tick", ex);
+            }
+        }
+
+        private void OnAiHourlyTick(MobileParty party, PartyThinkParams think)
+        {
+            try
+            {
+                if (Trips == null || party == null || party == MobileParty.MainParty || party.LeaderHero == null
+                    || party.LeaderHero.Clan != Clan.PlayerClan)
+                {
+                    return;
+                }
+
+                Trips.OnAiTick(party, think);
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("trip ai tick", ex);
+            }
+        }
+
+        private void OnDailyTick()
+        {
+            try
+            {
+                Trips?.RunDaily();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("trip daily tick", ex);
+            }
+        }
+
+        private void OnWarDeclared(IFaction faction1, IFaction faction2, DeclareWarAction.DeclareWarDetail detail)
+        {
+            try
+            {
+                Trips?.CheckAllTrips();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("trip war declared", ex);
+            }
+        }
+
+        private void OnSiegeEventStarted(SiegeEvent siegeEvent)
+        {
+            try
+            {
+                Trips?.CheckAllTrips();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("trip siege started", ex);
+            }
+        }
+
+        #endregion
+
+        private void OnSessionLaunched(CampaignGameStarter starter)
+        {
+            try
+            {
+                PruneDeadHeroes();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance session launched", ex);
+            }
+        }
+
+        private void OnHeroKilled(Hero victim, Hero killer, KillCharacterAction.KillCharacterActionDetail detail, bool showNotification)
+        {
+            try
+            {
+                // D14: the ledger never held real gold, so removing the entry is the whole clean-up.
+                if (victim != null)
+                {
+                    Trips?.Drop(victim, TripCancelReason.LeaderLost);
+                }
+
+                if (victim != null && _accounts.Remove(victim))
+                {
+                    SuiteLog.Line("allowance: removed account of " + victim.Name);
+                }
+
+                if (victim != null && _musterPlans.Remove(victim))
+                {
+                    SuiteLog.Line("muster: removed plan of " + victim.Name);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance hero killed", ex);
+            }
+        }
+
+        private void OnBeforeSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
+        {
+            try
+            {
+                // Cheap filter first: this fires for every party entering any settlement.
+                if (Shopping == null || party == null || settlement == null || !settlement.IsTown
+                    || party == MobileParty.MainParty || party.LeaderHero == null
+                    || party.LeaderHero.Clan != Clan.PlayerClan || !AllowanceSettings.Current.Enabled)
+                {
+                    return;
+                }
+
+                // A trip arrival shops (and finishes the trip) regardless of an earlier visit mark.
+                if (Trips != null && Trips.TryHandleArrival(party, settlement))
+                {
+                    return;
+                }
+
+                Settlement shopped;
+                if (_shoppedThisVisit.TryGetValue(party, out shopped) && shopped == settlement)
+                {
+                    return;
+                }
+
+                _shoppedThisVisit[party] = settlement;
+                Shopping.ShopNow(party.LeaderHero, settlement);
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance before settlement entered", ex);
+            }
+        }
+
+        private void OnSettlementLeft(MobileParty party, Settlement settlement)
+        {
+            try
+            {
+                if (party != null)
+                {
+                    _shoppedThisVisit.Remove(party);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance settlement left", ex);
+            }
+        }
+
+        private void OnWeeklyTick()
+        {
+            PruneShoppedThisVisit();
+
+            // RunPayday guards its own body with try/catch.
+            RunPayday();
+        }
+
+        /// <summary>Drops visit marks of parties that were destroyed or are no longer in the marked settlement.</summary>
+        private void PruneShoppedThisVisit()
+        {
+            try
+            {
+                var stale = new List<MobileParty>();
+                foreach (KeyValuePair<MobileParty, Settlement> entry in _shoppedThisVisit)
+                {
+                    if (entry.Key == null || !entry.Key.IsActive || entry.Key.CurrentSettlement != entry.Value)
+                    {
+                        stale.Add(entry.Key);
+                    }
+                }
+
+                foreach (MobileParty party in stale)
+                {
+                    _shoppedThisVisit.Remove(party);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance prune shopped-this-visit", ex);
+            }
+        }
+
+        /// <summary>One payday: credits every eligible own-party leader of the player clan. The weekly tick calls it; public so the in-game test rig can trigger it.</summary>
+        public void RunPayday()
+        {
+            AllowanceSettings settings = AllowanceSettings.Current;
+            if (!settings.Enabled || Clan.PlayerClan == null)
+            {
+                return;
+            }
+
+            SuiteLog.Section("Allowance payday");
+            try
+            {
+                var accounts = new List<AllowanceAccount>();
+                var leaders = new List<Hero>();
+                foreach (WarPartyComponent component in Clan.PlayerClan.WarPartyComponents)
+                {
+                    Hero leader = component.MobileParty != null ? component.MobileParty.LeaderHero : null;
+                    if (!HeroEligibility.IsOwnPartyLeader(leader) || leaders.Contains(leader))
+                    {
+                        continue;
+                    }
+
+                    // Heroes without an account stay untouched unless a default weekly amount is configured.
+                    AllowanceAccount account;
+                    if (!TryGetAccount(leader, out account))
+                    {
+                        if (settings.DefaultWeeklyAmount <= 0)
+                        {
+                            continue;
+                        }
+
+                        account = GetOrCreateAccount(leader);
+                    }
+
+                    leaders.Add(leader);
+                    accounts.Add(account);
+                }
+
+                PaydayResult result = AllowancePayday.CreditAll(accounts, settings.AllowanceCap);
+                for (int i = 0; i < leaders.Count; i++)
+                {
+                    SetAccount(leaders[i], accounts[i]);
+                }
+
+                SuiteLog.Kv("leaders", leaders.Count);
+                SuiteLog.Kv("credited", result.TotalCredited);
+                SuiteLog.Kv("recipients", result.Recipients);
+                PlayerMessages.AllowancePayday(result, settings.ShowMessages);
+                SuiteLog.EndSection();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance payday", ex);
+                SuiteLog.EndSection("aborted after error");
+            }
+        }
+
+        #region Muster plans (slice M1)
+
+        /// <summary>The stored plan of a leader; false if none exists. Unknown troop ids are kept (the caller filters).</summary>
+        public bool TryGetPlan(Hero hero, out MusterPlan plan)
+        {
+            plan = null;
+            if (hero == null || !_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null)
+            {
+                return false;
+            }
+
+            plan = MusterPlanCodec.Decode(data.CultureId, data.Targets, null);
+            return true;
+        }
+
+        /// <summary>Stores the plan; keeps the reserved mode and shares fields of an existing entry.</summary>
+        public void SetPlan(Hero hero, MusterPlan plan)
+        {
+            if (hero == null || plan == null)
+            {
+                return;
+            }
+
+            if (!_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null)
+            {
+                data = new MusterPlanData();
+                _musterPlans[hero] = data;
+            }
+
+            StoredPlanFields fields = MusterPlanCodec.WithPlan(
+                new StoredPlanFields { Version = data.Version, CultureId = data.CultureId, Targets = data.Targets, Mode = data.Mode, Shares = data.Shares },
+                plan,
+                MusterPlanData.CurrentVersion);
+            data.Version = fields.Version;
+            data.CultureId = fields.CultureId;
+            data.Targets = fields.Targets;
+            data.Mode = fields.Mode;
+            data.Shares = fields.Shares;
+        }
+
+        /// <summary>Test accessor: the raw saved fields of a leader's plan; false if none is stored.</summary>
+        public bool TryGetPlanData(Hero hero, out int version, out string culture, out string targets, out int mode, out string shares)
+        {
+            version = 0;
+            culture = null;
+            targets = null;
+            mode = 0;
+            shares = null;
+            if (hero == null || !_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null)
+            {
+                return false;
+            }
+
+            version = data.Version;
+            culture = data.CultureId;
+            targets = data.Targets;
+            mode = data.Mode;
+            shares = data.Shares;
+            return true;
+        }
+
+        /// <summary>Test accessor: sets the reserved composition-share fields of an existing plan entry.</summary>
+        public bool SetPlanShareFields(Hero hero, int mode, string shares)
+        {
+            if (hero == null || !_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null)
+            {
+                return false;
+            }
+
+            data.Mode = mode;
+            data.Shares = shares ?? string.Empty;
+            return true;
+        }
+
+        public bool RemovePlan(Hero hero)
+        {
+            return hero != null && _musterPlans.Remove(hero);
+        }
+
+        private void PruneDeadMusterPlans()
+        {
+            var stale = new List<Hero>();
+            foreach (Hero hero in _musterPlans.Keys)
+            {
+                if (hero == null || !hero.IsAlive)
+                {
+                    stale.Add(hero);
+                }
+            }
+
+            foreach (Hero hero in stale)
+            {
+                _musterPlans.Remove(hero);
+            }
+
+            if (stale.Count > 0)
+            {
+                SuiteLog.Line("muster: pruned " + stale.Count + " plan(s) of dead heroes");
+            }
+        }
+
+        #endregion
+
+        /// <summary>Drop accounts of heroes who died while the mod was not listening (e.g. before it was added).</summary>
+        private void PruneDeadHeroes()
+        {
+            var stale = new List<Hero>();
+            foreach (Hero hero in _accounts.Keys)
+            {
+                if (hero == null || !hero.IsAlive)
+                {
+                    stale.Add(hero);
+                }
+            }
+
+            foreach (Hero hero in stale)
+            {
+                _accounts.Remove(hero);
+            }
+
+            PruneDeadMusterPlans();
+
+            if (stale.Count > 0)
+            {
+                SuiteLog.Line("allowance: pruned " + stale.Count + " account(s) of dead heroes");
+            }
+        }
+    }
+}

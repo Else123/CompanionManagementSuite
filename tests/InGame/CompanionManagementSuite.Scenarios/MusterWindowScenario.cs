@@ -1,0 +1,657 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using CompanionSuite.Allowance;
+using CompanionSuite.Integration;
+using CompanionSuite.Muster;
+using CompanionSuite.Persistence;
+using CompanionSuite.UI;
+using CompanionSuite.UI.Gauntlet;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.Core;
+using TaleWorlds.Engine.GauntletUI;
+using TaleWorlds.GauntletUI.BaseTypes;
+using TaleWorlds.ObjectSystem;
+using TaleWorlds.ScreenSystem;
+using TestRig.Harness.Logic;
+
+namespace CompanionManagementSuite.Scenarios
+{
+    /// <summary>
+    /// AC12 (programmatic part) and the plan persistence of slice M1: the per-leader Muster window.
+    /// Without a screenshot the window is proven by widget lookup (MusterContainer, TroopScroll, one
+    /// TroopList child per row) and by driving the VM the way the bound commands do. Nothing is saved
+    /// to disk except the presets file, which is backed up first and put back in the finally.
+    /// </summary>
+    public sealed class MusterWindowScenario : IScenario
+    {
+        private const int ScreenWaitTicks = 60;
+        private const int CloseWaitTicks = 20;
+        private const string PresetName = "CmsRigPreset";
+        private static readonly string[] MainCultures = { "empire", "sturgia", "aserai", "vlandia", "battania", "khuzait" };
+
+        public string Id => "companion.muster-window";
+
+        private sealed class Opened
+        {
+            public MusterGauntletScreen Screen;
+            public MusterVM Vm;
+            public Widget Root;
+        }
+
+        public IEnumerable<ScenarioStep> Run(IScenarioContext ctx)
+        {
+            if (!CompanionFixture.CommonSetup(ctx))
+            {
+                yield break;
+            }
+
+            MusterService service = SuiteServices.MusterService;
+            ClanPartyService parties = SuiteServices.ClanPartyService;
+            AllowanceBehavior behavior = Campaign.Current.GetCampaignBehavior<AllowanceBehavior>();
+            bool wired = service != null && parties != null && behavior != null && SuiteServices.AllowanceService != null;
+            ctx.Check("setup.muster-services", wired,
+                "MusterService, ClanPartyService, AllowanceService and AllowanceBehavior available", wired ? "ok" : "at least one is null");
+            if (!wired)
+            {
+                yield break;
+            }
+
+            // tree: culture troop trees (no party needed).
+            string leaderCulture = null;
+            {
+                var counts = new List<string>();
+                var missing = new List<string>();
+                foreach (string culture in MainCultures)
+                {
+                    int roots = service.Tree.GetRoots(culture).Count;
+                    int lines = TroopLines.Collect(service.Tree, culture).Count;
+                    counts.Add(culture + "=" + roots + "/" + lines);
+                    if (roots == 0 || lines == 0)
+                    {
+                        missing.Add(culture);
+                    }
+                }
+
+                ctx.Log("troop tree (roots/troops per culture): " + string.Join(", ", counts)
+                    + "; all cultures with a tree: " + string.Join(",", service.CultureIds));
+                ctx.Check("tree.main-cultures", missing.Count == 0,
+                    "every vanilla main culture has roots and troops",
+                    missing.Count == 0 ? string.Join(", ", counts) : "missing: " + string.Join(",", missing));
+            }
+
+            Hero leader = CompanionFixture.Hire(ctx, "U");
+            Hero companion = CompanionFixture.Hire(ctx, "V");
+            bool joined = CompanionFixture.CheckJoined(ctx, leader, "U") & CompanionFixture.CheckJoined(ctx, companion, "V");
+            if (!joined)
+            {
+                yield break;
+            }
+
+            // Back up the presets file before anything can touch it; the finally puts it back.
+            string presetsPath = PresetsPath(service);
+            bool presetsExisted = presetsPath != null && File.Exists(presetsPath);
+            byte[] presetsBackup = presetsExisted ? File.ReadAllBytes(presetsPath) : null;
+            ctx.Check("setup.presets-path", presetsPath != null, "presets file path resolvable", presetsPath ?? "null");
+            if (presetsPath == null)
+            {
+                yield break;
+            }
+
+            bool created = parties.CreatePartyFor(leader);
+            ctx.Check("setup.party-created", created, "CreatePartyFor returns true", created ? "ok" : "false");
+            if (!created)
+            {
+                yield break;
+            }
+
+            try
+            {
+                yield return ScenarioStep.Ticks(1);
+
+                bool eligible = HeroEligibility.IsOwnPartyLeader(leader);
+                MobileParty party = leader.PartyBelongedTo;
+                ctx.Check("setup.eligible", eligible && party != null && party != MobileParty.MainParty,
+                    "leader is an own-party leader", eligible.ToString());
+                if (!eligible || party == null || party == MobileParty.MainParty)
+                {
+                    yield break;
+                }
+
+                if (File.Exists(presetsPath))
+                {
+                    File.Delete(presetsPath);
+                }
+
+                behavior.RemovePlan(leader);
+                leaderCulture = service.DefaultCultureId(leader);
+                IReadOnlyList<TroopNode> lines = TroopLines.Collect(service.Tree, leaderCulture);
+                bool treeOk = lines.Count >= 2 && lines.All(n => n.Tier >= 1) && lines.Max(n => n.Tier) >= 2
+                    && lines.Select(n => n.TroopClass).Distinct().Count() >= 1;
+                ctx.Check("tree.leader-culture", treeOk,
+                    "leader culture yields >= 2 troops, tiers >= 1 with a tier >= 2, each with a class",
+                    leaderCulture + ": " + lines.Count + " troop(s), tiers " + string.Join(",", lines.Select(n => n.Tier.ToString()).Distinct())
+                    + ", classes " + string.Join(",", lines.Select(n => n.TroopClass.ToString()).Distinct()));
+                if (!treeOk)
+                {
+                    yield break;
+                }
+
+                // Seed the party with known troops so PartyCount has something to compare against.
+                CharacterObject seedA = MBObjectManager.Instance.GetObject<CharacterObject>(lines[0].Id);
+                CharacterObject seedB = MBObjectManager.Instance.GetObject<CharacterObject>(lines[1].Id);
+                party.MemberRoster.AddToCounts(seedA, 7);
+                party.MemberRoster.AddToCounts(seedB, 3);
+                int expectedA = RosterCount(party, lines[0].Id);
+                int expectedB = RosterCount(party, lines[1].Id);
+
+                // d3: the leader has no allowance account and opening the window must not create one.
+                AllowanceAccount existing;
+                bool accountBefore = SuiteServices.AllowanceService.TryGetAccount(leader, out existing);
+                if (accountBefore)
+                {
+                    ctx.Check("setup.no-account", false, "leader starts without an allowance account", "account exists");
+                    yield break;
+                }
+
+                // open
+                var win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                bool up = win.Vm != null && win.Root != null;
+                ctx.Check("open.screen", up, "MusterGauntletScreen on top with data source and widget root",
+                    up ? "ok" : "not up after " + ScreenWaitTicks + " ticks, top screen: " + (ScreenManager.TopScreen?.GetType().Name ?? "null"));
+                if (!up)
+                {
+                    yield break;
+                }
+
+                Widget container = win.Root.FindChild("MusterContainer", true);
+                Widget scroll = win.Root.FindChild("TroopScroll", true);
+                ctx.Check("open.widgets", container != null && scroll != null,
+                    "MusterContainer and TroopScroll exist in the live widget tree",
+                    (container == null ? "MusterContainer missing" : "MusterContainer found") + "; " + (scroll == null ? "TroopScroll missing" : "TroopScroll found"));
+
+                AllowanceAccount afterOpen;
+                bool accountAfter = SuiteServices.AllowanceService.TryGetAccount(leader, out afterOpen);
+                ctx.Check("d3.no-account-on-open", !accountAfter && win.Vm.HasNoAllowance,
+                    "no allowance account created by opening the window; HasNoAllowance true",
+                    accountAfter ? "account created" : "HasNoAllowance " + win.Vm.HasNoAllowance);
+
+                string startCulture = win.Vm.CurrentCultureId;
+                int expectedRows = TroopLines.Collect(service.Tree, startCulture).Count;
+                ctx.Check("open.rows", win.Vm.Rows.Count == expectedRows && expectedRows > 0 && win.Vm.HasRows && !win.Vm.HasNoRows
+                    && startCulture == leaderCulture,
+                    "Rows == troop count of " + leaderCulture + " (" + expectedRows + "), HasRows",
+                    "culture " + startCulture + ", rows " + win.Vm.Rows.Count + ", HasRows " + win.Vm.HasRows);
+
+                MusterTroopRowVM rowA = win.Vm.Rows.FirstOrDefault(r => r.TroopId == lines[0].Id);
+                MusterTroopRowVM rowB = win.Vm.Rows.FirstOrDefault(r => r.TroopId == lines[1].Id);
+                bool counts = rowA != null && rowB != null && rowA.PartyCount == expectedA && rowB.PartyCount == expectedB
+                    && expectedA >= 7 && expectedB >= 3;
+                ctx.Check("open.party-counts", counts,
+                    "row PartyCount == roster count (" + lines[0].Id + " " + expectedA + ", " + lines[1].Id + " " + expectedB + ")",
+                    "rowA " + (rowA == null ? "missing" : rowA.PartyCount.ToString()) + ", rowB " + (rowB == null ? "missing" : rowB.PartyCount.ToString()));
+
+                // The TroopList widget gets one child per row (bound list), proving the table is built live.
+                Widget list = win.Root.FindChild("TroopList", true);
+                for (int tick = 0; tick < 20 && list != null && list.ChildCount != win.Vm.Rows.Count; tick++)
+                {
+                    yield return ScenarioStep.Ticks(1);
+                }
+
+                ctx.Check("open.widget-rows", list != null && list.ChildCount == win.Vm.Rows.Count,
+                    "TroopList widget child count == Rows count (" + win.Vm.Rows.Count + ")",
+                    list == null ? "TroopList missing" : list.ChildCount.ToString());
+
+                ctx.Check("presets.save-disabled-when-empty", !win.Vm.CanSavePreset && !win.Vm.HasPresets,
+                    "no targets and no presets: CanSavePreset false, HasPresets false",
+                    "CanSavePreset " + win.Vm.CanSavePreset + ", HasPresets " + win.Vm.HasPresets);
+
+                // steppers on the first row.
+                MusterTroopRowVM row = win.Vm.Rows[0];
+                var seen = new List<int> { row.Target };
+                row.ExecuteIncreaseTen();
+                seen.Add(row.Target);
+                row.ExecuteIncrease();
+                seen.Add(row.Target);
+                row.ExecuteDecrease();
+                seen.Add(row.Target);
+                bool bar = win.Vm.CompositionBars[(int)row.TroopClass].TargetPercent > 0;
+                row.ExecuteDecreaseTen();
+                seen.Add(row.Target);
+                row.ExecuteDecreaseTen();
+                seen.Add(row.Target);
+                bool stepOk = seen.SequenceEqual(new[] { 0, 10, 11, 10, 0, 0 });
+                ctx.Check("steppers.steps", stepOk, "targets 0 -> +10 10 -> +1 11 -> -1 10 -> -10 0 -> -10 stays 0 (clamp low)",
+                    string.Join(" -> ", seen.Select(v => v.ToString())));
+
+                row.SetTarget(9995);
+                row.ExecuteIncreaseTen();
+                int high = row.Target;
+                row.ExecuteIncrease();
+                ctx.Check("steppers.clamp-high", high == 9999 && row.Target == 9999, "9995 +10 clamps at 9999, +1 stays 9999",
+                    "after +10 " + high + ", after +1 " + row.Target);
+
+                ctx.Check("steppers.composition-bar", bar,
+                    "TargetPercent of the edited class (" + row.TroopClass + ") > 0 while its row has a target",
+                    "bar read at target 10: " + bar);
+
+                row.SetTarget(0);
+                bool barCleared = win.Vm.CompositionBars[(int)row.TroopClass].TargetPercent == 0 && win.Vm.BuildPlan().IsEmpty;
+                ctx.Check("steppers.composition-reset", barCleared, "target 0 empties the plan and the bar",
+                    "TargetPercent " + win.Vm.CompositionBars[(int)row.TroopClass].TargetPercent + ", plan empty " + win.Vm.BuildPlan().IsEmpty);
+
+                // cancel: edits are dropped, nothing stored.
+                win.Vm.Rows[0].SetTarget(5);
+                win.Vm.ExecuteCancel();
+                bool closedByCancel = false;
+                foreach (ScenarioStep step in WaitClosed(r => closedByCancel = r))
+                {
+                    yield return step;
+                }
+
+                MusterPlan stored;
+                bool cancelStored = service.TryGetPlan(leader, out stored);
+                ctx.Check("cancel.closes-and-stores-nothing", closedByCancel && !cancelStored,
+                    "screen closed after ExecuteCancel and TryGetPlan == false",
+                    "closed " + closedByCancel + ", plan stored " + cancelStored);
+
+                // done: reopen, set targets, Done stores BuildPlan().
+                win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                if (win.Vm == null)
+                {
+                    ctx.Check("done.reopen", false, "window reopens", "not up");
+                    yield break;
+                }
+
+                win.Vm.Rows[0].SetTarget(5);
+                win.Vm.Rows[1].SetTarget(12);
+                MusterPlan expected = win.Vm.BuildPlan();
+                string expectedCulture = win.Vm.CurrentCultureId;
+                win.Vm.ExecuteDone();
+                bool closedByDone = false;
+                foreach (ScenarioStep step in WaitClosed(r => closedByDone = r))
+                {
+                    yield return step;
+                }
+
+                MusterPlan saved;
+                bool have = service.TryGetPlan(leader, out saved);
+                bool same = have && SamePlan(expected, saved) && expected.Targets.Count == 2;
+                ctx.Check("done.stores-plan", closedByDone && same,
+                    "ExecuteDone closes and stores a plan equal to BuildPlan() (2 targets)",
+                    "closed " + closedByDone + ", " + (have ? Describe(saved) : "no plan") + " vs expected " + Describe(expected));
+
+                // persistence: the behavior's saved fields hold Version/CultureId/Targets; Mode/Shares survive a second SetPlan.
+                int dVersion;
+                string dCulture;
+                string dTargets;
+                int dMode;
+                string dShares;
+                bool haveData = behavior.TryGetPlanData(leader, out dVersion, out dCulture, out dTargets, out dMode, out dShares);
+                bool dataOk = haveData && dVersion == MusterPlanData.CurrentVersion && dCulture == expectedCulture
+                    && dTargets == MusterPlanCodec.EncodeTargets(expected) && dTargets.Length > 0;
+                ctx.Check("persist.data-object", dataOk,
+                    "saved plan fields have Version " + MusterPlanData.CurrentVersion + ", culture " + expectedCulture + " and the encoded targets",
+                    !haveData ? "no data" : "Version " + dVersion + ", culture " + dCulture + ", targets '" + dTargets + "'");
+
+                if (haveData && behavior.SetPlanShareFields(leader, 1, "Infantry=50;Ranged=50"))
+                {
+                    var second = new MusterPlan(expectedCulture, new[] { new KeyValuePair<string, int>(lines[0].Id, 9) });
+                    behavior.SetPlan(leader, second);
+                    bool haveAfter = behavior.TryGetPlanData(leader, out dVersion, out dCulture, out dTargets, out dMode, out dShares);
+                    bool keeps = haveAfter && dMode == 1 && dShares == "Infantry=50;Ranged=50"
+                        && dTargets == MusterPlanCodec.EncodeTargets(second);
+                    ctx.Check("persist.mode-shares-survive", keeps,
+                        "a second SetPlan updates Targets and keeps Mode 1 and Shares",
+                        !haveAfter ? "no data" : "Mode " + dMode + ", Shares '" + dShares + "', Targets '" + dTargets + "'");
+                }
+                else
+                {
+                    ctx.Check("persist.mode-shares-survive", false, "saved plan fields available and settable", "none");
+                }
+
+                // reopen: shows the stored targets (restore the plan Done stored first).
+                service.SetPlan(leader, expected);
+                win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                if (win.Vm == null)
+                {
+                    ctx.Check("done.reopen-shows-targets", false, "window reopens", "not up");
+                    yield break;
+                }
+
+                bool shows = win.Vm.CurrentCultureId == expectedCulture && SamePlan(expected, win.Vm.BuildPlan())
+                    && win.Vm.Rows[0].Target == 5 && win.Vm.Rows[1].Target == 12;
+                ctx.Check("done.reopen-shows-targets", shows, "reopened window shows the stored targets (5 and 12)",
+                    "rows[0] " + win.Vm.Rows[0].Target + ", rows[1] " + win.Vm.Rows[1].Target);
+
+                // W2a: Done without any edit is Cancel and keeps the stored plan byte for byte.
+                string rawBefore = RawPlan(behavior, leader);
+                win.Vm.ExecuteDone();
+                bool closedUnchanged = false;
+                foreach (ScenarioStep step in WaitClosed(r => closedUnchanged = r))
+                {
+                    yield return step;
+                }
+
+                string rawAfter = RawPlan(behavior, leader);
+                ctx.Check("done.unchanged-keeps-plan", closedUnchanged && rawBefore != null && rawBefore == rawAfter,
+                    "Done without an edit closes and leaves the stored plan unchanged",
+                    "closed " + closedUnchanged + ", before " + (rawBefore ?? "null") + ", after " + (rawAfter ?? "null"));
+
+                // W2b: an edit keeps stored targets of troops the tree does not know (same culture).
+                const string unknownId = "cms_rig_unknown_troop";
+                var withUnknown = new List<KeyValuePair<string, int>>(expected.Targets) { new KeyValuePair<string, int>(unknownId, 3) };
+                service.SetPlan(leader, new MusterPlan(expectedCulture, withUnknown));
+                win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                if (win.Vm == null)
+                {
+                    ctx.Check("done.keeps-unknown-troops", false, "window reopens", "not up");
+                    yield break;
+                }
+
+                string editedId = win.Vm.Rows[0].TroopId;
+                win.Vm.Rows[0].SetTarget(6);
+                win.Vm.ExecuteDone();
+                bool closedEdited = false;
+                foreach (ScenarioStep step in WaitClosed(r => closedEdited = r))
+                {
+                    yield return step;
+                }
+
+                string rawEdited = RawPlan(behavior, leader);
+                ctx.Check("done.keeps-unknown-troops",
+                    closedEdited && rawEdited != null && rawEdited.Contains(unknownId + "=3") && rawEdited.Contains(editedId + "=6"),
+                    "after an edit the stored plan holds the new target and still the unknown troop " + unknownId,
+                    "closed " + closedEdited + ", stored " + (rawEdited ?? "null"));
+
+                service.SetPlan(leader, expected);
+                win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                if (win.Vm == null)
+                {
+                    ctx.Check("culture.next", false, "window reopens", "not up");
+                    yield break;
+                }
+
+                // culture switch (edits made in the first culture must not leak into the second).
+                if (service.CultureIds.Count >= 2)
+                {
+                    string before = win.Vm.CurrentCultureId;
+                    win.Vm.ExecuteNextCulture();
+                    string next = win.Vm.CurrentCultureId;
+                    IReadOnlyList<TroopNode> nextLines = TroopLines.Collect(service.Tree, next);
+                    var nextIds = new HashSet<string>(nextLines.Select(n => n.Id), StringComparer.Ordinal);
+                    bool switched = next != before && win.Vm.Rows.Count == nextLines.Count && win.Vm.Rows.All(r => nextIds.Contains(r.TroopId))
+                        && win.Vm.BuildPlan().CultureId == next;
+                    ctx.Check("culture.next", switched, "ExecuteNextCulture changes CurrentCultureId and rows to that culture's troops",
+                        before + " -> " + next + ", rows " + win.Vm.Rows.Count + " (expected " + nextLines.Count + ")");
+                    win.Vm.ExecutePreviousCulture();
+                    ctx.Check("culture.previous", win.Vm.CurrentCultureId == before && win.Vm.Rows[0].Target == 5,
+                        "ExecutePreviousCulture returns to " + before + " and keeps the working targets",
+                        win.Vm.CurrentCultureId + ", rows[0] target " + win.Vm.Rows[0].Target);
+                }
+                else
+                {
+                    ctx.Check("culture.next", false, ">= 2 cultures with a tree", service.CultureIds.Count.ToString());
+                }
+
+                // empty: all targets 0 + Done removes the plan.
+                foreach (MusterTroopRowVM r in win.Vm.Rows)
+                {
+                    r.SetTarget(0);
+                }
+
+                win.Vm.ExecuteDone();
+                bool closedByEmpty = false;
+                foreach (ScenarioStep step in WaitClosed(r => closedByEmpty = r))
+                {
+                    yield return step;
+                }
+
+                MusterPlan afterEmpty;
+                bool stillStored = service.TryGetPlan(leader, out afterEmpty);
+                ctx.Check("empty.removes-plan", closedByEmpty && !stillStored,
+                    "all targets 0 + Done removes the stored plan", "closed " + closedByEmpty + ", plan stored " + stillStored);
+
+                // presets: round-trip through the real presets file; save-as is done through the service
+                // (the VM command only opens a text inquiry, there is no seam for the name).
+                var presetPlan = new MusterPlan(leaderCulture, new[]
+                {
+                    new KeyValuePair<string, int>(lines[0].Id, 4),
+                    new KeyValuePair<string, int>(lines[1].Id, 2)
+                });
+                bool saved1 = service.SavePreset(PresetName, presetPlan);
+                MusterPreset roundTrip = service.LoadPresets().FirstOrDefault(p => p.Name == new MusterPreset(PresetName, presetPlan).Name);
+                bool fileHas = File.Exists(presetsPath) && File.ReadAllText(presetsPath).Contains(PresetName);
+                ctx.Check("presets.file-roundtrip", saved1 && roundTrip != null && fileHas && SamePlan(presetPlan, roundTrip.Plan),
+                    "SavePreset writes the file and LoadPresets returns the same plan",
+                    "saved " + saved1 + ", file has name " + fileHas + ", loaded " + (roundTrip == null ? "none" : Describe(roundTrip.Plan)));
+
+                // W3 needs a second preset of a culture that does not exist.
+                const string ghostName = "CmsRigGhost";
+                service.SavePreset(ghostName, new MusterPlan("cms_rig_no_such_culture", new[] { new KeyValuePair<string, int>(lines[0].Id, 3) }));
+
+                win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                if (win.Vm == null)
+                {
+                    ctx.Check("presets.load", false, "window reopens", "not up");
+                    yield break;
+                }
+
+                bool listed = win.Vm.HasPresets && win.Vm.PresetNameText == new MusterPreset(PresetName, presetPlan).Name;
+                bool wasEmpty = win.Vm.BuildPlan().IsEmpty;
+                win.Vm.ExecuteLoadPreset();
+                bool loaded = listed && wasEmpty && SamePlan(presetPlan, win.Vm.BuildPlan()) && win.Vm.CanSavePreset;
+                ctx.Check("presets.load", loaded,
+                    "window lists the saved preset and ExecuteLoadPreset replaces the targets with it",
+                    "HasPresets " + win.Vm.HasPresets + ", name '" + win.Vm.PresetNameText + "', plan " + Describe(win.Vm.BuildPlan()));
+
+                string cultureBeforeGhost = win.Vm.CurrentCultureId;
+                string planBeforeGhost = Describe(win.Vm.BuildPlan());
+                win.Vm.ExecuteNextPreset();
+                bool ghostSelected = win.Vm.PresetNameText == ghostName;
+                win.Vm.ExecuteLoadPreset();
+                ctx.Check("presets.unknown-culture-keeps-culture",
+                    ghostSelected && win.Vm.CurrentCultureId == cultureBeforeGhost && Describe(win.Vm.BuildPlan()) == planBeforeGhost,
+                    "loading a preset of an unknown culture keeps the current culture and targets",
+                    "ghost selected " + ghostSelected + ", culture " + cultureBeforeGhost + " -> " + win.Vm.CurrentCultureId
+                    + ", plan " + planBeforeGhost + " -> " + Describe(win.Vm.BuildPlan()));
+                service.DeletePreset(ghostName);
+
+                bool deleted = service.DeletePreset(PresetName);
+                bool gone = !service.LoadPresets().Any(p => p.Name == new MusterPreset(PresetName, presetPlan).Name);
+                ctx.Check("presets.delete", deleted && gone, "DeletePreset removes the preset from the file",
+                    "deleted " + deleted + ", gone " + gone);
+
+                win.Vm.ExecuteCancel();
+                foreach (ScenarioStep step in WaitClosed(r => { }))
+                {
+                    yield return step;
+                }
+
+                // roster entry: CanMuster only for own-party leaders.
+                var roster = new RosterVM(() => { }, null, null);
+                RosterItemVM leaderRow = roster.Heroes.FirstOrDefault(h => h.Hero == leader);
+                RosterItemVM companionRow = roster.Heroes.FirstOrDefault(h => h.Hero == companion);
+                ctx.Check("roster.can-muster", leaderRow != null && companionRow != null && leaderRow.CanMuster && !companionRow.CanMuster,
+                    "CanMuster true for the leader's row, false for a main-party companion",
+                    "leader row " + (leaderRow == null ? "missing" : leaderRow.CanMuster.ToString())
+                    + ", companion row " + (companionRow == null ? "missing" : companionRow.CanMuster.ToString()));
+                roster.OnFinalize();
+            }
+            finally
+            {
+                while (ScreenManager.TopScreen is MusterGauntletScreen)
+                {
+                    ScreenManager.PopScreen();
+                }
+
+                behavior.RemovePlan(leader);
+                if (presetsExisted)
+                {
+                    File.WriteAllBytes(presetsPath, presetsBackup);
+                }
+                else if (File.Exists(presetsPath))
+                {
+                    File.Delete(presetsPath);
+                }
+
+                if (File.Exists(presetsPath + ".tmp"))
+                {
+                    File.Delete(presetsPath + ".tmp");
+                }
+
+                MobileParty leaderParty = leader.PartyBelongedTo;
+                if (leaderParty != null && leaderParty != MobileParty.MainParty)
+                {
+                    DestroyPartyAction.Apply(null, leaderParty);
+                }
+            }
+        }
+
+        private static IEnumerable<ScenarioStep> OpenWindow(Hero leader, Opened result)
+        {
+            MusterGauntletScreen.Open(leader);
+            for (int tick = 0; tick < ScreenWaitTicks; tick++)
+            {
+                yield return ScenarioStep.Ticks(1);
+                MusterGauntletScreen screen = ScreenManager.TopScreen as MusterGauntletScreen;
+                if (screen == null)
+                {
+                    continue;
+                }
+
+                FieldInfo field = typeof(MusterGauntletScreen).GetField("_dataSource", BindingFlags.Instance | BindingFlags.NonPublic);
+                MusterVM vm = field == null ? null : field.GetValue(screen) as MusterVM;
+                Widget root = null;
+                for (int i = 0; i < screen.Layers.Count; i++)
+                {
+                    GauntletLayer layer = screen.Layers[i] as GauntletLayer;
+                    if (layer != null && layer.UIContext != null && layer.UIContext.Root != null)
+                    {
+                        root = layer.UIContext.Root;
+                        break;
+                    }
+                }
+
+                if (vm != null && root != null && root.FindChild("MusterContainer", true) != null)
+                {
+                    result.Screen = screen;
+                    result.Vm = vm;
+                    result.Root = root;
+                    yield break;
+                }
+            }
+        }
+
+        private static IEnumerable<ScenarioStep> WaitClosed(Action<bool> report)
+        {
+            for (int tick = 0; tick < CloseWaitTicks; tick++)
+            {
+                yield return ScenarioStep.Ticks(1);
+                if (!(ScreenManager.TopScreen is MusterGauntletScreen))
+                {
+                    report(true);
+                    yield break;
+                }
+            }
+
+            report(false);
+        }
+
+        private static int RosterCount(MobileParty party, string troopId)
+        {
+            int total = 0;
+            foreach (TroopRosterElement element in party.MemberRoster.GetTroopRoster())
+            {
+                if (element.Character != null && element.Character.StringId == troopId)
+                {
+                    total += element.Number;
+                }
+            }
+
+            return total;
+        }
+
+        private static bool SamePlan(MusterPlan a, MusterPlan b)
+        {
+            if (a == null || b == null || a.CultureId != b.CultureId || a.Targets.Count != b.Targets.Count)
+            {
+                return false;
+            }
+
+            foreach (KeyValuePair<string, int> target in a.Targets)
+            {
+                if (b.GetTarget(target.Key) != target.Value)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static string Describe(MusterPlan plan)
+        {
+            return plan == null
+                ? "null"
+                : plan.CultureId + "{" + string.Join(",", plan.Targets.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value)) + "}";
+        }
+
+        /// <summary>The saved plan fields as one string (version|culture|targets|mode|shares), null when none is stored.</summary>
+        private static string RawPlan(AllowanceBehavior behavior, Hero hero)
+        {
+            int version;
+            string culture;
+            string targets;
+            int mode;
+            string shares;
+            return behavior.TryGetPlanData(hero, out version, out culture, out targets, out mode, out shares)
+                ? version + "|" + culture + "|" + targets + "|" + mode + "|" + shares
+                : null;
+        }
+
+        /// <summary>The presets file the store really uses (its private ResolvePath), so the backup targets the right file.</summary>
+        private static string PresetsPath(MusterService service)
+        {
+            FieldInfo storeField = typeof(MusterService).GetField("_presets", BindingFlags.Instance | BindingFlags.NonPublic);
+            object store = storeField == null ? null : storeField.GetValue(service);
+            MethodInfo resolve = typeof(MusterPresetStore).GetMethod("ResolvePath", BindingFlags.Instance | BindingFlags.NonPublic);
+            return store == null || resolve == null ? null : resolve.Invoke(store, null) as string;
+        }
+    }
+}

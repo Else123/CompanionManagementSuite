@@ -1,0 +1,240 @@
+using System.Collections.Generic;
+using CompanionSuite.Allowance;
+using CompanionSuite.Integration;
+using CompanionSuite.UI;
+using SandBox.GauntletUI;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.ViewModelCollection.ClanManagement;
+using TaleWorlds.Core;
+using TaleWorlds.Engine.GauntletUI;
+using TaleWorlds.GauntletUI.BaseTypes;
+using TaleWorlds.Library;
+using TaleWorlds.ScreenSystem;
+using TestRig.Harness.Logic;
+
+namespace CompanionManagementSuite.Scenarios
+{
+    /// <summary>
+    /// AC11: the allowance panel in Clan > Parties. Opens the real Clan screen on the map, selects the
+    /// companion's clan party through the clan VM and proves, without a screenshot, that
+    /// (1) the UIExtenderEx mixin property is reachable on the selected party row,
+    /// (2) our prefab was inserted into the live Gauntlet widget tree directly after PartiesWageCapParent,
+    /// (3) a write through the VM property (the path the slider binding uses) reaches the account, and
+    /// (4) the player's own party row reports the panel as hidden.
+    /// </summary>
+    public sealed class AllowancePanelScenario : IScenario
+    {
+        private const string PanelId = "CmsAllowancePanel";
+        private const string WageParentId = "PartiesWageCapParent";
+        private const int Step = 4;
+        private const int ExpectedWeekly = Step * 500;
+        private const int ScreenWaitTicks = 60;
+
+        public string Id => "companion.allowance-panel";
+
+        public IEnumerable<ScenarioStep> Run(IScenarioContext ctx)
+        {
+            if (!CompanionFixture.CommonSetup(ctx))
+            {
+                yield break;
+            }
+
+            AllowanceService service = SuiteServices.AllowanceService;
+            ClanPartyService parties = SuiteServices.ClanPartyService;
+            bool wired = service != null && parties != null;
+            ctx.Check("setup.allowance-services", wired,
+                "AllowanceService and ClanPartyService available", wired ? "ok" : "at least one is null");
+            if (!wired)
+            {
+                yield break;
+            }
+
+            Hero leader = CompanionFixture.Hire(ctx, "Q");
+            if (!CompanionFixture.CheckJoined(ctx, leader, "Q"))
+            {
+                yield break;
+            }
+
+            AllowanceSettings settings = AllowanceSettings.Current;
+            bool enabled = settings.Enabled;
+            int defaultWeekly = settings.DefaultWeeklyAmount;
+
+            bool created = parties.CreatePartyFor(leader);
+            ctx.Check("setup.party-created", created, "CreatePartyFor returns true", created ? "ok" : "false");
+            if (!created)
+            {
+                yield break;
+            }
+
+            try
+            {
+                yield return ScenarioStep.Ticks(1);
+
+                bool eligible = HeroEligibility.IsOwnPartyLeader(leader);
+                ctx.Check("setup.eligible", eligible, "IsOwnPartyLeader == true", eligible.ToString());
+                if (!eligible)
+                {
+                    yield break;
+                }
+
+                settings.Enabled = true;
+
+                // No account is pre-created and the default is 0: viewing must not create one (D3), and
+                // the write of step 4 is then a real change from 0.
+                settings.DefaultWeeklyAmount = 0;
+
+                PartyBase leaderParty = leader.PartyBelongedTo?.Party;
+                if (leaderParty == null)
+                {
+                    ctx.Check("setup.party", false, "leader has a PartyBase", "null");
+                    yield break;
+                }
+
+                // Open the Clan screen the way the map bar does.
+                Game.Current.GameStateManager.PushState(Game.Current.GameStateManager.CreateState<ClanState>(), 0);
+
+                GauntletClanScreen screen = null;
+                for (int tick = 0; tick < ScreenWaitTicks; tick++)
+                {
+                    yield return ScenarioStep.Ticks(1);
+                    screen = ScreenManager.TopScreen as GauntletClanScreen;
+                    if (screen != null && screen._dataSource != null && FindClanLayer(screen) != null)
+                    {
+                        break;
+                    }
+
+                    screen = null;
+                }
+
+                bool up = screen != null;
+                ctx.Check("setup.clan-screen", up, "GauntletClanScreen on top with a data source and layer",
+                    up ? "ok" : "not up after " + ScreenWaitTicks + " ticks, top screen: " + (ScreenManager.TopScreen?.GetType().Name ?? "null"));
+                if (!up)
+                {
+                    yield break;
+                }
+
+                ClanManagementVM clan = screen._dataSource;
+                clan.SelectParty(leaderParty);
+                yield return ScenarioStep.Ticks(3);
+
+                ClanPartyItemVM row = clan.ClanParties.CurrentSelectedParty;
+                bool rowOk = row != null && row.Leader == leader;
+                ctx.Check("setup.row-selected", rowOk, "selected party row's leader is the companion",
+                    row == null ? "no row selected" : (rowOk ? "ok" : "other leader: " + row.Leader?.Name));
+                if (!rowOk)
+                {
+                    yield break;
+                }
+
+                // panel.no-account-on-view: merely viewing the panel must not create an account (D3).
+                AllowanceAccount viewed;
+                bool exists = service.TryGetAccount(leader, out viewed);
+                ctx.Check("panel.no-account-on-view", !exists, "TryGetAccount(leader) == false after viewing the panel",
+                    exists ? "account exists, weekly " + viewed.WeeklyAmount : "no account");
+
+                // panel.mixin: the mixin property resolves through the VM's own binding map (what Gauntlet uses).
+                object visible = ((ViewModel)row).GetPropertyValue("CmsAllowanceVisible");
+                bool mixinOk = visible is bool && (bool)visible;
+                ctx.Check("panel.mixin", mixinOk, "CmsAllowanceVisible reachable via ViewModel.GetPropertyValue and true",
+                    visible == null ? "property not found (mixin not applied)" : visible.ToString());
+
+                // panel.widget: our panel is in the live widget tree, right after PartiesWageCapParent.
+                GauntletLayer layer = FindClanLayer(screen);
+                Widget root = layer?.UIContext?.Root;
+                Widget panel = null;
+                Widget wage = null;
+                for (int tick = 0; tick < 10 && root != null; tick++)
+                {
+                    panel = root.FindChild(PanelId, true);
+                    wage = root.FindChild(WageParentId, true);
+                    if (panel != null && wage != null)
+                    {
+                        break;
+                    }
+
+                    yield return ScenarioStep.Ticks(1);
+                }
+
+                if (root == null)
+                {
+                    ctx.Check("panel.widget", false, "widget tree root available", "layer or UIContext.Root is null");
+                }
+                else if (panel == null || wage == null)
+                {
+                    ctx.Check("panel.widget", false, PanelId + " directly after " + WageParentId,
+                        (panel == null ? PanelId + " missing" : PanelId + " found") + "; " + (wage == null ? WageParentId + " missing" : WageParentId + " found"));
+                }
+                else
+                {
+                    Widget parent = wage.ParentWidget;
+                    bool sameParent = panel.ParentWidget == parent && parent != null;
+                    int wageIndex = sameParent ? parent.GetChildIndex(wage) : -1;
+                    int panelIndex = sameParent ? parent.GetChildIndex(panel) : -1;
+                    bool placed = sameParent && wageIndex >= 0 && panelIndex == wageIndex + 1;
+                    ctx.Check("panel.widget", placed, "same parent, panel index == wage index + 1",
+                        sameParent ? "wage index " + wageIndex + ", panel index " + panelIndex : "different parents");
+                }
+
+                // panel.write: the slider writes through this property.
+                ((ViewModel)row).SetPropertyValue("CmsAllowanceStep", Step);
+                AllowanceAccount stored;
+                bool have = service.TryGetAccount(leader, out stored);
+                bool written = have && stored.WeeklyAmount == ExpectedWeekly;
+                ctx.Check("panel.write", written, "WeeklyAmount == " + ExpectedWeekly + " after CmsAllowanceStep = " + Step,
+                    have ? stored.WeeklyAmount.ToString() : "no account");
+
+                // panel.hidden-for-player: the player's own party row hides the panel.
+                clan.SelectParty(PartyBase.MainParty);
+                yield return ScenarioStep.Ticks(3);
+                ClanPartyItemVM playerRow = clan.ClanParties.CurrentSelectedParty;
+                bool playerRowOk = playerRow != null && playerRow.Leader == Hero.MainHero;
+                if (!playerRowOk)
+                {
+                    ctx.Check("panel.hidden-for-player", false, "player's party row selected",
+                        playerRow == null ? "no row selected" : "other leader: " + playerRow.Leader?.Name);
+                }
+                else
+                {
+                    object playerVisible = ((ViewModel)playerRow).GetPropertyValue("CmsAllowanceVisible");
+                    bool hidden = playerVisible is bool && !(bool)playerVisible;
+                    ctx.Check("panel.hidden-for-player", hidden, "CmsAllowanceVisible == false on the player's row",
+                        playerVisible == null ? "property not found" : playerVisible.ToString());
+                }
+            }
+            finally
+            {
+                // Pop and push are synchronous; close the screen before the party it shows goes away.
+                if (Game.Current != null && Game.Current.GameStateManager.ActiveState is ClanState)
+                {
+                    Game.Current.GameStateManager.PopState(0);
+                }
+
+                settings.Enabled = enabled;
+                settings.DefaultWeeklyAmount = defaultWeekly;
+                MobileParty party = leader.PartyBelongedTo;
+                if (party != null && party != MobileParty.MainParty)
+                {
+                    DestroyPartyAction.Apply(null, party);
+                }
+            }
+        }
+
+        private static GauntletLayer FindClanLayer(ScreenBase screen)
+        {
+            for (int i = 0; i < screen.Layers.Count; i++)
+            {
+                GauntletLayer layer = screen.Layers[i] as GauntletLayer;
+                if (layer != null && layer.UIContext != null && layer.UIContext.Root != null)
+                {
+                    return layer;
+                }
+            }
+
+            return null;
+        }
+    }
+}

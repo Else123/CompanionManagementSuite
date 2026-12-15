@@ -21,7 +21,8 @@ namespace CompanionSuite.UI.Gauntlet
         /// <summary>Open the roster, unless it is already on top.</summary>
         public static void Open()
         {
-            if (Campaign.Current == null || ScreenManager.TopScreen is RosterGauntletScreen)
+            if (Campaign.Current == null || ScreenManager.TopScreen is RosterGauntletScreen
+                || ScreenManager.TopScreen is MusterGauntletScreen)
             {
                 return;
             }
@@ -34,7 +35,7 @@ namespace CompanionSuite.UI.Gauntlet
         {
             base.OnInitialize();
 
-            _dataSource = new RosterVM(Close, OnHeroSelected);
+            _dataSource = new RosterVM(Close, OnHeroSelected, OnMusterSelected);
 
             _layer = new GauntletLayer("GauntletLayer", 4000, false);
             _layer.LoadMovie("CompanionSuiteRoster", _dataSource);
@@ -89,6 +90,13 @@ namespace CompanionSuite.UI.Gauntlet
         {
             Close();
             HeroScreen.OpenRoleEditor(hero);
+        }
+
+        /// <summary>The Muster plan button of a row: leave the roster, then open that leader's Muster window.</summary>
+        private void OnMusterSelected(Hero hero)
+        {
+            Close();
+            MusterGauntletScreen.Open(hero);
         }
     }
 }
