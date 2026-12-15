@@ -336,11 +336,10 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
-                // A window left open by a failed path would keep a screen on top.
-                MusterGauntletScreen leftOpen = ScreenManager.TopScreen as MusterGauntletScreen;
-                if (leftOpen != null)
+                // A window left open by a failed path would keep its state (and screen) on top.
+                if (Game.Current != null && Game.Current.GameStateManager.ActiveState is MusterState)
                 {
-                    ScreenManager.PopScreen();
+                    Game.Current.GameStateManager.PopState(0);
                 }
 
                 settings.Enabled = oldEnabled;

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Reflection;
 using CompanionSuite.Allowance;
 using CompanionSuite.Integration;
 using CompanionSuite.UI;
+using CompanionSuite.UI.Gauntlet;
 using SandBox.GauntletUI;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
@@ -23,7 +25,9 @@ namespace CompanionManagementSuite.Scenarios
     /// (1) the UIExtenderEx mixin property is reachable on the selected party row,
     /// (2) our prefab was inserted into the live Gauntlet widget tree directly after PartiesWageCapParent,
     /// (3) a write through the VM property (the path the slider binding uses) reaches the account, and
-    /// (4) the player's own party row reports the panel as hidden.
+    /// (4) the player's own party row reports the panel as hidden, and
+    /// (5) a real widget click on the Muster button opens the Muster window as its own game state without
+    /// crashing the map bar, and closing it returns to the Clan panel on the same row.
     /// </summary>
     public sealed class AllowancePanelScenario : IScenario
     {
@@ -32,6 +36,7 @@ namespace CompanionManagementSuite.Scenarios
         private const int Step = 4;
         private const int ExpectedWeekly = Step * 500;
         private const int ScreenWaitTicks = 60;
+        private const int MusterSettleTicks = 30;
 
         public string Id => "companion.allowance-panel";
 
@@ -204,10 +209,66 @@ namespace CompanionManagementSuite.Scenarios
                     ctx.Check("panel.hidden-for-player", hidden, "CmsAllowanceVisible == false on the player's row",
                         playerVisible == null ? "property not found" : playerVisible.ToString());
                 }
+
+                // ---- click.*: a real widget click on the Muster button, back on the leader's row. Fail-before: rig
+                // job 20261215-155522-5321 crashed the game one frame after this click (map bar read panel hotkeys
+                // from a bare screen pushed over the Clan panel).
+                clan.SelectParty(leaderParty);
+                yield return ScenarioStep.Ticks(3);
+                Widget clickRoot = layer?.UIContext?.Root;
+                ButtonWidget musterButton = clickRoot?.FindChild(PanelId, true)?.FindChild("CmsMusterButton", true) as ButtonWidget;
+                bool buttonFound = musterButton != null && musterButton.IsRecursivelyVisible() && musterButton.IsEnabled;
+                ctx.Check("click.muster-button-found", buttonFound, "Muster button exists, recursively visible and enabled",
+                    musterButton == null ? "missing" : "visible " + musterButton.IsRecursivelyVisible() + ", enabled " + musterButton.IsEnabled);
+                if (buttonFound)
+                {
+                    bool clickInvoked = Click(musterButton);
+                    yield return ScenarioStep.Ticks(MusterSettleTicks);
+                    GameState active = Game.Current.GameStateManager.ActiveState;
+                    bool open = active is MusterState && ScreenManager.TopScreen is MusterGauntletScreen;
+                    ctx.Check("click.muster-opens", clickInvoked && open,
+                        "click opens Muster as its own game state over the Clan panel and the game keeps ticking for " + MusterSettleTicks + " frames",
+                        "HandleClick invoked " + clickInvoked + ", state " + (active?.GetType().Name ?? "null") + ", top " + (ScreenManager.TopScreen?.GetType().Name ?? "null"));
+
+                    // Close the way the window's Cancel / Esc does, then the Clan panel must come back on the leader's row.
+                    bool closeCalled = open && InvokeClose(ScreenManager.TopScreen as MusterGauntletScreen);
+                    GauntletClanScreen back = null;
+                    for (int tick = 0; tick < ScreenWaitTicks; tick++)
+                    {
+                        yield return ScenarioStep.Ticks(1);
+                        back = ScreenManager.TopScreen as GauntletClanScreen;
+                        if (back != null && back._dataSource != null && Game.Current.GameStateManager.ActiveState is ClanState)
+                        {
+                            break;
+                        }
+
+                        back = null;
+                    }
+
+                    ctx.Check("click.muster-closed", closeCalled && back != null, "Clan screen and ClanState active again after closing Muster",
+                        "close called " + closeCalled + ", top " + (ScreenManager.TopScreen?.GetType().Name ?? "null")
+                        + ", state " + (Game.Current.GameStateManager.ActiveState?.GetType().Name ?? "null"));
+                    ClanPartyItemVM backRow = back?._dataSource?.ClanParties?.CurrentSelectedParty;
+                    ctx.Check("click.muster-returns-to-row", backRow != null && backRow.Leader == leader,
+                        "Clan panel reopens on the leader's party row", backRow == null ? "no row selected" : "leader " + backRow.Leader?.Name);
+
+                    // The map bar ticks again over the rebuilt Clan panel: it must survive and own the input focus.
+                    yield return ScenarioStep.Ticks(5);
+                    GauntletClanScreen after = ScreenManager.TopScreen as GauntletClanScreen;
+                    GauntletLayer afterLayer = after == null ? null : FindClanLayer(after);
+                    bool focused = afterLayer != null && ScreenManager.FocusedLayer == afterLayer;
+                    ctx.Check("click.muster-clan-focused", focused, "Clan screen still on top and its layer has the input focus 5 frames later",
+                        "top " + (ScreenManager.TopScreen?.GetType().Name ?? "null") + ", focused " + (ScreenManager.FocusedLayer?.GetType().Name ?? "null"));
+                }
             }
             finally
             {
-                // Pop and push are synchronous; close the screen before the party it shows goes away.
+                // Pop and push are synchronous; close the screens before the party they show goes away.
+                for (int guard = 0; guard < 4 && Game.Current != null && Game.Current.GameStateManager.ActiveState is MusterState; guard++)
+                {
+                    Game.Current.GameStateManager.PopState(0);
+                }
+
                 if (Game.Current != null && Game.Current.GameStateManager.ActiveState is ClanState)
                 {
                     Game.Current.GameStateManager.PopState(0);
@@ -221,6 +282,36 @@ namespace CompanionManagementSuite.Scenarios
                     DestroyPartyAction.Apply(null, party);
                 }
             }
+        }
+
+        /// <summary>
+        /// Fires a click through the widget exactly as a mouse release does after its hit test: the protected
+        /// ButtonWidget.HandleClick runs the disabled check and EventFired("Click"), which the GauntletView turns
+        /// into the bound command. (OnMouseReleased itself needs a real mouse position, so it is not used.)
+        /// </summary>
+        private static bool Click(ButtonWidget button)
+        {
+            MethodInfo handle = typeof(ButtonWidget).GetMethod("HandleClick", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (handle == null)
+            {
+                return false;
+            }
+
+            handle.Invoke(button, null);
+            return true;
+        }
+
+        /// <summary>Runs the window's own close path (what Cancel, Done and Esc call).</summary>
+        private static bool InvokeClose(MusterGauntletScreen screen)
+        {
+            MethodInfo close = typeof(MusterGauntletScreen).GetMethod("Close", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (screen == null || close == null)
+            {
+                return false;
+            }
+
+            close.Invoke(screen, null);
+            return true;
         }
 
         private static GauntletLayer FindClanLayer(ScreenBase screen)

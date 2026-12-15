@@ -122,8 +122,8 @@
           </Children>
         </ButtonWidget>
 
-        <!--Opens the per-leader Muster window (own Gauntlet screen)-->
-        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="44" HorizontalAlignment="Left" MarginTop="12" Brush="ButtonBrush1" IsVisible="@CmsMusterVisible" Command.Click="ExecuteCmsOpenMuster">
+        <!--Opens the per-leader Muster window (own game state and screen)-->
+        <ButtonWidget Id="CmsMusterButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="44" HorizontalAlignment="Left" MarginTop="12" Brush="ButtonBrush1" IsVisible="@CmsMusterVisible" Command.Click="ExecuteCmsOpenMuster">
           <Children>
             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsMusterButtonText" />
             <HintWidget DataSource="{CmsMusterHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />

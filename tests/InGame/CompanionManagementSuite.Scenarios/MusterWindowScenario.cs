@@ -515,9 +515,9 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
-                while (ScreenManager.TopScreen is MusterGauntletScreen)
+                for (int guard = 0; guard < 4 && Game.Current != null && Game.Current.GameStateManager.ActiveState is MusterState; guard++)
                 {
-                    ScreenManager.PopScreen();
+                    Game.Current.GameStateManager.PopState(0);
                 }
 
                 behavior.RemovePlan(leader);

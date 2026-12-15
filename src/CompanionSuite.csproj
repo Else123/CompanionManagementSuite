@@ -111,6 +111,11 @@
       <HintPath>$(BannerlordBinPath)\TaleWorlds.TwoDimension.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <!-- GameStateScreen attribute: the Muster window is a game state screen like the vanilla campaign panels. -->
+    <Reference Include="TaleWorlds.MountAndBlade.View">
+      <HintPath>$(BannerlordNativeModulePath)\TaleWorlds.MountAndBlade.View.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="CompanionSuiteSubModule.cs" />

@@ -297,7 +297,12 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 // A window left open by a failed path would keep a screen on top and its focus layer on the input.
-                for (int guard = 0; guard < 4 && (ScreenManager.TopScreen is RosterGauntletScreen || ScreenManager.TopScreen is MusterGauntletScreen); guard++)
+                for (int guard = 0; guard < 4 && Game.Current != null && Game.Current.GameStateManager.ActiveState is MusterState; guard++)
+                {
+                    Game.Current.GameStateManager.PopState(0);
+                }
+
+                for (int guard = 0; guard < 4 && ScreenManager.TopScreen is RosterGauntletScreen; guard++)
                 {
                     ScreenManager.PopScreen();
                 }
