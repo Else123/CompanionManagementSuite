@@ -34,5 +34,8 @@ namespace CompanionSuite.UI
 
         /// <summary>Set during module init; reads and edits leader muster plans and presets for the Muster window.</summary>
         public static MusterService MusterService { get; set; }
+
+        /// <summary>Set during module init; the shared archetype, development-level and Autonomous setup of a hero (Muster window, Clan panel).</summary>
+        public static LeaderSetupService LeaderSetupService { get; set; }
     }
 }

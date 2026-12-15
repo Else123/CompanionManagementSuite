@@ -14,6 +14,9 @@ namespace CompanionSuite.Allowance
         /// <summary>Weekly amount given to the account of a newly seen party leader (0 = opt-in per leader).</summary>
         public int DefaultWeeklyAmount { get; set; } = 0;
 
+        /// <summary>Weekly amount the "Autonomous" toggle sets for a leader who has no allowance yet.</summary>
+        public int AutonomousDefaultWeeklyAmount { get; set; } = 1000;
+
         /// <summary>Highest balance the payday builds up to; 0 = no cap.</summary>
         public int AllowanceCap { get; set; } = 30000;
 

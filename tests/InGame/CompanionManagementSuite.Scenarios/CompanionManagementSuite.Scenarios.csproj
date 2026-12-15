@@ -123,6 +123,7 @@
     <Compile Include="MarketShoppingScenario.cs" />
     <Compile Include="ShoppingTripScenario.cs" />
     <Compile Include="MusterWindowScenario.cs" />
+    <Compile Include="AutonomousSetupScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

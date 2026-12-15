@@ -79,7 +79,7 @@ namespace CompanionSuite.Integration
             if (roles > 0)
             {
                 InformationManager.DisplayMessage(new InformationMessage(
-                    new TextObject("{=CMSAutoRoles}Companion Suite: reassigned {COUNT} party role(s).")
+                    new TextObject("{=CMS_Auto_Roles}Companion Suite: reassigned {COUNT} party role(s).")
                         .SetTextVariable("COUNT", roles).ToString(),
                     Colors.Green));
             }
@@ -88,7 +88,7 @@ namespace CompanionSuite.Integration
             if (developed > 0)
             {
                 InformationManager.DisplayMessage(new InformationMessage(
-                    new TextObject("{=CMSAutoDevelop}Companion Suite: {COUNT} development change(s).")
+                    new TextObject("{=CMS_Auto_Develop}Companion Suite: {COUNT} development change(s).")
                         .SetTextVariable("COUNT", developed).ToString(),
                     Colors.Green));
             }
@@ -171,15 +171,15 @@ namespace CompanionSuite.Integration
             switch (notice)
             {
                 case AutoEquipNotice.Applied:
-                    text = new TextObject("{=CMSAutoEquipped}Companion Suite: updated {COUNT} equipment slots.")
+                    text = new TextObject("{=CMS_Auto_Equipped}Companion Suite: updated {COUNT} equipment slots.")
                         .SetTextVariable("COUNT", changed).ToString();
                     break;
                 case AutoEquipNotice.RevertedByCancel:
-                    text = new TextObject("{=CMSAutoEquipCancelled}Companion Suite: inventory cancelled, automatic equipment changes were rolled back.").ToString();
+                    text = new TextObject("{=CMS_Auto_EquipCancelled}Companion Suite: inventory cancelled, automatic equipment changes were rolled back.").ToString();
                     color = Colors.Yellow;
                     break;
                 case AutoEquipNotice.RevertedByReset:
-                    text = new TextObject("{=CMSAutoEquipReset}Companion Suite: inventory reset, automatic equipment changes were rolled back.").ToString();
+                    text = new TextObject("{=CMS_Auto_EquipReset}Companion Suite: inventory reset, automatic equipment changes were rolled back.").ToString();
                     color = Colors.Yellow;
                     break;
                 default:

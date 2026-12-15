@@ -19,6 +19,24 @@
         <!--Section title-->
         <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" Brush="Clan.Subtitle.Text" Text="@CmsAllowanceTitleText" />
 
+        <!--Toggle: Autonomous (allowance + development Auto + shopping on their own, set together)-->
+        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="8">
+          <Children>
+            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
+              <Children>
+                <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@CmsAutonomous" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                  <Children>
+                    <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                  </Children>
+                </ButtonWidget>
+                <HintWidget DataSource="{CmsAutonomousHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+              </Children>
+            </Widget>
+            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="6" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Text="@CmsAutonomousLabel" />
+          </Children>
+        </ListPanel>
+        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="2" Brush="Clan.Party.Wage.Text" IsVisible="@CmsAutonomousGlobalOff" Text="@CmsAutonomousGlobalOffText" />
+
         <!--Weekly amount with coin icon-->
         <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="8" MarginBottom="2">
           <Children>

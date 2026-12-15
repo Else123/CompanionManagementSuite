@@ -28,7 +28,7 @@ namespace CompanionSuite.UI
                 return;
             }
 
-            var text = new TextObject("{=CMSAllowancePayday}Allowance day: {TOTAL} gold set aside for {COUNT} party leader(s).");
+            var text = new TextObject("{=CMS_Allowance_Payday}Allowance day: {TOTAL} gold set aside for {COUNT} party leader(s).");
             text.SetTextVariable("TOTAL", result.TotalCredited);
             text.SetTextVariable("COUNT", result.Recipients);
             Info(text, enabled);
@@ -52,16 +52,16 @@ namespace CompanionSuite.UI
                 TextObject text;
                 if (netCost > 0)
                 {
-                    text = new TextObject("{=CMSAllowancePurchase}{LEADER} bought {ITEMS} in {TOWN} for {COST} gold net.");
+                    text = new TextObject("{=CMS_Shopping_Purchase}{LEADER} bought {ITEMS} in {TOWN} for {COST} gold net.");
                     text.SetTextVariable("COST", netCost);
                 }
                 else if (netCost == 0)
                 {
-                    text = new TextObject("{=CMSAllowancePurchaseEven}{LEADER} bought {ITEMS} in {TOWN} at no net cost.");
+                    text = new TextObject("{=CMS_Shopping_PurchaseEven}{LEADER} bought {ITEMS} in {TOWN} at no net cost.");
                 }
                 else
                 {
-                    text = new TextObject("{=CMSAllowancePurchaseGain}{LEADER} bought {ITEMS} in {TOWN} and came out {GAIN} gold ahead after selling old gear.");
+                    text = new TextObject("{=CMS_Shopping_PurchaseGain}{LEADER} bought {ITEMS} in {TOWN} and came out {GAIN} gold ahead after selling old gear.");
                     text.SetTextVariable("GAIN", -netCost);
                 }
 
@@ -74,15 +74,15 @@ namespace CompanionSuite.UI
             if (!string.IsNullOrEmpty(fromLoot))
             {
                 var text = new TextObject(string.IsNullOrEmpty(bought)
-                    ? "{=CMSAllowanceLoot}{LEADER} equipped {ITEMS} from loot in {TOWN}."
-                    : "{=CMSAllowanceLootAlso}Equipped {ITEMS} from loot.");
+                    ? "{=CMS_Shopping_Loot}{LEADER} equipped {ITEMS} from loot in {TOWN}."
+                    : "{=CMS_Shopping_LootAlso}Equipped {ITEMS} from loot.");
                 text.SetTextVariable("LEADER", leader);
                 text.SetTextVariable("ITEMS", fromLoot);
                 text.SetTextVariable("TOWN", town);
                 parts.Add(text.ToString());
                 if (string.IsNullOrEmpty(bought) && netCost < 0)
                 {
-                    var gain = new TextObject("{=CMSAllowanceResaleGain}Selling old gear brought {GAIN} gold.");
+                    var gain = new TextObject("{=CMS_Shopping_ResaleGain}Selling old gear brought {GAIN} gold.");
                     gain.SetTextVariable("GAIN", -netCost);
                     parts.Add(gain.ToString());
                 }
@@ -90,11 +90,11 @@ namespace CompanionSuite.UI
 
             if (unlimited)
             {
-                parts.Add(new TextObject("{=CMSAllowanceUnlimited}Allowance: unlimited.").ToString());
+                parts.Add(new TextObject("{=CMS_Allowance_RemainingUnlimited}Allowance: unlimited.").ToString());
             }
             else
             {
-                var remaining = new TextObject("{=CMSAllowanceRemaining}Remaining allowance: {BUDGET} gold.");
+                var remaining = new TextObject("{=CMS_Allowance_Remaining}Remaining allowance: {BUDGET} gold.");
                 remaining.SetTextVariable("BUDGET", remainingBudget);
                 parts.Add(remaining.ToString());
             }
@@ -105,7 +105,7 @@ namespace CompanionSuite.UI
         /// <summary>A party leader stopped shopping because the player's gold would fall below the minimum reserve (D1).</summary>
         public static void LeaderShoppingStopped(string leader, string town, int reserve, bool enabled)
         {
-            var text = new TextObject("{=CMSAllowanceStopped}{LEADER} stopped shopping in {TOWN}: your gold would fall below the reserve of {RESERVE}.");
+            var text = new TextObject("{=CMS_Shopping_Stopped}{LEADER} stopped shopping in {TOWN}: your gold would fall below the reserve of {RESERVE}.");
             text.SetTextVariable("LEADER", leader);
             text.SetTextVariable("TOWN", town);
             text.SetTextVariable("RESERVE", reserve);
@@ -115,7 +115,7 @@ namespace CompanionSuite.UI
         /// <summary>One short note when a shopping visit hit an error after gold had already moved.</summary>
         public static void LeaderShoppingFailed(string leader, string town, int netCost, bool enabled)
         {
-            var text = new TextObject("{=CMSAllowanceShopFailed}{LEADER}'s shopping in {TOWN} was interrupted by an error; {COST} gold net was booked against the allowance.");
+            var text = new TextObject("{=CMS_Shopping_ShopFailed}{LEADER}'s shopping in {TOWN} was interrupted by an error; {COST} gold net was booked against the allowance.");
             text.SetTextVariable("LEADER", leader);
             text.SetTextVariable("TOWN", town);
             text.SetTextVariable("COST", netCost);

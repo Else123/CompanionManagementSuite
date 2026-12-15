@@ -59,7 +59,7 @@ namespace CompanionSuite
             SuiteLog.EndSection();
 
             InformationManager.DisplayMessage(new InformationMessage(
-                new TextObject("{=CMSStartup}Companion Management Suite loaded. Press Alt+A on the map to manage companions.").ToString(),
+                new TextObject("{=CMS_General_Startup}Companion Management Suite loaded. Press Alt+A on the map to manage companions.").ToString(),
                 Colors.Green));
 
             if (SuiteLog.LogPath != null)
@@ -128,6 +128,7 @@ namespace CompanionSuite
             var allowanceBehavior = new AllowanceBehavior();
             campaignStarter.AddBehavior(allowanceBehavior);
             SuiteServices.AllowanceService = new AllowanceService(allowanceBehavior);
+            SuiteServices.LeaderSetupService = new LeaderSetupService(behavior, SuiteServices.AllowanceService);
             var shopping = new LeaderShoppingService(
                 behavior,
                 SuiteServices.AllowanceService,

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CompanionSuite.Allowance;
+using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.Muster;
@@ -51,6 +52,12 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _hasPresets;
         private bool _canSavePreset;
 
+        // Setup row (archetype, development level, Autonomous). Mirrors of the stored values, refreshed after every change.
+        private string _archetypeNameText = string.Empty;
+        private string _developmentNameText = string.Empty;
+        private bool _isAutonomous;
+        private bool _globalSwitchHintVisible;
+
         public MusterVM(Hero leader, Action onClose)
         {
             _leader = leader;
@@ -66,6 +73,12 @@ namespace CompanionSuite.UI.Gauntlet
                 "{=CMS_Muster_HintBar}Troops in the party now compared with the target."));
             HintAllowance = new HintViewModel(new TextObject(
                 "{=CMS_Muster_HintAllowance}Gold the leader may spend on gear. Change it in Clan > Parties."));
+            HintArchetype = new HintViewModel(new TextObject(
+                "{=CMS_Setup_HintArchetype}Combat role of this leader: it steers equipment and training. Automatic follows the suggestion. Changes apply at once and are shared with the roster."));
+            HintDevelopment = new HintViewModel(new TextObject(
+                "{=CMS_Setup_HintDevelopment}Off: untouched. Suggest: proposals only. Auto: focus and attribute points are spent automatically, which cannot be undone in a save. Changes apply at once."));
+            HintAutonomous = new HintViewModel(new TextObject(
+                "{=CMS_Setup_HintAutonomous}One step: sets a weekly allowance (an amount you already set is kept), development to Auto and shopping on their own. Turning it off sets development to Off and stops the shopping; the allowance balance stays. Changes apply at once."));
             HintCulture = new HintViewModel(new TextObject(
                 "{=CMS_Muster_HintCulture}The culture whose troop tree is shown. The plan is stored for one culture."));
             HintComposition = new HintViewModel(new TextObject(
@@ -113,7 +126,21 @@ namespace CompanionSuite.UI.Gauntlet
                 _compositionBars.Add(new CompositionBarVM(ClassName(troopClass)));
             }
 
+            ArchetypeHeaderText = new TextObject("{=CMS_Setup_ArchetypeHeader}Combat role").ToString();
+            DevelopmentHeaderText = new TextObject("{=CMS_Setup_DevelopmentHeader}Development").ToString();
+            AutonomousLabelText = new TextObject("{=CMS_Setup_AutonomousLabel}Autonomous").ToString();
+            GlobalSwitchHintText = new TextObject("{=CMS_Setup_GlobalOff}Automatic development is disabled globally in the mod options").ToString();
+
             BuildAllowance();
+            try
+            {
+                RefreshSetup();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("muster: initial setup row", ex);
+            }
+
             LoadStoredPlan();
             ReloadPresets(null);
             RebuildRows();
@@ -202,6 +229,133 @@ namespace CompanionSuite.UI.Gauntlet
 
         [DataSourceProperty]
         public string AllowanceShopsText { get; private set; }
+
+        // Setup row: combat role and development level selectors and the Autonomous toggle. They read and write the
+        // stored profile and allowance at once (the roster edits the same values); Done/Cancel only concern the plan.
+
+        /// <summary>The row shows for heroes the suite may set up (never the player).</summary>
+        [DataSourceProperty]
+        public bool SetupVisible { get; private set; }
+
+        [DataSourceProperty]
+        public string ArchetypeHeaderText { get; }
+
+        [DataSourceProperty]
+        public string DevelopmentHeaderText { get; }
+
+        [DataSourceProperty]
+        public string AutonomousLabelText { get; }
+
+        [DataSourceProperty]
+        public string GlobalSwitchHintText { get; }
+
+        [DataSourceProperty]
+        public HintViewModel HintArchetype { get; }
+
+        [DataSourceProperty]
+        public HintViewModel HintDevelopment { get; }
+
+        [DataSourceProperty]
+        public HintViewModel HintAutonomous { get; }
+
+        [DataSourceProperty]
+        public string ArchetypeNameText
+        {
+            get { return _archetypeNameText; }
+            private set
+            {
+                if (value != _archetypeNameText)
+                {
+                    _archetypeNameText = value;
+                    OnPropertyChangedWithValue(value, "ArchetypeNameText");
+                }
+            }
+        }
+
+        [DataSourceProperty]
+        public string DevelopmentNameText
+        {
+            get { return _developmentNameText; }
+            private set
+            {
+                if (value != _developmentNameText)
+                {
+                    _developmentNameText = value;
+                    OnPropertyChangedWithValue(value, "DevelopmentNameText");
+                }
+            }
+        }
+
+        /// <summary>True when allowance, development Auto and shopping on their own are all set; writing applies all of them (or none).</summary>
+        [DataSourceProperty]
+        public bool IsAutonomous
+        {
+            get { return _isAutonomous; }
+            set
+            {
+                if (value == _isAutonomous)
+                {
+                    return;
+                }
+
+                // May ask first (irreversible Auto level); the answer arrives later, so the checkbox is put back there.
+                AutonomousToggle.Apply(_leader, value, applied =>
+                {
+                    if (applied)
+                    {
+                        RefreshSetup();
+                        RefreshAllowance();
+                    }
+                    else
+                    {
+                        OnPropertyChangedWithValue(_isAutonomous, "IsAutonomous");
+                    }
+                });
+            }
+        }
+
+        /// <summary>The allowance block (read-only) shows only while the allowance feature is on.</summary>
+        [DataSourceProperty]
+        public bool AllowanceBlockVisible { get; private set; }
+
+        /// <summary>The Autonomous toggle needs an allowance, so it shows only with the setup row and the allowance feature on.</summary>
+        [DataSourceProperty]
+        public bool AutonomousVisible { get; private set; }
+
+        /// <summary>Shown while development is Auto but the global irreversible-automation switch is off.</summary>
+        [DataSourceProperty]
+        public bool GlobalSwitchHintVisible
+        {
+            get { return _globalSwitchHintVisible; }
+            private set
+            {
+                if (value != _globalSwitchHintVisible)
+                {
+                    _globalSwitchHintVisible = value;
+                    OnPropertyChangedWithValue(value, "GlobalSwitchHintVisible");
+                }
+            }
+        }
+
+        public void ExecutePreviousArchetype()
+        {
+            StepArchetype(-1);
+        }
+
+        public void ExecuteNextArchetype()
+        {
+            StepArchetype(1);
+        }
+
+        public void ExecutePreviousDevelopment()
+        {
+            StepDevelopment(-1);
+        }
+
+        public void ExecuteNextDevelopment()
+        {
+            StepDevelopment(1);
+        }
 
         // Culture switch.
 
@@ -547,6 +701,147 @@ namespace CompanionSuite.UI.Gauntlet
             AllowanceShopsText = account.ShopsOnOwn
                 ? new TextObject("{=CMS_Muster_ShopsOn}Shops on their own: on").ToString()
                 : new TextObject("{=CMS_Muster_ShopsOff}Shops on their own: off").ToString();
+        }
+
+        private static readonly AutomationLevel[] DevelopmentLevels =
+            { AutomationLevel.Off, AutomationLevel.Suggest, AutomationLevel.Auto };
+
+        /// <summary>Choice 0 is "Automatic"; choices 1..n pin <see cref="LeaderSetupService.AssignableArchetypes"/>.</summary>
+        private void StepArchetype(int delta)
+        {
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            if (setup == null || !SetupVisible)
+            {
+                return;
+            }
+
+            bool pinned;
+            try
+            {
+                int current = ArchetypeChoice(setup.GetArchetype(_leader, out pinned), pinned);
+                int count = LeaderSetupService.AssignableArchetypes.Length + 1;
+                int next = (current + delta + count) % count;
+                if (!setup.SetArchetype(_leader, next == 0 ? (CombatArchetype?)null : LeaderSetupService.AssignableArchetypes[next - 1]))
+                {
+                    ShowSetupFailed();
+                }
+
+                RefreshSetup();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("muster: archetype stepper", ex);
+            }
+        }
+
+        private void StepDevelopment(int delta)
+        {
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            if (setup == null || !SetupVisible)
+            {
+                return;
+            }
+
+            // No wrap: "previous" from Off must not jump to the irreversible Auto level.
+            try
+            {
+                int current = Math.Max(0, Array.IndexOf(DevelopmentLevels, setup.GetDevelopment(_leader)));
+                int next = Math.Max(0, Math.Min(DevelopmentLevels.Length - 1, current + delta));
+                if (next != current)
+                {
+                    if (!setup.SetDevelopment(_leader, DevelopmentLevels[next]))
+                    {
+                        ShowSetupFailed();
+                    }
+
+                    RefreshSetup();
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("muster: development stepper", ex);
+            }
+        }
+
+        private void ShowSetupFailed()
+        {
+            InformationManager.DisplayMessage(new InformationMessage(
+                new TextObject("{=CMS_Setup_MsgStepFailed}The setup of {LEADER} could not be changed.")
+                    .SetTextVariable("LEADER", _leader == null ? string.Empty : _leader.Name.ToString())
+                    .ToString(),
+                Colors.Red));
+        }
+
+        private static int ArchetypeChoice(CombatArchetype archetype, bool pinned)
+        {
+            int index = pinned ? Array.IndexOf(LeaderSetupService.AssignableArchetypes, archetype) : -1;
+            return index + 1;
+        }
+
+        /// <summary>Re-reads the stored profile and allowance into the setup row.</summary>
+        private void RefreshSetup()
+        {
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            SetupVisible = setup != null && setup.CanSetup(_leader);
+            AllowanceBlockVisible = AllowanceSettings.Current.Enabled;
+            AutonomousVisible = SetupVisible && AllowanceBlockVisible;
+            if (!SetupVisible)
+            {
+                return;
+            }
+
+            bool pinned;
+            CombatArchetype archetype = setup.GetArchetype(_leader, out pinned);
+            ArchetypeNameText = pinned
+                ? ArchetypeLabel(archetype)
+                : new TextObject("{=CMS_Setup_ArchAuto}Auto: {ARCHETYPE}")
+                    .SetTextVariable("ARCHETYPE", ArchetypeLabel(archetype))
+                    .ToString();
+            DevelopmentNameText = DevelopmentLabel(setup.GetDevelopment(_leader));
+            GlobalSwitchHintVisible = setup.ShowGlobalSwitchHint(_leader);
+
+            bool autonomous = setup.IsAutonomous(_leader);
+            if (autonomous != _isAutonomous)
+            {
+                _isAutonomous = autonomous;
+                OnPropertyChangedWithValue(autonomous, "IsAutonomous");
+            }
+        }
+
+        /// <summary>Rebuilds the read-only allowance block after the Autonomous toggle changed the account.</summary>
+        private void RefreshAllowance()
+        {
+            BuildAllowance();
+            OnPropertyChangedWithValue(HasAllowance, "HasAllowance");
+            OnPropertyChangedWithValue(HasNoAllowance, "HasNoAllowance");
+            OnPropertyChangedWithValue(AllowanceNoneText, "AllowanceNoneText");
+            OnPropertyChangedWithValue(AllowanceAmountText, "AllowanceAmountText");
+            OnPropertyChangedWithValue(AllowanceBalanceText, "AllowanceBalanceText");
+            OnPropertyChangedWithValue(AllowanceShopsText, "AllowanceShopsText");
+        }
+
+        private static string ArchetypeLabel(CombatArchetype archetype)
+        {
+            switch (archetype)
+            {
+                case CombatArchetype.Infantry: return new TextObject("{=CMS_Setup_ArchInfantry}Infantry").ToString();
+                case CombatArchetype.Bow: return new TextObject("{=CMS_Setup_ArchBow}Archer (Foot)").ToString();
+                case CombatArchetype.Crossbow: return new TextObject("{=CMS_Setup_ArchCrossbow}Crossbow").ToString();
+                case CombatArchetype.Cavalry: return new TextObject("{=CMS_Setup_ArchCavalry}Cavalry").ToString();
+                case CombatArchetype.HorseArcher: return new TextObject("{=CMS_Setup_ArchHorseArcher}Horse Archer").ToString();
+                case CombatArchetype.Skirmisher: return new TextObject("{=CMS_Setup_ArchSkirmisher}Skirmisher").ToString();
+                default: return new TextObject("{=CMS_Setup_ArchUndefined}Undefined").ToString();
+            }
+        }
+
+        private static string DevelopmentLabel(AutomationLevel level)
+        {
+            switch (level)
+            {
+                case AutomationLevel.Suggest: return new TextObject("{=CMS_Setup_DevSuggest}Suggest").ToString();
+                case AutomationLevel.Auto: return new TextObject("{=CMS_Setup_DevAuto}Auto").ToString();
+                default: return new TextObject("{=CMS_Setup_DevOff}Off").ToString();
+            }
         }
 
         private void LoadStoredPlan()

@@ -138,33 +138,39 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public bool ShowAllowanceMessages { get; set; } = true;
 
+        [SettingPropertyInteger("{=CMS_Allowance_McmAutonomousDefault}Autonomous default allowance", 500, AllowanceAccount.MaxWeeklyAmount, "0", Order = 5, RequireRestart = false,
+            HintText = "{=CMS_Allowance_McmAutonomousDefaultHint}Weekly amount the Autonomous toggle sets for a leader who has no allowance yet. "
+                       + "A leader who already has one keeps it.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public int AllowanceAutonomousDefaultWeekly { get; set; } = 1000;
+
         // --- 7. Shopping -----------------------------------------------------
 
-        [SettingPropertyFloatingInteger("{=CMSShopMaxShare}Max share per item", 0.05f, 1f, "0%", Order = 0, RequireRestart = false,
-            HintText = "{=CMSShopMaxShareHint}Highest share of a leader's available budget a single purchase may "
+        [SettingPropertyFloatingInteger("{=CMS_Shopping_McmMaxShare}Max share per item", 0.05f, 1f, "0%", Order = 0, RequireRestart = false,
+            HintText = "{=CMS_Shopping_McmMaxShareHint}Highest share of a leader's available budget a single purchase may "
                        + "cost, so one expensive piece does not eat the whole allowance.")]
         [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
         public float ShoppingMaxSharePerItem { get; set; } = 0.40f;
 
-        [SettingPropertyFloatingInteger("{=CMSShopMargin}Improvement margin", 0f, 1f, "0%", Order = 1, RequireRestart = false,
-            HintText = "{=CMSShopMarginHint}How much better a new item must be than the one worn before a leader "
+        [SettingPropertyFloatingInteger("{=CMS_Shopping_McmMargin}Improvement margin", 0f, 1f, "0%", Order = 1, RequireRestart = false,
+            HintText = "{=CMS_Shopping_McmMarginHint}How much better a new item must be than the one worn before a leader "
                        + "buys it. Stops gold being spent on barely better gear.")]
         [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
         public float ShoppingImprovementMargin { get; set; } = 0.10f;
 
-        [SettingPropertyBool("{=CMSShopBuyHorse}Buy a horse if none", Order = 2, RequireRestart = false,
-            HintText = "{=CMSShopBuyHorseHint}Mounted leaders without a horse buy one once their Riding is high "
+        [SettingPropertyBool("{=CMS_Shopping_McmBuyHorse}Buy a horse if none", Order = 2, RequireRestart = false,
+            HintText = "{=CMS_Shopping_McmBuyHorseHint}Mounted leaders without a horse buy one once their Riding is high "
                        + "enough.")]
         [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
         public bool ShoppingBuyHorseIfNone { get; set; } = true;
 
-        [SettingPropertyInteger("{=CMSShopMinRiding}Minimum Riding for a first horse", 0, 300, "0", Order = 3, RequireRestart = false,
-            HintText = "{=CMSShopMinRidingHint}Riding skill a leader needs before buying a first horse.")]
+        [SettingPropertyInteger("{=CMS_Shopping_McmMinRiding}Minimum Riding for a first horse", 0, 300, "0", Order = 3, RequireRestart = false,
+            HintText = "{=CMS_Shopping_McmMinRidingHint}Riding skill a leader needs before buying a first horse.")]
         [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
         public int ShoppingMinRidingForFirstHorse { get; set; } = 30;
 
-        [SettingPropertyBool("{=CMSShopLootFirst}Use own party loot first", Order = 4, RequireRestart = false,
-            HintText = "{=CMSShopLootFirstHint}Leaders equip fitting items from their own party's loot before "
+        [SettingPropertyBool("{=CMS_Shopping_McmLootFirst}Use own party loot first", Order = 4, RequireRestart = false,
+            HintText = "{=CMS_Shopping_McmLootFirstHint}Leaders equip fitting items from their own party's loot before "
                        + "buying at the market. Your own inventory is never touched.")]
         [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
         public bool ShoppingUseOwnLootFirst { get; set; } = true;
@@ -218,6 +224,7 @@ namespace CompanionSuite.Config
             allowance.Enabled = AllowanceEnabled;
             // The Clan panel slider moves in steps of 500, so the default is a multiple of 500 too.
             allowance.DefaultWeeklyAmount = (int)System.Math.Round(AllowanceDefaultWeekly / 500.0) * 500;
+            allowance.AutonomousDefaultWeeklyAmount = (int)System.Math.Round(AllowanceAutonomousDefaultWeekly / 500.0) * 500;
             allowance.AllowanceCap = AllowanceCap;
             allowance.PlayerMinimumReserve = PlayerMinimumReserve;
             allowance.ShowMessages = ShowAllowanceMessages;

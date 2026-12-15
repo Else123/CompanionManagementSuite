@@ -116,5 +116,72 @@
     <string id="CMS_Trip_McmMinBudgetHint" text="Eine automatische Reise beginnt nur, wenn der Anführer mindestens so viel Gold ausgeben kann." />
     <string id="CMS_Trip_McmMaxDays" text="Längste Reisedauer (Tage)" />
     <string id="CMS_Trip_McmMaxDaysHint" text="Eine Reise, die ihre Stadt nach so vielen Tagen nicht erreicht hat, wird abgebrochen." />
+    <!-- General and automatic features (converted from the older keys) -->
+    <string id="CMS_General_Startup" text="Companion Management Suite geladen. Drücke Alt+A auf der Karte, um Gefährten zu verwalten." />
+    <string id="CMS_Auto_Roles" text="Companion Suite: {COUNT} Gruppenrolle(n) neu vergeben." />
+    <string id="CMS_Auto_Develop" text="Companion Suite: {COUNT} Entwicklungsänderung(en)." />
+    <string id="CMS_Auto_Equipped" text="Companion Suite: {COUNT} Ausrüstungsplätze aktualisiert." />
+    <string id="CMS_Auto_EquipCancelled" text="Companion Suite: Inventar abgebrochen, automatische Ausrüstungsänderungen wurden zurückgenommen." />
+    <string id="CMS_Auto_EquipReset" text="Companion Suite: Inventar zurückgesetzt, automatische Ausrüstungsänderungen wurden zurückgenommen." />
+    <!-- Allowance (converted from the older keys) -->
+    <string id="CMS_Allowance_HintAmount" text="Gold, das du jede Woche für diesen Anführer zurücklegst. Der Anführer gibt nie etwas unter deiner Mindestreserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus." />
+    <string id="CMS_Allowance_HintBalance" text="Gold, das du für diesen Anführer zurückgelegt hast. Es bleibt in deiner Börse, bis der Anführer etwas kauft." />
+    <string id="CMS_Allowance_HintUnlimited" text="Der Anführer kauft ohne Wochenbetrag aus der Clankasse, aber nie unter deiner Mindestreserve." />
+    <string id="CMS_Allowance_HintShops" text="Der Anführer kauft beim Betreten einer Stadt von selbst Ausrüstung ein." />
+    <string id="CMS_Allowance_Title" text="Einkaufsbudget" />
+    <string id="CMS_Allowance_PerWeek" text="{AMOUNT} pro Woche" />
+    <string id="CMS_Allowance_Treasury" text="Zahlt aus der Clankasse" />
+    <string id="CMS_Allowance_SetAside" text="Zurückgelegt: {BALANCE}" />
+    <string id="CMS_Allowance_UnlimitedLabel" text="Aus der Kasse zahlen" />
+    <string id="CMS_Allowance_ShopsLabel" text="Kauft auf eigene Faust" />
+    <string id="CMS_Allowance_Payday" text="Budgettag: {TOTAL} Gold für {COUNT} Anführer zurückgelegt." />
+    <string id="CMS_Allowance_RemainingUnlimited" text="Budget: unbegrenzt." />
+    <string id="CMS_Allowance_Remaining" text="Verbleibendes Budget: {BUDGET} Gold." />
+    <string id="CMS_Allowance_McmAutonomousDefault" text="Standardbudget für Autonom" />
+    <string id="CMS_Allowance_McmAutonomousDefaultHint" text="Wochenbetrag, den der Schalter Autonom für einen Anführer setzt, der noch kein Budget hat. Wer schon eines hat, behält es." />
+    <!-- Shopping (converted from the older keys) -->
+    <string id="CMS_Shopping_Purchase" text="{LEADER} hat in {TOWN} {ITEMS} für netto {COST} Gold gekauft." />
+    <string id="CMS_Shopping_PurchaseEven" text="{LEADER} hat in {TOWN} {ITEMS} ohne Nettokosten gekauft." />
+    <string id="CMS_Shopping_PurchaseGain" text="{LEADER} hat in {TOWN} {ITEMS} gekauft und nach dem Verkauf alter Ausrüstung {GAIN} Gold im Plus abgeschlossen." />
+    <string id="CMS_Shopping_Loot" text="{LEADER} hat in {TOWN} {ITEMS} aus der Beute angelegt." />
+    <string id="CMS_Shopping_LootAlso" text="{ITEMS} aus der Beute angelegt." />
+    <string id="CMS_Shopping_ResaleGain" text="Der Verkauf alter Ausrüstung brachte {GAIN} Gold." />
+    <string id="CMS_Shopping_Stopped" text="{LEADER} hat das Einkaufen in {TOWN} beendet: Dein Gold würde unter die Reserve von {RESERVE} fallen." />
+    <string id="CMS_Shopping_ShopFailed" text="Das Einkaufen von {LEADER} in {TOWN} wurde durch einen Fehler unterbrochen; {COST} Gold netto wurden dem Budget abgezogen." />
+    <string id="CMS_Shopping_McmMaxShare" text="Höchstanteil pro Gegenstand" />
+    <string id="CMS_Shopping_McmMaxShareHint" text="Höchster Anteil des verfügbaren Budgets eines Anführers, den ein einzelner Kauf kosten darf, damit ein teures Stück nicht das ganze Budget frisst." />
+    <string id="CMS_Shopping_McmMargin" text="Verbesserungsschwelle" />
+    <string id="CMS_Shopping_McmMarginHint" text="Wie viel besser ein neuer Gegenstand als der getragene sein muss, bevor ein Anführer ihn kauft. Verhindert Ausgaben für kaum bessere Ausrüstung." />
+    <string id="CMS_Shopping_McmBuyHorse" text="Pferd kaufen, falls keins da ist" />
+    <string id="CMS_Shopping_McmBuyHorseHint" text="Berittene Anführer ohne Pferd kaufen eines, sobald ihr Reiten hoch genug ist." />
+    <string id="CMS_Shopping_McmMinRiding" text="Mindest-Reiten für das erste Pferd" />
+    <string id="CMS_Shopping_McmMinRidingHint" text="Reiten-Fertigkeit, die ein Anführer für den Kauf des ersten Pferdes braucht." />
+    <string id="CMS_Shopping_McmLootFirst" text="Eigene Gruppenbeute zuerst nutzen" />
+    <string id="CMS_Shopping_McmLootFirstHint" text="Anführer legen passende Gegenstände aus der Beute ihrer eigenen Gruppe an, bevor sie auf dem Markt kaufen. Dein eigenes Inventar bleibt unberührt." />
+    <!-- Setup row of the Muster window and the Autonomous toggle (slices G1 + G5) -->
+    <string id="CMS_Setup_ArchetypeHeader" text="Kampfrolle" />
+    <string id="CMS_Setup_DevelopmentHeader" text="Entwicklung" />
+    <string id="CMS_Setup_AutonomousLabel" text="Autonom" />
+    <string id="CMS_Setup_ArchAuto" text="Auto: {ARCHETYPE}" />
+    <string id="CMS_Setup_ArchInfantry" text="Infanterie" />
+    <string id="CMS_Setup_ArchBow" text="Bogenschütze (zu Fuß)" />
+    <string id="CMS_Setup_ArchCrossbow" text="Armbrust" />
+    <string id="CMS_Setup_ArchCavalry" text="Kavallerie" />
+    <string id="CMS_Setup_ArchHorseArcher" text="Berittener Bogenschütze" />
+    <string id="CMS_Setup_ArchSkirmisher" text="Plänkler" />
+    <string id="CMS_Setup_ArchUndefined" text="Unbestimmt" />
+    <string id="CMS_Setup_DevOff" text="Aus" />
+    <string id="CMS_Setup_DevSuggest" text="Vorschlag" />
+    <string id="CMS_Setup_DevAuto" text="Automatisch" />
+    <string id="CMS_Setup_HintArchetype" text="Kampfrolle dieses Anführers: sie steuert Ausrüstung und Training. Automatisch folgt dem Vorschlag. Änderungen gelten sofort und werden mit der Übersicht geteilt." />
+    <string id="CMS_Setup_HintDevelopment" text="Aus: unberührt. Vorschlag: nur Vorschläge. Automatisch: Fokus- und Attributpunkte werden von selbst verteilt, das lässt sich in einem Spielstand nicht rückgängig machen. Änderungen gelten sofort." />
+    <string id="CMS_Setup_HintAutonomous" text="Ein Schritt: setzt ein Wochenbudget (ein von dir gesetzter Betrag bleibt erhalten), die Entwicklung auf Automatisch und das Einkaufen auf eigene Faust. Beim Ausschalten wird die Entwicklung auf Aus gesetzt und das Einkaufen beendet; das Budget bleibt erhalten. Änderungen gelten sofort." />
+    <string id="CMS_Setup_GlobalOff" text="Automatische Entwicklung ist in den Mod-Optionen allgemein ausgeschaltet" />
+    <string id="CMS_Setup_ConfirmTitle" text="Autonomen Modus einschalten?" />
+    <string id="CMS_Setup_ConfirmText" text="{LEADER} setzt Fertigkeits-, Attribut- und Fokuspunkte künftig selbstständig ein. Das lässt sich in einem Spielstand nicht rückgängig machen." />
+    <string id="CMS_Setup_ConfirmYes" text="Einschalten" />
+    <string id="CMS_Setup_ConfirmNo" text="Abbrechen" />
+    <string id="CMS_Setup_MsgFailed" text="Autonom konnte für {LEADER} nicht geändert werden." />
+    <string id="CMS_Setup_MsgStepFailed" text="Die Einstellung von {LEADER} konnte nicht geändert werden." />
   </strings>
 </base>

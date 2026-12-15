@@ -389,6 +389,16 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
   (needs the maintainer's in-game check). Follow-ups from the re-review (optional, not yet built): V-a panel button refresh when a
   trip ends while the Clan screen is open; V-b naval parties: also try `isTargetingPort: true` like vanilla's visit
   behaviour; V-c clean orphan trips in `RunDaily` before the master-switch return; V-e optional cancel when starving.)
+- G1+G5 done 2026-12-15 (feature commits 255dab1, 97322e9, 7d63219; merged to main): combat role and development
+  level selectors in the Muster window on the same stored profile as the roster screen; computed Autonomous toggle
+  (no new saved field) in the Muster window and the Clan panel - ON keeps a set amount else MCM
+  `AllowanceAutonomousDefaultWeekly` (min 500, default 1,000), development Auto, self-shopping; OFF development Off,
+  shopping off, balance and weekly amount untouched; refused while the allowance master switch is off; one
+  confirmation inquiry when irreversible automation is enabled globally. All visible strings converted to
+  `{=CMS_<Area>_<Key>}` with German (test `NoKeyWithoutUnderscoreForm`). 457 unit tests green; rig job
+  20261215-123215-d6ef `-Suite CS` 9/9 Passed incl. `companion.autonomous-setup`. Review + two fix rounds
+  (stepper clamp, zero default, Clan panel refresh via a weak listener registry, atomic SetAutonomous, German layout,
+  confirmation guard). Not provable in the rig: the confirmation inquiry itself, visuals and German layout (the maintainer).
 - Welle 4: [ ] #17 [ ] #18 [ ] #19 [ ] #20
 - AC: see above
 - Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`

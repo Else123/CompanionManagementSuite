@@ -11,7 +11,7 @@ namespace CompanionSuite.Tests
     /// <summary>
     /// Keeps the keyed texts (<c>{=CMS_...}English</c>, underscore form) in the source and in the prefabs in step
     /// with the German language file. Engine-free: it only reads files. The older keys without an underscore
-    /// (<c>{=CMSAllowance...}</c>) are not covered here.
+    /// are converted to this form too: every keyed text in the source is covered.
     /// </summary>
     public class LocalizationKeysTests
     {
@@ -93,6 +93,14 @@ namespace CompanionSuite.Tests
         public void CodeHasKeyedTexts()
         {
             Assert.True(CodeTexts().Count > 20, "expected the Muster window texts; the scan found too few keyed texts");
+        }
+
+        [Fact]
+        public void NoKeyWithoutUnderscoreForm()
+        {
+            var old = new Regex("\\{=CMS[A-Za-z0-9]", RegexOptions.Compiled);
+            string[] files = ScannedFiles().Where(f => File.ReadAllLines(f).Any(l => old.IsMatch(l))).ToArray();
+            Assert.True(files.Length == 0, "keys not in the {=CMS_<Area>_<Key>} form in: " + string.Join(", ", files));
         }
 
         [Fact]

@@ -21,7 +21,7 @@ namespace CompanionSuite.UI
     /// panel. An account is created and saved only when the player actually changes a value.
     /// </summary>
     [ViewModelMixin(handleDerived: true)]
-    internal sealed class ClanPartyAllowanceMixin : BaseViewModelMixin<ClanPartyItemVM>
+    internal sealed class ClanPartyAllowanceMixin : BaseViewModelMixin<ClanPartyItemVM>, ISetupChangeListener
     {
         /// <summary>The slider runs 0..100; one step is this many gold per week.</summary>
         public const int GoldPerStep = 500;
@@ -31,18 +31,50 @@ namespace CompanionSuite.UI
         private readonly HintViewModel _unlimitedHint;
         private readonly HintViewModel _shopsHint;
         private readonly HintViewModel _sendHint = new HintViewModel();
+        private readonly HintViewModel _autonomousHint = new HintViewModel();
 
         public ClanPartyAllowanceMixin(ClanPartyItemVM vm)
             : base(vm)
         {
             _amountHint = new HintViewModel(new TextObject(
-                "{=CMSAllowanceHintAmount}Gold set aside for this leader each week. The leader never spends below your minimum reserve (see the mod options). 0 turns shopping off."));
+                "{=CMS_Allowance_HintAmount}Gold set aside for this leader each week. The leader never spends below your minimum reserve (see the mod options). 0 turns shopping off."));
             _balanceHint = new HintViewModel(new TextObject(
-                "{=CMSAllowanceHintBalance}Gold you have set aside for this leader. It stays in your purse until the leader buys something."));
+                "{=CMS_Allowance_HintBalance}Gold you have set aside for this leader. It stays in your purse until the leader buys something."));
             _unlimitedHint = new HintViewModel(new TextObject(
-                "{=CMSAllowanceHintUnlimited}The leader buys from the clan treasury without a weekly amount, still never below your minimum reserve."));
+                "{=CMS_Allowance_HintUnlimited}The leader buys from the clan treasury without a weekly amount, still never below your minimum reserve."));
             _shopsHint = new HintViewModel(new TextObject(
-                "{=CMSAllowanceHintShops}The leader shops for gear on their own when entering a town."));
+                "{=CMS_Allowance_HintShops}The leader shops for gear on their own when entering a town."));
+            LeaderSetupService.Register(this);
+        }
+
+        public override void OnFinalize()
+        {
+            LeaderSetupService.Unregister(this);
+            base.OnFinalize();
+        }
+
+        /// <summary>The Muster window (or another screen) changed this leader's setup or allowance: re-read everything bound here.</summary>
+        public void OnSetupChanged(Hero hero)
+        {
+            try
+            {
+                if (hero == null || hero != ViewModel?.Leader)
+                {
+                    return;
+                }
+
+                OnPropertyChangedWithValue(CmsAllowanceStep, nameof(CmsAllowanceStep));
+                OnPropertyChangedWithValue(CmsAllowanceAmountText, nameof(CmsAllowanceAmountText));
+                OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
+                OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
+                OnPropertyChangedWithValue(CmsAllowanceShopsOnOwn, nameof(CmsAllowanceShopsOnOwn));
+                RefreshAutonomous();
+                RefreshSendButton();
+            }
+            catch (System.Exception ex)
+            {
+                Diagnostics.SuiteLog.Error("clan panel: refresh after a setup change", ex);
+            }
         }
 
         [DataSourceProperty]
@@ -198,26 +230,26 @@ namespace CompanionSuite.UI
         }
 
         [DataSourceProperty]
-        public string CmsAllowanceTitleText => new TextObject("{=CMSAllowanceTitle}Shopping allowance").ToString();
+        public string CmsAllowanceTitleText => new TextObject("{=CMS_Allowance_Title}Shopping allowance").ToString();
 
         [DataSourceProperty]
         public string CmsAllowanceAmountText =>
-            new TextObject("{=CMSAllowancePerWeek}{AMOUNT} per week")
+            new TextObject("{=CMS_Allowance_PerWeek}{AMOUNT} per week")
                 .SetTextVariable("AMOUNT", Read().WeeklyAmount)
                 .ToString();
 
         [DataSourceProperty]
         public string CmsAllowanceBalanceText => Read().Unlimited
-            ? new TextObject("{=CMSAllowanceTreasury}Draws from the clan treasury").ToString()
-            : new TextObject("{=CMSAllowanceSetAside}Set aside: {BALANCE}")
+            ? new TextObject("{=CMS_Allowance_Treasury}Draws from the clan treasury").ToString()
+            : new TextObject("{=CMS_Allowance_SetAside}Set aside: {BALANCE}")
                 .SetTextVariable("BALANCE", Read().Balance)
                 .ToString();
 
         [DataSourceProperty]
-        public string CmsAllowanceUnlimitedLabel => new TextObject("{=CMSAllowanceUnlimited}Draw from the treasury").ToString();
+        public string CmsAllowanceUnlimitedLabel => new TextObject("{=CMS_Allowance_UnlimitedLabel}Draw from the treasury").ToString();
 
         [DataSourceProperty]
-        public string CmsAllowanceShopsLabel => new TextObject("{=CMSAllowanceShops}Shops on their own").ToString();
+        public string CmsAllowanceShopsLabel => new TextObject("{=CMS_Allowance_ShopsLabel}Shops on their own").ToString();
 
         [DataSourceProperty]
         public int CmsAllowanceMaxStep => AllowanceAccount.MaxWeeklyAmount / GoldPerStep;
@@ -238,6 +270,7 @@ namespace CompanionSuite.UI
                 Change(account => account.SetWeeklyAmount(step * GoldPerStep));
                 OnPropertyChangedWithValue(CmsAllowanceStep, nameof(CmsAllowanceStep));
                 OnPropertyChangedWithValue(CmsAllowanceAmountText, nameof(CmsAllowanceAmountText));
+                RefreshAutonomous();
             }
         }
 
@@ -255,6 +288,7 @@ namespace CompanionSuite.UI
                 Change(account => account.SetUnlimited(value));
                 OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
                 OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
+                RefreshAutonomous();
             }
         }
 
@@ -271,8 +305,78 @@ namespace CompanionSuite.UI
 
                 Change(account => account.SetShopsOnOwn(value));
                 OnPropertyChangedWithValue(CmsAllowanceShopsOnOwn, nameof(CmsAllowanceShopsOnOwn));
+                RefreshAutonomous();
                 RefreshSendButton();
             }
+        }
+
+        [DataSourceProperty]
+        public string CmsAutonomousLabel => new TextObject("{=CMS_Setup_AutonomousLabel}Autonomous").ToString();
+
+        /// <summary>Allowance, development Auto and shopping on their own all set; writing applies all of them (or none).</summary>
+        [DataSourceProperty]
+        public bool CmsAutonomous
+        {
+            get
+            {
+                LeaderSetupService setup = SuiteServices.LeaderSetupService;
+                Hero leader = ViewModel?.Leader;
+                return setup != null && leader != null && setup.IsAutonomous(leader);
+            }
+            set
+            {
+                if (value == CmsAutonomous)
+                {
+                    return;
+                }
+
+                // May ask first (irreversible Auto level); the answer arrives later, so the checkbox is put back there.
+                AutonomousToggle.Apply(ViewModel?.Leader, value, applied =>
+                {
+                    if (applied)
+                    {
+                        OnSetupChanged(ViewModel?.Leader);
+                    }
+                    else
+                    {
+                        OnPropertyChangedWithValue(CmsAutonomous, nameof(CmsAutonomous));
+                    }
+                });
+            }
+        }
+
+        /// <summary>Shown while development is Auto but the global irreversible-automation switch is off.</summary>
+        [DataSourceProperty]
+        public bool CmsAutonomousGlobalOff
+        {
+            get
+            {
+                LeaderSetupService setup = SuiteServices.LeaderSetupService;
+                Hero leader = ViewModel?.Leader;
+                return setup != null && leader != null && setup.ShowGlobalSwitchHint(leader);
+            }
+        }
+
+        [DataSourceProperty]
+        public string CmsAutonomousGlobalOffText =>
+            new TextObject("{=CMS_Setup_GlobalOff}Automatic development is disabled globally in the mod options").ToString();
+
+        [DataSourceProperty]
+        public HintViewModel CmsAutonomousHint
+        {
+            get
+            {
+                _autonomousHint.HintText = new TextObject(
+                    "{=CMS_Setup_HintAutonomous}One step: sets a weekly allowance (an amount you already set is kept), development to Auto and shopping on their own. Turning it off sets development to Off and stops the shopping; the allowance balance stays. Changes apply at once.");
+                return _autonomousHint;
+            }
+        }
+
+        /// <summary>The computed toggle depends on the amount and the shopping toggle too, so every edit refreshes it.</summary>
+        private void RefreshAutonomous()
+        {
+            OnPropertyChangedWithValue(CmsAutonomous, nameof(CmsAutonomous));
+            OnPropertyChangedWithValue(CmsAutonomousGlobalOff, nameof(CmsAutonomousGlobalOff));
         }
 
         [DataSourceProperty]
@@ -314,6 +418,7 @@ namespace CompanionSuite.UI
 
             edit(account);
             service.Save(leader, account);
+            LeaderSetupService.NotifyChanged(leader);
         }
     }
 }

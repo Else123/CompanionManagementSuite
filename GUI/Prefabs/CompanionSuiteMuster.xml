@@ -40,7 +40,7 @@
                     <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="HorizontalLeftToRight">
                       <Children>
 
-                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="800">
+                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="800" IsVisible="@AllowanceBlockVisible">
                           <Children>
                             <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                               <Children>
@@ -73,15 +73,90 @@
                           </Children>
                         </Widget>
 
-                        <!--
-                          PLACEHOLDER for the next slice (G1 + G5): the archetype selector, the development
-                          automation selector and the "Autonomous" toggle of this leader go here. Nothing is
-                          built in M1; the area is only reserved so the header layout does not move later.
-                        -->
-                        <Widget Id="MusterSetupPlaceholder" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="70" />
-
                       </Children>
                     </ListPanel>
+
+                    <!--
+                      Setup row (G1 + G5): combat role and development level selectors (same widgets as the culture switch)
+                      and the Autonomous toggle. All three read and write the stored values at once (single source of
+                      truth, shared with the roster); they are not part of Done/Cancel, which only concern the plan.
+                    -->
+                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="10" IsVisible="@SetupVisible" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                      <Children>
+                    <Widget WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginRight="40">
+                      <Children>
+                        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                          <Children>
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginRight="20" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@ArchetypeHeaderText" />
+                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="43" VerticalAlignment="Center" DoNotAcceptEvents="true">
+                              <Children>
+                                <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="60" SuggestedHeight="70" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Left.Button" Command.Click="ExecutePreviousArchetype" />
+                              </Children>
+                            </Widget>
+                            <BrushWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="320" SuggestedHeight="46" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Center">
+                              <Children>
+                                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" MarginRight="10" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Center.Text" Brush.TextHorizontalAlignment="Center" Text="@ArchetypeNameText" />
+                              </Children>
+                            </BrushWidget>
+                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="43" VerticalAlignment="Center" DoNotAcceptEvents="true">
+                              <Children>
+                                <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="60" SuggestedHeight="70" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Right.Button" Command.Click="ExecuteNextArchetype" />
+                              </Children>
+                            </Widget>
+                          </Children>
+                        </ListPanel>
+                        <HintWidget DataSource="{HintArchetype}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                      </Children>
+                    </Widget>
+                    <Widget WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginRight="40">
+                      <Children>
+                        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                          <Children>
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginRight="20" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@DevelopmentHeaderText" />
+                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="43" VerticalAlignment="Center" DoNotAcceptEvents="true">
+                              <Children>
+                                <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="60" SuggestedHeight="70" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Left.Button" Command.Click="ExecutePreviousDevelopment" />
+                              </Children>
+                            </Widget>
+                            <BrushWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="160" SuggestedHeight="46" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Center">
+                              <Children>
+                                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" MarginRight="10" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Center.Text" Brush.TextHorizontalAlignment="Center" Text="@DevelopmentNameText" />
+                              </Children>
+                            </BrushWidget>
+                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="43" VerticalAlignment="Center" DoNotAcceptEvents="true">
+                              <Children>
+                                <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="60" SuggestedHeight="70" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPOptions.Dropdown.Right.Button" Command.Click="ExecuteNextDevelopment" />
+                              </Children>
+                            </Widget>
+                          </Children>
+                        </ListPanel>
+                        <HintWidget DataSource="{HintDevelopment}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                      </Children>
+                    </Widget>
+                    <Widget WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginRight="20" IsVisible="@AutonomousVisible">
+                      <Children>
+                        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                          <Children>
+                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
+                              <Children>
+                                <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@IsAutonomous" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                                  <Children>
+                                    <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                                  </Children>
+                                </ButtonWidget>
+                              </Children>
+                            </Widget>
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="6" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Text="@AutonomousLabelText" />
+                          </Children>
+                        </ListPanel>
+                        <HintWidget DataSource="{HintAutonomous}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                      </Children>
+                    </Widget>
+                      </Children>
+                    </ListPanel>
+
+                    <!--Global-switch hint on its own line, so a long translation never pushes the setup row apart-->
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@GlobalSwitchHintVisible" Text="@GlobalSwitchHintText" />
 
                     <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="2" MarginTop="10" MarginBottom="10" Sprite="Clan\divider_mid" AlphaFactor="0.7" />
 
