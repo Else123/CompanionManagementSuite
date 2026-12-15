@@ -69,9 +69,15 @@ namespace CompanionSuite.UI
                 "Set",
                 "Back",
                 selected => OnRoleChosen(hero, selected),
-                _ => RosterScreen.Open());
+                _ =>
+                {
+                    SuiteLog.Line("UI choice: role editor " + hero.Name + " Back");
+                    RosterScreen.Open();
+                });
 
             MBInformationManager.ShowMultiSelectionInquiry(data);
+            SuiteLog.Line("role editor opened for " + hero.Name + " (role " + current.Archetype + "/" + current.ArchetypeSource
+                + ", auto-equip " + current.EquipAutomation + ", development " + current.DevelopmentAutomation + ")");
         }
 
         private static void OnRoleChosen(Hero hero, List<InquiryElement> selected)
@@ -84,6 +90,7 @@ namespace CompanionSuite.UI
 
             CompanionProfile profile = behavior.GetProfile(hero);
             object identifier = selected[0].Identifier;
+            SuiteLog.Line("UI choice: role editor " + hero.Name + " -> " + identifier);
             if (identifier is CombatArchetype archetype)
             {
                 SuiteLog.Line("player set " + hero.Name + " archetype to " + archetype
@@ -116,8 +123,10 @@ namespace CompanionSuite.UI
             else
             {
                 // Reset to automatic: drop the pin and re-apply the current suggestion immediately.
+                CombatArchetype before = profile.Archetype;
                 profile.ResetArchetypeToAuto();
                 profile.ApplySuggestedArchetype(behavior.SuggestArchetype(hero).Archetype);
+                SuiteLog.Line("player reset " + hero.Name + " role to automatic: " + before + " -> " + profile.Archetype);
             }
 
             behavior.SetProfile(hero, profile);
@@ -131,6 +140,7 @@ namespace CompanionSuite.UI
             string message = changed > 0
                 ? hero.Name + ": updated " + changed + " equipment slots."
                 : hero.Name + ": nothing better found in the party inventory.";
+            SuiteLog.Line("equip now " + hero.Name + ": " + changed + " slot(s) changed");
             InformationManager.DisplayMessage(new InformationMessage(message, Colors.Green));
             RosterScreen.Open();
         }
@@ -186,13 +196,19 @@ namespace CompanionSuite.UI
                 "Cancel",
                 () =>
                 {
+                    SuiteLog.Line("UI choice: develop " + hero.Name + " Apply");
                     int changed = SuiteServices.DevelopmentService.DevelopNow(hero);
+                    SuiteLog.Line("develop now " + hero.Name + ": " + changed + " change(s)");
                     InformationManager.DisplayMessage(new InformationMessage(
                         "Companion Suite: " + changed + " development change(s) for " + hero.Name + ".",
                         Colors.Green));
                     OpenRoleEditor(hero);
                 },
-                () => OpenRoleEditor(hero)));
+                () =>
+                {
+                    SuiteLog.Line("UI choice: develop " + hero.Name + " Cancel");
+                    OpenRoleEditor(hero);
+                }));
         }
 
         /// <summary>Off -> Suggest -> Auto -> Off. Suggest is the safe middle for irreversible changes.</summary>

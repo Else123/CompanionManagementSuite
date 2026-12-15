@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
@@ -16,6 +18,7 @@ using TaleWorlds.Library;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Engine;
 using TaleWorlds.Engine.GauntletUI;
+using TaleWorlds.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.ScreenSystem;
 using TestRig.Harness.Fixtures;
@@ -183,6 +186,91 @@ namespace CompanionManagementSuite.Scenarios
                     }
 
                     ctx.Check("rows.closed", closed, "VM close command pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+                }
+
+                // ---- click.*: a real mouse click instead of a VM call. The engine's own hit test (the one a mouse press
+                // runs) must land on the row button, not on a child that swallows the press; the click then goes to
+                // whatever that hit test returned. A child panel without DoNotAcceptEvents made the rows dead in-game.
+                Opened clicks = new Opened();
+                foreach (ScenarioStep step in OpenWindow(clicks))
+                {
+                    yield return step;
+                }
+
+                ctx.Check("click.opened", clicks.Vm != null, "TopScreen is RosterGauntletScreen with a VM", clicks.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
+                RosterItemVM clickRow = clicks.Vm == null ? null : clicks.Vm.Heroes.FirstOrDefault(r => r.Hero == leader);
+                ButtonWidget heroRow = clickRow == null ? null : FindHeroRow(clicks.Root, clickRow.NameText);
+                ButtonWidget playerRowButton = clicks.Root == null ? null : clicks.Root.FindChild("PlayerRow", true) as ButtonWidget;
+                ctx.Check("click.rows-found", heroRow != null && playerRowButton != null, "the hero's row button and PlayerRow are found",
+                    "hero row " + (heroRow != null) + ", player row " + (playerRowButton != null));
+                if (heroRow != null && playerRowButton != null)
+                {
+                    ButtonWidget musterInRow = heroRow.GetAllChildrenOfTypeRecursive<ButtonWidget>(b => b != heroRow).FirstOrDefault();
+
+                    // A point on the row's text (left of the Muster button), its far left edge, and the Muster button.
+                    // Real clicks through the engine's hit test (TestRig UiClick): a point on the row's text (left of the
+                    // Muster button), the row's far left edge, the player row and the Muster button.
+                    System.Numerics.Vector2 leftEdge = heroRow.GlobalPosition + new System.Numerics.Vector2(8f, heroRow.Size.Y / 2f);
+                    System.Numerics.Vector2 onText = UiClick.PointIn(heroRow, 0.3f);
+                    System.Numerics.Vector2 onPlayer = UiClick.PointIn(playerRowButton, 0.3f);
+                    bool inside = heroRow.IsPointInsideMeasuredArea(onText) && heroRow.IsPointInsideMeasuredArea(leftEdge)
+                        && playerRowButton.IsPointInsideMeasuredArea(onPlayer);
+                    ctx.Check("click.points-inside", inside, "the probe points lie inside the measured area of their rows (same coordinate space as the hit test)",
+                        "row at " + heroRow.GlobalPosition + " size " + heroRow.Size + ", point " + onText);
+
+                    Widget hitText = UiClick.HitAt(clicks.Root, onText);
+                    ctx.Check("click.row-hit", hitText == heroRow, "a press on the row's text lands on the row button",
+                        "hit " + UiClick.Describe(hitText));
+                    Widget hitEdge = UiClick.HitAt(clicks.Root, leftEdge);
+                    ctx.Check("click.row-left-edge-hit", hitEdge == heroRow, "a press on the row's far left edge lands on the row button",
+                        "hit " + UiClick.Describe(hitEdge));
+                    if (musterInRow != null && musterInRow.IsVisible)
+                    {
+                        Widget hitMuster = UiClick.HitAt(clicks.Root, UiClick.PointIn(musterInRow));
+                        ctx.Check("click.muster-hit", hitMuster == musterInRow, "the Muster button inside the row stays clickable on its own",
+                            "hit " + UiClick.Describe(hitMuster));
+                    }
+
+                    // Player row: the click must land on PlayerRow and open the detail block inside the window.
+                    UiClickResult playerClick = UiClick.Click(playerRowButton, 0.3f);
+                    ctx.Check("click.player-row-hit", playerClick.HitTarget && playerClick.Clicked, "a press on the 'Your character' row lands on PlayerRow",
+                        playerClick.Describe());
+                    yield return ScenarioStep.Ticks(3);
+                    ctx.Check("click.player-row-opens-detail", clicks.Vm.IsPlayerDetailOpen && ScreenManager.TopScreen is RosterGauntletScreen,
+                        "clicking the 'Your character' row opens the player detail", "detail open " + clicks.Vm.IsPlayerDetailOpen);
+                    clicks.Vm.ExecuteBackToList();
+                    yield return ScenarioStep.Ticks(3);
+
+                    // Hero row: the click closes the window and opens the role editor (where Auto is set). The harness
+                    // closes inquiries on its own tick, so the inquiry is read right after the click.
+                    UiClickResult rowClick = UiClick.Click(heroRow, 0.3f);
+                    bool editor = InformationManager.IsAnyInquiryActive();
+                    bool rosterGone = !(ScreenManager.TopScreen is RosterGauntletScreen);
+                    ctx.Check("click.row-opens-role-editor", rowClick.HitTarget && editor && rosterGone, "clicking the hero row closes the window and opens the role editor",
+                        rowClick.Describe() + ", inquiry " + editor + ", top " + ScreenManager.TopScreen);
+
+                    // Proof log: the click and its result are in the mod log, so a dead click shows up in the player's log.
+                    string log = ReadSuiteLog();
+                    bool logged = log.Contains("UI click: roster row " + leader.Name + " -> role editor")
+                        && log.Contains("role editor opened for " + leader.Name)
+                        && log.Contains("UI click: roster row 'Your character' -> player detail");
+                    ctx.Check("click.logged", logged, "the mod log records the row clicks and the role editor opening",
+                        log.Length == 0 ? "log empty or unreadable: " + SuiteLog.LogPath : "row click " + log.Contains("UI click: roster row " + leader.Name)
+                        + ", editor " + log.Contains("role editor opened for " + leader.Name)
+                        + ", player row " + log.Contains("UI click: roster row 'Your character'"));
+                    for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
+                    {
+                        InformationManager.HideInquiry();
+                    }
+                }
+
+                if (ScreenManager.TopScreen is RosterGauntletScreen && clicks.Vm != null)
+                {
+                    clicks.Vm.ExecuteClose();
+                    foreach (ScenarioStep step in WaitClosed(r => { }))
+                    {
+                        yield return step;
+                    }
                 }
 
                 // ---- player.*: the "Your character" row shows a detail block inside the roster; Back returns to the list;
@@ -433,6 +521,49 @@ namespace CompanionManagementSuite.Scenarios
         private static float Height(Widget w)
         {
             return w.Bottom - w.Top;
+        }
+
+        /// <summary>The row button of the hero list whose name text matches.</summary>
+        private static ButtonWidget FindHeroRow(Widget root, string nameText)
+        {
+            Widget list = root == null ? null : root.FindChild("HeroList", true);
+            if (list == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < list.ChildCount; i++)
+            {
+                ButtonWidget row = list.GetChild(i) as ButtonWidget;
+                if (row != null && row.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == nameText).Any())
+                {
+                    return row;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>The mod log as written so far; the suite keeps it open for writing, so it is read with shared access.</summary>
+        private static string ReadSuiteLog()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(SuiteLog.LogPath) || !File.Exists(SuiteLog.LogPath))
+                {
+                    return string.Empty;
+                }
+
+                using (var stream = new FileStream(SuiteLog.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                {
+                    return reader.ReadToEnd();
+                }
+            }
+            catch (IOException)
+            {
+                return string.Empty;
+            }
         }
 
         private static Widget FindVisible(Widget root, string id)
