@@ -33,7 +33,7 @@
                 <!--Title, divider, one-line context-->
                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="65" MarginTop="5" Brush="Popup.Title.Text" Text="@TitleText" />
                 <ImageWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" MarginTop="65" MarginLeft="-10" MarginRight="-10" Sprite="StdAssets\Popup\divider" />
-                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="92" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@SubtitleText" />
+                <TextWidget Id="RosterSubtitle" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="92" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@ShowSubtitle" Text="@SubtitleText" />
 
                 <!--Body-->
                 <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="128" MarginBottom="100" MarginLeft="30" MarginRight="30">

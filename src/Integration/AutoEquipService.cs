@@ -39,7 +39,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return Guarded("automatic equip pass (inventory opened)", () =>
+            return Guarded("automatic equip pass (inventory opened)", true, () =>
             {
                 int changed = 0;
                 int skippedNotAuto = 0;
@@ -47,7 +47,7 @@ namespace CompanionSuite.Integration
                 {
                     if (hero == Hero.MainHero)
                     {
-                        SuiteLog.Line("skipping player hero - never equipped automatically");
+                        SuiteLog.Trace("skipping player hero - never equipped automatically");
                         continue;
                     }
 
@@ -90,7 +90,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return Guarded("automatic equip pass (daily)", () =>
+            return Guarded("automatic equip pass (daily)", true, () =>
             {
                 int total = 0;
                 int checkedHeroes = 0;
@@ -145,7 +145,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return Guarded("manual equip: " + hero.Name, () => EquipWithProfile(hero, _behavior.GetProfile(hero), "manual"));
+            return Guarded("manual equip: " + hero.Name, false, () => EquipWithProfile(hero, _behavior.GetProfile(hero), "manual"));
         }
 
         /// <summary>
@@ -154,7 +154,7 @@ namespace CompanionSuite.Integration
         /// </summary>
         public int EquipAllNow()
         {
-            return Guarded("manual equip: everyone", () =>
+            return Guarded("manual equip: everyone", false, () =>
             {
                 int changed = 0;
                 int skippedAway = 0;
@@ -183,20 +183,40 @@ namespace CompanionSuite.Integration
         /// Runs a pass inside a logged section, turning any fault into a log entry instead of an
         /// unexplained crash mid-game - the whole point of a playtest trace.
         /// </summary>
-        private static int Guarded(string what, Func<int> pass)
+        private static int Guarded(string what, bool quietWhenUnchanged, Func<int> pass)
         {
-            SuiteLog.Section(what);
+            if (quietWhenUnchanged)
+            {
+                SuiteLog.BeginQuietSection(what);
+            }
+            else
+            {
+                SuiteLog.Section(what);
+            }
+
             try
             {
                 int changed = pass();
-                SuiteLog.EndSection("total slots changed: " + changed);
+                EndPass(quietWhenUnchanged, changed > 0, "total slots changed: " + changed);
                 return changed;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error(what, ex);
-                SuiteLog.EndSection("aborted after error");
+                EndPass(quietWhenUnchanged, true, "aborted after error");
                 return 0;
+            }
+        }
+
+        private static void EndPass(bool quiet, bool changed, string summary)
+        {
+            if (quiet)
+            {
+                SuiteLog.EndQuietSection(changed, summary);
+            }
+            else
+            {
+                SuiteLog.EndSection(summary);
             }
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -21,15 +22,16 @@ namespace CompanionSuite.Diagnostics
         private static readonly object Gate = new object();
         private static StreamWriter _writer;
         private static int _indent;
+        private static List<string> _quiet;
+        private static bool _quietKeep;
 
         public static string LogPath { get; private set; }
 
         /// <summary>
-        /// Verbose tracing (per-candidate tables, rejected alternatives). Deliberately ON by default:
-        /// while the suite is being play-tested, a log that omits the near-misses cannot answer
-        /// "why did it pick that?". Turn down once the behaviour is trusted.
+        /// Verbose tracing (per-candidate tables, rejected alternatives). OFF by default so the log
+        /// stays readable; the MCM "Verbose log" setting turns it on when a decision needs tracing.
         /// </summary>
-        public static bool Verbose { get; set; } = true;
+        public static bool Verbose { get; set; }
 
         public static bool IsEnabled
         {
@@ -65,7 +67,7 @@ namespace CompanionSuite.Diagnostics
                     WriteRaw("========================================================================");
                     WriteRaw("Companion Management Suite - session log");
                     WriteRaw("Module version : " + moduleVersion);
-                    WriteRaw("Verbose        : " + (Verbose ? "on (default for play-testing)" : "off"));
+                    WriteRaw("Verbose        : " + (Verbose ? "on" : "off"));
                     WriteRaw("Started        : " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
                     WriteRaw("Log file       : " + path);
                     WriteRaw("========================================================================");
@@ -117,6 +119,50 @@ namespace CompanionSuite.Diagnostics
                 WriteRaw(string.Empty);
                 WriteRaw("[" + Timestamp() + "] === " + title + " ===");
                 _indent++;
+            }
+        }
+
+        /// <summary>
+        /// Like <see cref="Section"/>, but everything written until <see cref="EndQuietSection"/> is
+        /// held back and only emitted if the pass changed something, hit an error, or Verbose is on.
+        /// For automatic passes that run on every inventory open and usually do nothing.
+        /// </summary>
+        public static void BeginQuietSection(string title)
+        {
+            lock (Gate)
+            {
+                if (_quiet == null && !Verbose)
+                {
+                    _quiet = new List<string>();
+                    _quietKeep = false;
+                }
+
+                Section(title);
+            }
+        }
+
+        /// <summary>Ends a <see cref="BeginQuietSection"/>; the held-back block is dropped when nothing changed.</summary>
+        public static void EndQuietSection(bool changed, string summary = null)
+        {
+            lock (Gate)
+            {
+                EndSection(summary);
+                if (_quiet == null)
+                {
+                    return;
+                }
+
+                List<string> held = _quiet;
+                _quiet = null;
+                if (changed || _quietKeep)
+                {
+                    foreach (string line in held)
+                    {
+                        WriteRaw(line);
+                    }
+                }
+
+                _quietKeep = false;
             }
         }
 
@@ -183,6 +229,7 @@ namespace CompanionSuite.Diagnostics
         {
             lock (Gate)
             {
+                _quietKeep = true;
                 Write("WARN  " + text);
             }
         }
@@ -195,6 +242,7 @@ namespace CompanionSuite.Diagnostics
         {
             lock (Gate)
             {
+                _quietKeep = true;
                 Write("ERROR " + context + ": " + (ex != null ? ex.GetType().Name + " - " + ex.Message : "(no exception)"));
                 if (ex != null && ex.StackTrace != null)
                 {
@@ -221,6 +269,12 @@ namespace CompanionSuite.Diagnostics
 
         private static void WriteRaw(string text)
         {
+            if (_quiet != null)
+            {
+                _quiet.Add(text);
+                return;
+            }
+
             try
             {
                 _writer.WriteLine(text);

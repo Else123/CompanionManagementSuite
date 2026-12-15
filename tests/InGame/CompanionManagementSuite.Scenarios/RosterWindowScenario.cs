@@ -317,6 +317,12 @@ namespace CompanionManagementSuite.Scenarios
                         "in detail mode PlayerRow is not visible and PlayerDetail is",
                         "row visible " + (playerRow != null && playerRow.IsRecursivelyVisible()) + ", detail " + (detail != null && detail.IsRecursivelyVisible()));
 
+                    // The "select a companion" subtitle does not apply to the player detail.
+                    Widget subtitle = player.Root.FindChild("RosterSubtitle", true);
+                    ctx.Check("player.subtitle-hidden-in-detail", subtitle != null && !subtitle.IsRecursivelyVisible() && !player.Vm.ShowSubtitle,
+                        "in detail mode the subtitle widget exists and is not recursively visible",
+                        subtitle == null ? "subtitle widget not found" : "recursively visible " + subtitle.IsRecursivelyVisible());
+
                     foreach (ScenarioStep step in ctx.Screenshot("roster-player"))
                     {
                         yield return step;
@@ -329,6 +335,11 @@ namespace CompanionManagementSuite.Scenarios
                         && listAgain != null && listAgain.IsRecursivelyVisible();
                     ctx.Check("player.back-to-list", backToList, "Back hides the detail block and shows the list again",
                         "detail open " + player.Vm.IsPlayerDetailOpen + ", list visible " + (listAgain != null && listAgain.IsRecursivelyVisible()));
+
+                    Widget subtitleAgain = player.Root.FindChild("RosterSubtitle", true);
+                    ctx.Check("player.subtitle-back-in-list", subtitleAgain != null && subtitleAgain.IsRecursivelyVisible() && player.Vm.ShowSubtitle,
+                        "after Back the subtitle is visible again",
+                        subtitleAgain == null ? "subtitle widget not found" : "recursively visible " + subtitleAgain.IsRecursivelyVisible());
 
                     player.Vm.ExecuteSelectPlayer();
                     yield return ScenarioStep.Ticks(2);

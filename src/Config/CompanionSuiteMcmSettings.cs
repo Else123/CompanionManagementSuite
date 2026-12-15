@@ -102,10 +102,10 @@ namespace CompanionSuite.Config
         // --- 4. Diagnostics --------------------------------------------------
 
         [SettingPropertyBool("Verbose log", Order = 0, RequireRestart = false,
-            HintText = "Writes the full candidate tables and skipped alternatives to the session log. On by "
-                       + "default while the suite is being play-tested.")]
+            HintText = "Writes the full candidate tables and skipped alternatives to the session log. Off by "
+                       + "default to keep the log short; turn on when you need to trace a decision.")]
         [SettingPropertyGroup(DiagnosticsGroup, GroupOrder = 4)]
-        public bool VerboseLog { get; set; } = true;
+        public bool VerboseLog { get; set; }
 
         // --- 6. Allowance ----------------------------------------------------
 

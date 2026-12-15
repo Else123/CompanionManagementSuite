@@ -87,12 +87,25 @@ namespace CompanionSuite.Integration
         /// <summary>Apply the recommendation; returns how many roles actually changed hands.</summary>
         public int ApplyRecommendation(bool automaticOnly = false)
         {
+            return ApplyRecommendation(automaticOnly, false);
+        }
+
+        private int ApplyRecommendation(bool automaticOnly, bool quietWhenUnchanged)
+        {
             if (Campaign.Current == null)
             {
                 return 0;
             }
 
-            SuiteLog.Section("Party role assignment");
+            if (quietWhenUnchanged)
+            {
+                SuiteLog.BeginQuietSection("Party role assignment");
+            }
+            else
+            {
+                SuiteLog.Section("Party role assignment");
+            }
+
             try
             {
                 var byId = new Dictionary<string, Hero>();
@@ -129,14 +142,26 @@ namespace CompanionSuite.Integration
                     }
                 }
 
-                SuiteLog.EndSection(changed + " role(s) reassigned");
+                EndPass(quietWhenUnchanged, changed > 0, changed + " role(s) reassigned");
                 return changed;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("party role assignment", ex);
-                SuiteLog.EndSection("aborted after error");
+                EndPass(quietWhenUnchanged, true, "aborted after error");
                 return 0;
+            }
+        }
+
+        private static void EndPass(bool quiet, bool changed, string summary)
+        {
+            if (quiet)
+            {
+                SuiteLog.EndQuietSection(changed, summary);
+            }
+            else
+            {
+                SuiteLog.EndSection(summary);
             }
         }
 
@@ -164,7 +189,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return ApplyRecommendation(automaticOnly: true);
+            return ApplyRecommendation(true, true);
         }
 
         private bool AnyHeroOptedIn()

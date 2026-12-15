@@ -443,7 +443,7 @@ namespace CompanionSuite.Integration
                     SetAccount(leaders[i], accounts[i]);
                 }
 
-                SuiteLog.Kv("leaders", leaders.Count);
+                SuiteLog.Line("party leaders found: " + leaders.Count);
                 SuiteLog.Kv("credited", result.TotalCredited);
                 SuiteLog.Kv("recipients", result.Recipients);
                 PlayerMessages.AllowancePayday(result, settings.ShowMessages);

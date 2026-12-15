@@ -228,11 +228,19 @@ namespace CompanionSuite.UI.Gauntlet
                 {
                     _isPlayerDetailOpen = value;
                     OnPropertyChangedWithValue(value, "IsPlayerDetailOpen");
+                    OnPropertyChanged("ShowSubtitle");
                     OnPropertyChanged("ShowPlayerRow");
                     OnPropertyChanged("ShowRows");
                     OnPropertyChanged("ShowEmpty");
                 }
             }
+        }
+
+        /// <summary>The one-line context under the title: hidden while the player detail block is open (it does not apply there).</summary>
+        [DataSourceProperty]
+        public bool ShowSubtitle
+        {
+            get { return !_isPlayerDetailOpen; }
         }
 
         /// <summary>The "Your character" row: shown with a living player hero, hidden while its detail block is open.</summary>

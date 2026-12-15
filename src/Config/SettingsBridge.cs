@@ -1,5 +1,8 @@
 using System;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
+using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 
 namespace CompanionSuite.Config
@@ -11,12 +14,17 @@ namespace CompanionSuite.Config
     /// </summary>
     public static class SettingsBridge
     {
+        // Apply runs on every inventory open; the log line is only worth writing when a value moved.
+        private static readonly ChangeDetector LastApplied = new ChangeDetector();
+
         public static void Apply()
         {
             try
             {
-                ApplyCore();
-                SuiteLog.Line("MCM settings applied");
+                if (ApplyCore())
+                {
+                    SuiteLog.Line("MCM settings applied");
+                }
             }
             catch (Exception ex)
             {
@@ -25,16 +33,33 @@ namespace CompanionSuite.Config
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void ApplyCore()
+        private static bool ApplyCore()
         {
             CompanionSuiteMcmSettings settings = CompanionSuiteMcmSettings.Instance;
             if (settings == null)
             {
                 SuiteLog.Warn("MCM settings instance is null - using built-in defaults");
-                return;
+                return false;
             }
 
             settings.Apply();
+            return LastApplied.Update(Snapshot(settings));
+        }
+
+        /// <summary>All settings values of the class as one string, to detect whether anything changed since the last apply.</summary>
+        private static string Snapshot(CompanionSuiteMcmSettings settings)
+        {
+            var text = new StringBuilder();
+            foreach (PropertyInfo property in typeof(CompanionSuiteMcmSettings)
+                .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                if (property.GetIndexParameters().Length == 0 && property.CanRead)
+                {
+                    text.Append(property.Name).Append('=').Append(property.GetValue(settings, null)).Append(';');
+                }
+            }
+
+            return text.ToString();
         }
     }
 }

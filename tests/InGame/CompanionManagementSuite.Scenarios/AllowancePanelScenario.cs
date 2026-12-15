@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using CompanionSuite.Allowance;
 using CompanionSuite.Integration;
+using CompanionSuite.Trips;
 using CompanionSuite.UI;
 using CompanionSuite.UI.Gauntlet;
 using SandBox.GauntletUI;
@@ -26,8 +27,11 @@ namespace CompanionManagementSuite.Scenarios
     /// (2) our prefab was inserted into the live Gauntlet widget tree directly after PartiesWageCapParent,
     /// (3) a write through the VM property (the path the slider binding uses) reaches the account, and
     /// (4) the player's own party row reports the panel as hidden, and
-    /// (5) a real widget click on the Muster button opens the Muster window as its own game state without
-    /// crashing the map bar, and closing it returns to the Clan panel on the same row.
+    /// (5) a click on the two panel buttons reaches the mixin commands through the real Gauntlet binding
+    /// (ButtonWidget.HandleClick -> EventFired("Click") -> GauntletView command -> UIExtenderEx mixin method;
+    /// without [DataSourceMethod] on the mixin method that chain silently does nothing): the Muster button opens
+    /// the Muster window as its own game state without crashing the map bar and closing it returns to the Clan
+    /// panel on the same row; Send to market starts a trip.
     /// </summary>
     public sealed class AllowancePanelScenario : IScenario
     {
@@ -210,17 +214,19 @@ namespace CompanionManagementSuite.Scenarios
                         playerVisible == null ? "property not found" : playerVisible.ToString());
                 }
 
-                // ---- click.*: a real widget click on the Muster button, back on the leader's row. Fail-before: rig
-                // job 20261215-155522-5321 crashed the game one frame after this click (map bar read panel hotkeys
-                // from a bare screen pushed over the Clan panel).
+                // ---- click.*: real widget clicks on the panel buttons, back on the leader's row. Fail-before for the
+                // Muster click: rig job 20261215-155522-5321 crashed the game one frame after it (map bar read panel
+                // hotkeys from a bare screen pushed over the Clan panel).
                 clan.SelectParty(leaderParty);
                 yield return ScenarioStep.Ticks(3);
-                Widget clickRoot = layer?.UIContext?.Root;
-                ButtonWidget musterButton = clickRoot?.FindChild(PanelId, true)?.FindChild("CmsMusterButton", true) as ButtonWidget;
-                bool buttonFound = musterButton != null && musterButton.IsRecursivelyVisible() && musterButton.IsEnabled;
-                ctx.Check("click.muster-button-found", buttonFound, "Muster button exists, recursively visible and enabled",
-                    musterButton == null ? "missing" : "visible " + musterButton.IsRecursivelyVisible() + ", enabled " + musterButton.IsEnabled);
-                if (buttonFound)
+                Widget clickPanel = layer?.UIContext?.Root?.FindChild(PanelId, true);
+                ButtonWidget musterButton = clickPanel?.FindChild("CmsMusterButton", true) as ButtonWidget;
+                ButtonWidget sendButton = clickPanel?.FindChild("CmsSendToMarketButton", true) as ButtonWidget;
+                bool buttonsFound = musterButton != null && sendButton != null && musterButton.IsRecursivelyVisible()
+                    && sendButton.IsRecursivelyVisible() && musterButton.IsEnabled;
+                ctx.Check("click.buttons-found", buttonsFound, "both panel buttons exist and are recursively visible, Muster enabled",
+                    "muster " + Describe(musterButton) + ", send " + Describe(sendButton));
+                if (buttonsFound)
                 {
                     bool clickInvoked = Click(musterButton);
                     yield return ScenarioStep.Ticks(MusterSettleTicks);
@@ -259,6 +265,33 @@ namespace CompanionManagementSuite.Scenarios
                     bool focused = afterLayer != null && ScreenManager.FocusedLayer == afterLayer;
                     ctx.Check("click.muster-clan-focused", focused, "Clan screen still on top and its layer has the input focus 5 frames later",
                         "top " + (ScreenManager.TopScreen?.GetType().Name ?? "null") + ", focused " + (ScreenManager.FocusedLayer?.GetType().Name ?? "null"));
+
+                    // Send to market, on the rebuilt Clan panel (the Muster round trip replaced its widgets): with an
+                    // account that shops on its own the click must start (or finish at once) a trip.
+                    ButtonWidget sendAfter = afterLayer?.UIContext?.Root?.FindChild(PanelId, true)?.FindChild("CmsSendToMarketButton", true) as ButtonWidget;
+                    TripService trips = SuiteServices.TripService;
+                    MobileParty leaderMobile = leader.PartyBelongedTo;
+                    if (trips == null || leaderMobile == null || sendAfter == null)
+                    {
+                        ctx.Check("click.send-setup", false, "TripService, leader party and Send button on the rebuilt panel available",
+                            "trips " + (trips != null) + ", party " + (leaderMobile != null) + ", send " + Describe(sendAfter));
+                    }
+                    else
+                    {
+                        sendButton = sendAfter;
+                        service.Save(leader, new AllowanceAccount(1000, false, 5000, true));
+                        LeaderSetupService.NotifyChanged(leader);
+                        yield return ScenarioStep.Ticks(2);
+                        TripPhase before = trips.GetTrip(leader).Phase;
+                        bool sendEnabled = sendButton.IsEnabled;
+                        ctx.Check("click.send-enabled", sendEnabled && before == TripPhase.Idle,
+                            "send button enabled and no trip before the click", "enabled " + sendEnabled + ", phase " + before);
+                        bool sendHandled = Click(sendButton);
+                        TripPhase phaseAfter = trips.GetTrip(leader).Phase;
+                        ctx.Check("click.send-trip", sendHandled && (phaseAfter == TripPhase.Travelling || phaseAfter == TripPhase.Arrived || phaseAfter == TripPhase.Done),
+                            "click on Send to market starts a trip (Travelling) or shops at once (Done)",
+                            "HandleClick invoked " + sendHandled + ", phase " + before + " -> " + phaseAfter);
+                    }
                 }
             }
             finally
@@ -276,6 +309,8 @@ namespace CompanionManagementSuite.Scenarios
 
                 settings.Enabled = enabled;
                 settings.DefaultWeeklyAmount = defaultWeekly;
+                SuiteServices.TripService?.CancelTrip(leader);
+                service.RemoveAccount(leader);
                 MobileParty party = leader.PartyBelongedTo;
                 if (party != null && party != MobileParty.MainParty)
                 {
@@ -312,6 +347,11 @@ namespace CompanionManagementSuite.Scenarios
 
             close.Invoke(screen, null);
             return true;
+        }
+
+        private static string Describe(ButtonWidget button)
+        {
+            return button == null ? "missing" : "visible " + button.IsRecursivelyVisible() + ", enabled " + button.IsEnabled;
         }
 
         private static GauntletLayer FindClanLayer(ScreenBase screen)

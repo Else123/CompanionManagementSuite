@@ -115,7 +115,7 @@
         </ListPanel>
 
         <!--Sends the leader's party to a market; disabled while a trip runs-->
-        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="44" HorizontalAlignment="Left" MarginTop="12" Brush="ButtonBrush1" IsVisible="@CmsSendToMarketVisible" IsEnabled="@CmsSendToMarketEnabled" Command.Click="ExecuteCmsSendToMarket">
+        <ButtonWidget Id="CmsSendToMarketButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="44" HorizontalAlignment="Left" MarginTop="12" Brush="ButtonBrush1" IsVisible="@CmsSendToMarketVisible" IsEnabled="@CmsSendToMarketEnabled" Command.Click="ExecuteCmsSendToMarket">
           <Children>
             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsSendToMarketText" />
             <HintWidget DataSource="{CmsSendToMarketHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />

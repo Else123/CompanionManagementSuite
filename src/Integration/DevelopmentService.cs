@@ -57,7 +57,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return Guarded("manual development: " + hero.Name, () => _applier.Apply(hero, ArchetypeOf(hero)));
+            return Guarded("manual development: " + hero.Name, false, () => _applier.Apply(hero, ArchetypeOf(hero)));
         }
 
         /// <summary>
@@ -71,7 +71,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return Guarded("automatic development pass", () =>
+            return Guarded("automatic development pass", true, () =>
             {
                 int changed = 0;
                 foreach (Hero hero in _behavior.ManagedHeroes())
@@ -134,20 +134,40 @@ namespace CompanionSuite.Integration
             return suggestion.Archetype;
         }
 
-        private static int Guarded(string what, Func<int> pass)
+        private static int Guarded(string what, bool quietWhenUnchanged, Func<int> pass)
         {
-            SuiteLog.Section(what);
+            if (quietWhenUnchanged)
+            {
+                SuiteLog.BeginQuietSection(what);
+            }
+            else
+            {
+                SuiteLog.Section(what);
+            }
+
             try
             {
                 int changed = pass();
-                SuiteLog.EndSection("total development changes: " + changed);
+                EndPass(quietWhenUnchanged, changed > 0, "total development changes: " + changed);
                 return changed;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error(what, ex);
-                SuiteLog.EndSection("aborted after error");
+                EndPass(quietWhenUnchanged, true, "aborted after error");
                 return 0;
+            }
+        }
+
+        private static void EndPass(bool quiet, bool changed, string summary)
+        {
+            if (quiet)
+            {
+                SuiteLog.EndQuietSection(changed, summary);
+            }
+            else
+            {
+                SuiteLog.EndSection(summary);
             }
         }
     }
