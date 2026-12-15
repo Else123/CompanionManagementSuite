@@ -2,19 +2,16 @@
   <!--
     Companion roster (Alt+A). Native look only (PRINZIPIEN section 1): the same popup recipe as the Muster
     window (canvas + gradient + divider + frame_9 + Popup.CloseButton, footer Done button) and the Clan screen
-    row tuple (Clan.Item.Tuple, sprite category ui_clan, loaded by RosterGauntletScreen). No own colours, no font
-    overrides. An earlier version used a sprite name that does not exist in the game (BlankWhiteSquare9, the real
-    one is BlankWhiteSquare_9): every plain panel then rendered as nothing and only the text was visible.
+    tile (Clan.Item.Tuple, sprite category ui_clan, loaded by RosterGauntletScreen) in a wrapping grid of portrait
+    tiles: the player first (drawn selected), then every companion. The portrait is the vanilla bust render
+    (ImageIdentifierWidget bound to CharacterImageIdentifierVM). An earlier version used a sprite name that does
+    not exist in the game (BlankWhiteSquare9, the real one is BlankWhiteSquare_9): every plain panel then
+    rendered as nothing and only the text was visible.
     Every visible string comes from RosterVM / RosterItemVM (keyed TextObjects). Binding context: RosterVM.
   -->
   <Constants>
     <Constant Name="Footer.Done.Width" BrushLayer="Default" BrushName="Standard.DialogCloseButtons.DoneButton" BrushValueType="Width" />
     <Constant Name="Footer.Done.Height" BrushLayer="Default" BrushName="Standard.DialogCloseButtons.DoneButton" BrushValueType="Height" />
-    <Constant Name="Clan.Item.Tuple.Height" BrushLayer="Default" BrushName="Clan.Item.Tuple" BrushValueType="Height" />
-    <!--Space the "Your character" row takes at the top of the body: the native tuple height plus a gap (Additive), so it
-        follows the brush; the empty text sits lower. The row is hidden while the detail block is open.-->
-    <Constant Name="Body.List.Top" BrushLayer="Default" BrushName="Clan.Item.Tuple" BrushValueType="Height" Additive="13" />
-    <Constant Name="Body.Empty.Top" BrushLayer="Default" BrushName="Clan.Item.Tuple" BrushValueType="Height" Additive="53" />
   </Constants>
   <Window>
     <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
@@ -38,19 +35,6 @@
                 <!--Body-->
                 <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="128" MarginBottom="100" MarginLeft="30" MarginRight="30">
                   <Children>
-
-                    <!--"Your character": the player is no companion, so he gets his own row above the list; opens the vanilla character screen-->
-                    <ButtonWidget Id="PlayerRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="!Clan.Item.Tuple.Height" MarginRight="26" IsVisible="@ShowPlayerRow" Brush="Clan.Item.Tuple" Command.Click="ExecuteSelectPlayer" UpdateChildrenStates="true">
-                      <Children>
-                        <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
-                          <Children>
-                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="180" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerLabelText" />
-                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="260" MarginLeft="14" Brush="Clan.Tuple.Name.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerNameText" />
-                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="14" MarginRight="16" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerStatusText" />
-                          </Children>
-                        </ListPanel>
-                      </Children>
-                    </ButtonWidget>
 
                     <!--Player detail, in place of the list: what the suite does for the player, a shortcut to the vanilla character screen, back-->
                     <Widget Id="PlayerDetail" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@IsPlayerDetailOpen">
@@ -79,44 +63,34 @@
                     </Widget>
 
                     <!--Empty state: no companion in the clan yet-->
-                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="!Body.Empty.Top" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@ShowEmpty" Text="@EmptyText" />
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="175" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@ShowEmpty" Text="@EmptyText" />
 
-                    <!--Hero table-->
-                    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="!Body.List.Top" IsVisible="@ShowRows">
+                    <!--Tile grid: the player first, then the companions; wraps by column count, scrolls when there are more rows than fit-->
+                    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@ShowRows">
                       <Children>
                         <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroList" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
                           <Children>
                             <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true">
                               <Children>
 
-                                <ListPanel Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                <GridWidget Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" DefaultCellWidth="175" DefaultCellHeight="150" ColumnCount="6">
                                   <ItemTemplate>
 
-                                    <!--One hero row; the whole row opens the role editor-->
-                                    <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="!Clan.Item.Tuple.Height" MarginBottom="6" Brush="Clan.Item.Tuple" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
+                                    <!--One tile (cell 175x150, tile 165x140): portrait on top, name, one status line; the whole tile is the button.
+                                        The hint widget is the last child of the Fixed tile (vanilla ClansPanel pattern).-->
+                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="165" SuggestedHeight="140" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Item.Tuple" IsSelected="@IsPlayer" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
                                       <Children>
-
-                                        <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
-                                          <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="260" Brush="Clan.Tuple.Name.Text" Brush.TextVerticalAlignment="Center" Text="@NameText" />
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="230" MarginLeft="14" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@RoleText" />
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="330" MarginLeft="14" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@StatusText" />
-                                          </Children>
-                                        </ListPanel>
-
-                                        <!--Per-leader Muster window; only for heroes who lead an own party-->
-                                        <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="44" HorizontalAlignment="Right" VerticalAlignment="Center" MarginRight="16" Brush="ButtonBrush1" IsVisible="@CanMuster" Command.Click="ExecuteMuster" UpdateChildrenStates="true">
-                                          <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@MusterText" />
-                                            <HintWidget DataSource="{MusterHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
-                                          </Children>
-                                        </ButtonWidget>
-
+                                        <ImageIdentifierWidget DataSource="{Visual}" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="113" SuggestedHeight="84" HorizontalAlignment="Center" VerticalAlignment="Top" MarginTop="8" AdditionalArgs="@AdditionalArgs" ImageId="@Id" TextureProviderName="@TextureProviderName" IsEnabled="false" />
+                                        <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="60" SuggestedHeight="20" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="8" MarginTop="6" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@IsPlayer" Text="@PlayerTagText" />
+                                        <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="110" SuggestedHeight="18" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="6" MarginTop="6" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="14" Brush.TextHorizontalAlignment="Right" IsVisible="@HasPartyJob" Text="@PartyJobText" />
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" VerticalAlignment="Top" MarginLeft="6" MarginRight="6" MarginTop="94" ClipContents="true" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Text="@NameText" />
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" VerticalAlignment="Top" MarginLeft="6" MarginRight="6" MarginTop="113" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="13" Brush.TextHorizontalAlignment="Center" Text="@StatusText" />
+                                        <HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                       </Children>
                                     </ButtonWidget>
 
                                   </ItemTemplate>
-                                </ListPanel>
+                                </GridWidget>
 
                               </Children>
                             </Widget>

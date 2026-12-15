@@ -19,7 +19,7 @@ namespace CompanionSuite.UI.Gauntlet
     /// </summary>
     public sealed class RosterGauntletScreen : ScreenBase
     {
-        // The hero rows use the Clan screen tuple sprite (Clan.Item.Tuple), which lives in this category.
+        // The hero tiles use the Clan screen tuple sprite (Clan.Item.Tuple) and portrait frame, which live in this category.
         private const string ClanSpriteCategory = "ui_clan";
 
         private GauntletLayer _layer;
@@ -88,7 +88,7 @@ namespace CompanionSuite.UI.Gauntlet
                     _loadedClanCategory = true;
                 }
 
-                _dataSource = new RosterVM(Close, OnHeroSelected, OnMusterSelected, OpenCharacterScreen);
+                _dataSource = new RosterVM(Close, OnHeroSelected, OpenCharacterScreen);
 
                 _layer = new GauntletLayer("GauntletLayer", 4000, false);
                 _layer.LoadMovie("CompanionSuiteRoster", _dataSource);
@@ -180,12 +180,12 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// A row was clicked. The per-hero editor is still the inquiry version, so the screen closes
+        /// A companion tile was clicked. The per-hero editor is still the inquiry version, so the screen closes
         /// first - stacking an inquiry over a focus layer would leave the input restrictions in place.
         /// </summary>
         private void OnHeroSelected(Hero hero)
         {
-            SuiteLog.UiClick("roster", "row " + hero.Name + " -> role editor");
+            SuiteLog.UiClick("roster", "tile " + hero.Name + " -> role editor");
             Close();
             HeroScreen.OpenRoleEditor(hero);
         }
@@ -219,14 +219,6 @@ namespace CompanionSuite.UI.Gauntlet
 
             InformationManager.DisplayMessage(new InformationMessage(
                 new TextObject("{=CMS_Roster_MsgCharacterScreenFailed}The character screen cannot be opened right now.").ToString()));
-        }
-
-        /// <summary>The Muster plan button of a row: leave the roster, then open that leader's Muster window.</summary>
-        private void OnMusterSelected(Hero hero)
-        {
-            SuiteLog.UiClick("roster", "Muster plan " + hero.Name);
-            Close();
-            MusterGauntletScreen.Open(hero);
         }
     }
 }

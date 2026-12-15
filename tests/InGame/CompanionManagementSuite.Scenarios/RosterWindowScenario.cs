@@ -20,6 +20,8 @@ using TaleWorlds.Engine;
 using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
+using TaleWorlds.Localization;
+using TaleWorlds.MountAndBlade.GauntletUI.Widgets;
 using TaleWorlds.ScreenSystem;
 using TestRig.Harness.Fixtures;
 using TestRig.Harness.Logic;
@@ -27,18 +29,21 @@ using TestRig.Harness.Logic;
 namespace CompanionManagementSuite.Scenarios
 {
     /// <summary>
-    /// The Alt+A roster window (RosterGauntletScreen), which no scenario opened before: it once rendered without a
-    /// background (non-existent sprite), listed the player as a row with a raw "Undefined" and had no buttons.
-    /// Proven through the live screen: VM state, widget lookup (container, canvas/frame sprites resolved, close
-    /// button, Muster button of a row) and a screenshot per state; plus the hotkey toggle of Open(). The empty
-    /// state needs a clan without companions and is skipped (logged, not failed) when the campaign has some;
-    /// nothing is saved. The hired hero, its party and any screen are removed again in the finally.
+    /// The Alt+A roster window (RosterGauntletScreen), a grid of portrait tiles (the player first, then the
+    /// companions). It once rendered without a background (non-existent sprite), listed the player as a row with a
+    /// raw "Undefined" and had no buttons. Proven through the live screen: VM state, widget lookup (container,
+    /// canvas/frame sprites resolved, close button, one tile widget per hero with a real vanilla portrait), a
+    /// screenshot per state (1, 6 and 16 hired companions) and the click paths (player tile -> detail, companion
+    /// tile -> hero inquiry); plus the hotkey toggle of Open(). The empty state needs a clan without companions and
+    /// is skipped (logged, not failed) when the campaign has some; nothing is saved. Every hired hero, its party and
+    /// any screen are removed again in the finally.
     /// </summary>
     public sealed class RosterWindowScenario : IScenario
     {
         private const int ScreenWaitTicks = 60;
         private const int CloseWaitTicks = 20;
         private const double MapReadySeconds = 120;
+        private const int TilesPerRow = 6;
 
         public string Id => "companion.roster-window";
 
@@ -51,8 +56,8 @@ namespace CompanionManagementSuite.Scenarios
 
             ClanPartyService parties = SuiteServices.ClanPartyService;
             CompanionSuiteBehavior behavior = Campaign.Current.GetCampaignBehavior<CompanionSuiteBehavior>();
-            bool wired = parties != null && behavior != null && SuiteServices.MusterService != null;
-            ctx.Check("setup.services-roster", wired, "ClanPartyService, MusterService and the behavior available",
+            bool wired = parties != null && behavior != null;
+            ctx.Check("setup.services-roster", wired, "ClanPartyService and the behavior available",
                 wired ? "ok" : "at least one is null");
             if (!wired)
             {
@@ -74,6 +79,7 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             Hero leader = null;
+            var hired = new List<Hero>();
             try
             {
                 // ---- empty.*: only meaningful when the clan has no companion at all.
@@ -100,13 +106,19 @@ namespace CompanionManagementSuite.Scenarios
                             "HasNoRows " + empty.Vm.HasNoRows);
                         ctx.Check("empty.text", !string.IsNullOrWhiteSpace(empty.Vm.EmptyText) && !empty.Vm.EmptyText.Contains("{="),
                             "EmptyText non-empty and resolved", "'" + empty.Vm.EmptyText + "'");
-                        bool playerListed = empty.Vm.Heroes.Any(r => r.Hero == Hero.MainHero);
-                        ctx.Check("empty.no-player-row", !playerListed && empty.Vm.Heroes.Count == 0, "Heroes empty, player not listed",
-                            "rows " + empty.Vm.Heroes.Count + ", player listed " + playerListed);
+                        bool onlyPlayer = empty.Vm.Heroes.Count == 1 && empty.Vm.Heroes[0].IsPlayer && empty.Vm.Heroes[0].Hero == Hero.MainHero;
+                        ctx.Check("empty.player-tile-only", onlyPlayer, "exactly one tile, the player's",
+                            "tiles " + empty.Vm.Heroes.Count + ", player first " + (empty.Vm.Heroes.Count > 0 && empty.Vm.Heroes[0].IsPlayer));
+                        Widget emptyText = empty.Root.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == empty.Vm.EmptyText).FirstOrDefault();
+                        Widget emptyGrid = empty.Root.FindChild("HeroList", true);
+                        ctx.Check("empty.text-below-player-tile", emptyText != null && emptyText.IsRecursivelyVisible() && emptyGrid != null
+                            && emptyText.GlobalPosition.Y >= emptyGrid.GlobalPosition.Y + emptyGrid.Size.Y - 0.5f,
+                            "the empty text widget is visible below the player tile",
+                            emptyText == null ? "not found" : "text top " + emptyText.GlobalPosition.Y + ", grid top " + (emptyGrid == null ? -1f : emptyGrid.GlobalPosition.Y));
                         CheckFrame(ctx, "empty", empty.Root);
                         ctx.Check("empty.close-button", FindVisible(empty.Root, "RosterCloseButton") != null,
                             "widget RosterCloseButton exists and is visible", "looked up");
-                        CheckPlayerRow(ctx, "empty", empty);
+                        CheckPlayerTile(ctx, "empty", empty);
 
                         foreach (ScenarioStep step in ctx.Screenshot("roster-empty"))
                         {
@@ -124,8 +136,10 @@ namespace CompanionManagementSuite.Scenarios
                     }
                 }
 
-                // ---- rows.*: one companion who leads an own party.
+                // ---- grid-1 / grid-6 / grid-16: hired companions (the first leads an own party), the window must show
+                // one tile per hero with a real portrait, wrap, and not overlap the footer.
                 leader = CompanionFixture.Hire(ctx, "R");
+                hired.Add(leader);
                 if (!CompanionFixture.CheckJoined(ctx, leader, "R"))
                 {
                     yield break;
@@ -140,52 +154,27 @@ namespace CompanionManagementSuite.Scenarios
 
                 yield return ScenarioStep.Ticks(1);
 
-                Opened rows = new Opened();
-                foreach (ScenarioStep step in OpenWindow(rows))
+                int[] stateCompanions = { 1, 6, 16 };
+                foreach (int target in stateCompanions)
                 {
-                    yield return step;
-                }
-
-                ctx.Check("rows.opened", rows.Vm != null, "TopScreen is RosterGauntletScreen with a VM and the container widget",
-                    rows.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
-                if (rows.Vm != null)
-                {
-                    RosterItemVM row = rows.Vm.Heroes.FirstOrDefault(r => r.Hero == leader);
-                    bool oneRow = rows.Vm.HasRows && !rows.Vm.HasNoRows && rows.Vm.Heroes.Count(r => r.Hero != Hero.MainHero) >= 1
-                        && row != null && rows.Vm.Heroes.All(r => r.Hero != Hero.MainHero);
-                    ctx.Check("rows.hero-listed", oneRow, "the hired hero is listed, the player is not",
-                        "rows " + rows.Vm.Heroes.Count + ", hero listed " + (row != null));
-                    if (row != null)
+                    bool joinedAll = true;
+                    while (hired.Count < target)
                     {
-                        bool role = !string.IsNullOrWhiteSpace(row.RoleText) && !row.RoleText.Contains("Undefined") && !row.RoleText.Contains("{=");
-                        ctx.Check("rows.role-text", role, "RoleText is a localized label, not 'Undefined'", "'" + row.RoleText + "'");
-                        ctx.Check("rows.can-muster", row.CanMuster, "CanMuster true for a party leader", row.CanMuster.ToString());
-
-                        Widget musterButton = rows.Root.GetAllChildrenOfTypeRecursive<ButtonWidget>(
-                            b => b.Children.OfType<TextWidget>().Any(t => t.Text == row.MusterText)).FirstOrDefault();
-                        bool shown = musterButton != null && musterButton.IsVisible && Width(musterButton) > 0f && Height(musterButton) > 0f;
-                        ctx.Check("rows.muster-button", shown, "a visible Muster button widget with text '" + row.MusterText + "'",
-                            musterButton == null ? "not found" : "visible " + musterButton.IsVisible + ", size " + Width(musterButton) + "x" + Height(musterButton));
+                        Hero extra = CompanionFixture.Hire(ctx, "R" + (hired.Count + 1));
+                        hired.Add(extra);
+                        joinedAll &= CompanionFixture.CheckJoined(ctx, extra, "R" + hired.Count);
                     }
 
-                    CheckFrame(ctx, "rows", rows.Root);
-                    ctx.Check("rows.close-button", FindVisible(rows.Root, "RosterCloseButton") != null,
-                        "widget RosterCloseButton exists and is visible", "looked up");
-                    CheckPlayerRow(ctx, "rows", rows);
+                    if (!joinedAll)
+                    {
+                        yield break;
+                    }
 
-                    foreach (ScenarioStep step in ctx.Screenshot("roster-rows"))
+                    yield return ScenarioStep.Ticks(1);
+                    foreach (ScenarioStep step in CheckGridState(ctx, "grid-" + target, others + target))
                     {
                         yield return step;
                     }
-
-                    rows.Vm.ExecuteClose();
-                    bool closed = false;
-                    foreach (ScenarioStep step in WaitClosed(r => closed = r))
-                    {
-                        yield return step;
-                    }
-
-                    ctx.Check("rows.closed", closed, "VM close command pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
                 }
 
                 // ---- click.*: a real mouse click instead of a VM call. The engine's own hit test (the one a mouse press
@@ -296,10 +285,10 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("player.opened", player.Vm != null, "TopScreen is RosterGauntletScreen with a VM", player.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
                 if (player.Vm != null)
                 {
-                    ctx.Check("player.starts-in-list", !player.Vm.IsPlayerDetailOpen && player.Vm.ShowPlayerRow, "a fresh window starts in list mode",
+                    ctx.Check("player.starts-in-list", !player.Vm.IsPlayerDetailOpen && player.Vm.ShowRows, "a fresh window starts in list mode",
                         "detail open " + player.Vm.IsPlayerDetailOpen);
 
-                    player.Vm.ExecuteSelectPlayer();
+                    player.Vm.Heroes[0].ExecuteSelect();
                     yield return ScenarioStep.Ticks(3);
                     Widget detail = FindVisible(player.Root, "PlayerDetail");
                     Widget list = player.Root.FindChild("HeroScroll", true);
@@ -310,12 +299,12 @@ namespace CompanionManagementSuite.Scenarios
                         "detail open " + player.Vm.IsPlayerDetailOpen + ", detail " + (detail == null ? "missing/hidden" : "visible")
                         + ", list visible " + (list != null && list.IsRecursivelyVisible()) + ", top " + ScreenManager.TopScreen);
 
-                    // The row is replaced by the detail block, so title and status are not shown twice.
-                    Widget playerRow = player.Root.FindChild("PlayerRow", true);
-                    bool rowHidden = playerRow == null || !playerRow.IsRecursivelyVisible();
-                    ctx.Check("player.row-hidden-in-detail", rowHidden && detail != null && detail.IsRecursivelyVisible() && !player.Vm.ShowPlayerRow,
-                        "in detail mode PlayerRow is not visible and PlayerDetail is",
-                        "row visible " + (playerRow != null && playerRow.IsRecursivelyVisible()) + ", detail " + (detail != null && detail.IsRecursivelyVisible()));
+                    // The tile grid is replaced by the detail block, so title and status are not shown twice.
+                    Widget grid = player.Root.FindChild("HeroList", true);
+                    bool gridHidden = grid == null || !grid.IsRecursivelyVisible();
+                    ctx.Check("player.tiles-hidden-in-detail", gridHidden && detail != null && detail.IsRecursivelyVisible() && !player.Vm.ShowRows,
+                        "in detail mode the tile grid is not visible and PlayerDetail is",
+                        "grid visible " + (grid != null && grid.IsRecursivelyVisible()) + ", detail " + (detail != null && detail.IsRecursivelyVisible()));
 
                     // The "select a companion" subtitle does not apply to the player detail.
                     Widget subtitle = player.Root.FindChild("RosterSubtitle", true);
@@ -331,7 +320,7 @@ namespace CompanionManagementSuite.Scenarios
                     player.Vm.ExecuteBackToList();
                     yield return ScenarioStep.Ticks(3);
                     Widget listAgain = player.Root.FindChild("HeroScroll", true);
-                    bool backToList = !player.Vm.IsPlayerDetailOpen && player.Vm.ShowPlayerRow && FindVisible(player.Root, "PlayerDetail") == null
+                    bool backToList = !player.Vm.IsPlayerDetailOpen && player.Vm.ShowRows && FindVisible(player.Root, "PlayerDetail") == null
                         && listAgain != null && listAgain.IsRecursivelyVisible();
                     ctx.Check("player.back-to-list", backToList, "Back hides the detail block and shows the list again",
                         "detail open " + player.Vm.IsPlayerDetailOpen + ", list visible " + (listAgain != null && listAgain.IsRecursivelyVisible()));
@@ -341,7 +330,7 @@ namespace CompanionManagementSuite.Scenarios
                         "after Back the subtitle is visible again",
                         subtitleAgain == null ? "subtitle widget not found" : "recursively visible " + subtitleAgain.IsRecursivelyVisible());
 
-                    player.Vm.ExecuteSelectPlayer();
+                    player.Vm.Heroes[0].ExecuteSelect();
                     yield return ScenarioStep.Ticks(2);
                     player.Vm.ExecuteOpenCharacterScreen();
                     bool developer = false;
@@ -370,6 +359,39 @@ namespace CompanionManagementSuite.Scenarios
 
                     ctx.Check("player.map-back", mapBack, "MapState active again after popping the character screen",
                         "state " + Game.Current.GameStateManager.ActiveState);
+                }
+
+                // ---- click.*: a companion tile closes the roster and opens that hero's management inquiry (HeroScreen).
+                Opened click = new Opened();
+                foreach (ScenarioStep step in OpenWindow(click))
+                {
+                    yield return step;
+                }
+
+                ctx.Check("click.opened", click.Vm != null, "TopScreen is RosterGauntletScreen with a VM", click.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
+                if (click.Vm != null)
+                {
+                    RosterItemVM leaderTile = click.Vm.Heroes.FirstOrDefault(r => r.Hero == leader);
+                    ctx.Check("click.tile-found", leaderTile != null, "the companion's tile exists", leaderTile == null ? "missing" : "ok");
+                    if (leaderTile != null)
+                    {
+                        // Closing the roster and showing the inquiry are synchronous; read both before the next frame,
+                        // because the harness closes any open inquiry on its own tick.
+                        leaderTile.ExecuteSelect();
+                        bool inquiry = InformationManager.IsAnyInquiryActive();
+                        bool rosterGone = !(ScreenManager.TopScreen is RosterGauntletScreen);
+                        ctx.Check("click.opens-hero-screen", inquiry && rosterGone, "the roster closes and the hero inquiry is active",
+                            "inquiry " + inquiry + ", top " + ScreenManager.TopScreen);
+
+                        for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
+                        {
+                            InformationManager.HideInquiry();
+                            yield return ScenarioStep.Ticks(1);
+                        }
+
+                        bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen);
+                        ctx.Check("click.closed-clean", clear, "no inquiry and no roster window left", "inquiry " + InformationManager.IsAnyInquiryActive() + ", top " + ScreenManager.TopScreen);
+                    }
                 }
 
                 // ---- toggle.*: the hotkey opens, the second press closes, the third opens a fresh window.
@@ -416,17 +438,17 @@ namespace CompanionManagementSuite.Scenarios
                     ScreenManager.PopScreen();
                 }
 
-                if (leader != null)
+                foreach (Hero h in hired)
                 {
-                    MobileParty party = leader.PartyBelongedTo;
+                    MobileParty party = h.PartyBelongedTo;
                     if (party != null && party != MobileParty.MainParty)
                     {
                         DestroyPartyAction.Apply(null, party);
                     }
 
-                    if (leader.Clan == Clan.PlayerClan)
+                    if (h.Clan == Clan.PlayerClan)
                     {
-                        RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, leader);
+                        RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, h);
                     }
                 }
             }
@@ -434,13 +456,13 @@ namespace CompanionManagementSuite.Scenarios
             // ---- cleanup, asserted after the finally block's work.
             bool noWindow = !(ScreenManager.TopScreen is RosterGauntletScreen) && !(ScreenManager.TopScreen is MusterGauntletScreen);
             ctx.Check("cleanup.no-window", noWindow, "no roster or Muster window left on top", noWindow ? "ok" : "still " + ScreenManager.TopScreen);
-            if (leader != null)
+            if (hired.Count > 0)
             {
-                bool gone = leader.Clan != Clan.PlayerClan && !behavior.ManagedHeroes().Contains(leader);
-                ctx.Check("cleanup.companion-removed", gone, "hired companion no longer in the clan or managed",
-                    "clan " + (leader.Clan?.StringId ?? "none") + ", managed " + behavior.ManagedHeroes().Contains(leader));
-                bool partyGone = leader.PartyBelongedTo == null || leader.PartyBelongedTo == MobileParty.MainParty || !leader.PartyBelongedTo.IsActive;
-                ctx.Check("cleanup.party-gone", partyGone, "leader no longer leads an active own party", partyGone ? "ok" : "party still active");
+                int stillThere = hired.Count(h => h.Clan == Clan.PlayerClan || behavior.ManagedHeroes().Contains(h));
+                ctx.Check("cleanup.companions-removed", stillThere == 0, "all " + hired.Count + " hired companions no longer in the clan or managed",
+                    stillThere + " still in the clan or managed");
+                bool partyGone = hired.All(h => h.PartyBelongedTo == null || h.PartyBelongedTo == MobileParty.MainParty || !h.PartyBelongedTo.IsActive);
+                ctx.Check("cleanup.party-gone", partyGone, "no hired hero leads an active own party", partyGone ? "ok" : "party still active");
             }
         }
 
@@ -450,25 +472,110 @@ namespace CompanionManagementSuite.Scenarios
             public Widget Root;
         }
 
-        /// <summary>The "Your character" row: widget PlayerRow exists and is visible, and the VM carries the player's name.</summary>
-        private static void CheckPlayerRow(IScenarioContext ctx, string tag, Opened opened)
+        /// <summary>The player's tile: first in the VM, carries the player's name, and its widget exists, is visible and sized.</summary>
+        private static void CheckPlayerTile(IScenarioContext ctx, string tag, Opened opened)
         {
-            Widget playerRow = FindVisible(opened.Root, "PlayerRow");
-            ctx.Check(tag + ".player-row", playerRow != null && Width(playerRow) > 0f && Height(playerRow) > 0f,
-                "widget PlayerRow exists, is visible and has a size",
-                playerRow == null ? "missing or hidden" : "size " + Width(playerRow) + "x" + Height(playerRow));
+            Widget grid = opened.Root.FindChild("HeroList", true);
+            Widget firstTile = grid == null ? null : grid.Children.FirstOrDefault();
+            bool shown = firstTile != null && firstTile.IsRecursivelyVisible() && Width(firstTile) > 0f && Height(firstTile) > 0f;
+            ctx.Check(tag + ".player-tile", shown, "the first tile widget exists, is visible and has a size",
+                firstTile == null ? "missing" : "visible " + firstTile.IsRecursivelyVisible() + ", size " + Width(firstTile) + "x" + Height(firstTile));
             string expected = Hero.MainHero.Name?.ToString();
-            ctx.Check(tag + ".player-name", opened.Vm.HasPlayer && opened.Vm.PlayerNameText == expected,
-                "VM player name equals Hero.MainHero.Name", "'" + opened.Vm.PlayerNameText + "' vs '" + expected + "'");
+            RosterItemVM first = opened.Vm.Heroes.FirstOrDefault();
+            ctx.Check(tag + ".player-name", first != null && first.IsPlayer && first.NameText == expected,
+                "the first tile is the player's, named like Hero.MainHero", "'" + (first == null ? null : first.NameText) + "' vs '" + expected + "'");
+        }
 
-            // Rows state only: the list sits below the row (its offset is a fixed constant, the row height is native).
-            Widget list = opened.Root.FindChild("HeroScroll", true);
-            if (playerRow != null && list != null && list.IsRecursivelyVisible())
+        /// <summary>
+        /// One grid state with the window open: tile count, player first, a real portrait on every tile, wrapping,
+        /// no overlap with the footer, scrollbar when the grid overflows; screenshot; close.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckGridState(IScenarioContext ctx, string tag, int companions)
+        {
+            Opened o = new Opened();
+            foreach (ScenarioStep step in OpenWindow(o))
             {
-                ctx.Check(tag + ".list-below-row", list.GlobalPosition.Y >= playerRow.GlobalPosition.Y + playerRow.Size.Y - 0.5f,
-                    "HeroScroll starts at or below the bottom of PlayerRow (global coordinates)",
-                    "list top " + list.GlobalPosition.Y + ", row bottom " + (playerRow.GlobalPosition.Y + playerRow.Size.Y));
+                yield return step;
             }
+
+            ctx.Check(tag + ".opened", o.Vm != null, "TopScreen is RosterGauntletScreen with a VM and the container widget",
+                o.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
+            if (o.Vm == null)
+            {
+                yield break;
+            }
+
+            // Portrait textures bind on the first frames after the movie loads.
+            yield return ScenarioStep.Ticks(8);
+
+            int expected = companions + 1;
+            ctx.Check(tag + ".tile-count", o.Vm.Heroes.Count == expected, expected + " tiles (" + companions + " companions + the player)",
+                "VM tiles " + o.Vm.Heroes.Count);
+            ctx.Check(tag + ".player-first", o.Vm.Heroes.Count > 0 && o.Vm.Heroes[0].IsPlayer && o.Vm.Heroes[0].Hero == Hero.MainHero
+                && o.Vm.Heroes.Count(r => r.IsPlayer) == 1, "exactly one player tile and it is first",
+                "player tiles " + o.Vm.Heroes.Count(r => r.IsPlayer));
+            bool texts = o.Vm.Heroes.All(r => !string.IsNullOrWhiteSpace(r.NameText) && !string.IsNullOrWhiteSpace(r.StatusText)
+                && !r.StatusText.Contains("{=") && !r.StatusText.Contains("Undefined"));
+            ctx.Check(tag + ".tile-texts", texts, "every tile has a name and a resolved status line", texts ? "ok" : "a tile has an empty or unresolved text");
+            CheckPlayerTile(ctx, tag, o);
+
+            Widget grid = o.Root.FindChild("HeroList", true);
+            List<Widget> tiles = grid == null ? new List<Widget>() : grid.Children.ToList();
+            ctx.Check(tag + ".tile-widgets", tiles.Count == expected && tiles.All(t => t.IsRecursivelyVisible() && Width(t) > 0f && Height(t) > 0f),
+                expected + " visible tile widgets in HeroList", "widgets " + tiles.Count);
+
+            // Real vanilla portrait: an ImageIdentifierWidget with a non-empty ImageId on every tile.
+            int portraits = tiles.Count(t => t.GetAllChildrenRecursive(x => x is ImageIdentifierWidget).OfType<ImageIdentifierWidget>()
+                .Any(w => !string.IsNullOrEmpty(w.ImageId)));
+            ctx.Check(tag + ".portraits", portraits == expected && expected > 0, "every tile has an ImageIdentifierWidget with a non-empty ImageId",
+                portraits + " of " + expected);
+
+            // Wrapping: TilesPerRow columns, so 7+ tiles need more than one row.
+            int rows = tiles.Select(t => (int)System.Math.Round(t.GlobalPosition.Y)).Distinct().Count();
+            int expectedRows = (expected + TilesPerRow - 1) / TilesPerRow;
+            ctx.Check(tag + ".wraps", rows == expectedRows && (expected <= TilesPerRow || rows > 1), "tiles wrap into " + expectedRows + " row(s) of " + TilesPerRow,
+                "distinct row Y values " + rows);
+
+            // Fit or scroll: the visible area ends above the footer; an overflowing grid shows its scrollbar, a fitting one lies inside it.
+            Widget clip = o.Root.FindChild("ClipRect", true);
+            Widget footer = o.Root.FindChild("RosterCloseFooter", true);
+            Widget scrollbar = o.Root.FindChild("Scrollbar", true);
+            if (grid != null && clip != null && footer != null)
+            {
+                float clipBottom = clip.GlobalPosition.Y + clip.Size.Y;
+                bool aboveFooter = clipBottom <= footer.GlobalPosition.Y + 0.5f;
+                bool overflow = grid.Size.Y > clip.Size.Y + 0.5f;
+                bool inside = tiles.All(t => t.GlobalPosition.X + t.Size.X <= clip.GlobalPosition.X + clip.Size.X + 0.5f);
+                bool lastInside = tiles.Count == 0 || tiles.Max(t => t.GlobalPosition.Y + t.Size.Y) <= clipBottom + 0.5f;
+                bool fitOrScroll = overflow ? scrollbar != null && scrollbar.IsRecursivelyVisible() : lastInside;
+                ctx.Check(tag + ".fits-or-scrolls", aboveFooter && inside && fitOrScroll,
+                    "scroll area ends above the footer, tiles inside its width, and the grid fits or shows a scrollbar",
+                    "clip bottom " + clipBottom + ", footer top " + footer.GlobalPosition.Y + ", overflow " + overflow + ", tiles inside width " + inside
+                    + ", last tile inside " + lastInside + ", scrollbar visible " + (scrollbar != null && scrollbar.IsRecursivelyVisible()));
+            }
+            else
+            {
+                ctx.Check(tag + ".fits-or-scrolls", false, "HeroList, ClipRect and RosterCloseFooter exist",
+                    "grid " + (grid != null) + ", clip " + (clip != null) + ", footer " + (footer != null));
+            }
+
+            string musterText = new TextObject("{=CMS_Muster_ButtonOpen}Muster plan...").ToString();
+            bool noMuster = !o.Root.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == musterText).Any();
+            ctx.Check(tag + ".no-muster-button", noMuster, "no Muster plan button on the tiles", noMuster ? "ok" : "found");
+
+            foreach (ScenarioStep step in ctx.Screenshot(tag))
+            {
+                yield return step;
+            }
+
+            o.Vm.ExecuteClose();
+            bool closed = false;
+            foreach (ScenarioStep step in WaitClosed(r => closed = r))
+            {
+                yield return step;
+            }
+
+            ctx.Check(tag + ".closed", closed, "VM close command pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
         }
 
         /// <summary>The container is there and sized, and the popup canvas and frame sprites resolved (the original defect).</summary>

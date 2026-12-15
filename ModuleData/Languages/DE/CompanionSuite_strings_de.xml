@@ -197,16 +197,28 @@
     <string id="CMS_Roster_NoCampaign" text="Keine Kampagne geladen." />
     <string id="CMS_Roster_MsgOpenFailed" text="Das Gefährtenfenster konnte nicht geöffnet werden. Siehe Mod-Protokoll: {PATH}" />
     <string id="CMS_Roster_Close" text="Schließen" />
-    <string id="CMS_Roster_PlayerLabel" text="Deine Figur" />
+    <string id="CMS_Roster_PlayerTag" text="Du" />
     <string id="CMS_Roster_PlayerStatus" text="von dir gesteuert - die Suite ändert deine Figur nie" />
     <string id="CMS_Roster_PlayerDetailTitle" text="Deine Figur: {NAME}" />
     <string id="CMS_Roster_PlayerOpenScreen" text="Charakterbildschirm öffnen" />
     <string id="CMS_Roster_PlayerBack" text="Zurück" />
     <string id="CMS_Roster_MsgCharacterScreenFailed" text="Der Charakterbildschirm konnte jetzt nicht geöffnet werden." />
     <string id="CMS_Roster_RolePinned" text="{ROLE} (festgelegt)" />
-    <string id="CMS_Roster_EquipAuto" text="Auto-Ausrüstung" />
-    <string id="CMS_Roster_EquipManual" text="manuell" />
-    <string id="CMS_Roster_DevSuggest" text="Entwicklung: Vorschlag" />
-    <string id="CMS_Roster_DevAuto" text="Entwicklung: automatisch" />
+    <string id="CMS_Roster_TileStatus" text="{ROLE} - {AUTOMATION}" />
+    <string id="CMS_Roster_SummaryAuto" text="Auto" />
+    <string id="CMS_Roster_SummaryManual" text="Manuell" />
+    <string id="CMS_Roster_SummaryMixed" text="Gemischt" />
+    <string id="CMS_Roster_LevelAuto" text="Auto" />
+    <string id="CMS_Roster_LevelManual" text="Manuell" />
+    <string id="CMS_Roster_LevelSuggest" text="Vorschlag" />
+    <string id="CMS_Roster_HintRole" text="Kampfrolle: {VALUE}" />
+    <string id="CMS_Roster_HintEquip" text="Ausrüstung: {VALUE}" />
+    <string id="CMS_Roster_HintDev" text="Entwicklung: {VALUE}" />
+    <string id="CMS_Roster_HintPartyRole" text="Gruppenrolle: {VALUE}" />
+    <string id="CMS_Roster_HintJobs" text="Übernimmt: {VALUE}" />
+    <string id="CMS_Roster_JobScout" text="Kundschafter" />
+    <string id="CMS_Roster_JobQuartermaster" text="Quartiermeister" />
+    <string id="CMS_Roster_JobEngineer" text="Ingenieur" />
+    <string id="CMS_Roster_JobSurgeon" text="Feldscher" />
   </strings>
 </base>

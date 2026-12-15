@@ -503,15 +503,12 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
 
-                // roster entry: CanMuster only for own-party leaders.
-                var roster = new RosterVM(() => { }, null, null, null);
-                RosterItemVM leaderRow = roster.Heroes.FirstOrDefault(h => h.Hero == leader);
-                RosterItemVM companionRow = roster.Heroes.FirstOrDefault(h => h.Hero == companion);
-                ctx.Check("roster.can-muster", leaderRow != null && companionRow != null && leaderRow.CanMuster && !companionRow.CanMuster,
-                    "CanMuster true for the leader's row, false for a main-party companion",
-                    "leader row " + (leaderRow == null ? "missing" : leaderRow.CanMuster.ToString())
-                    + ", companion row " + (companionRow == null ? "missing" : companionRow.CanMuster.ToString()));
-                roster.OnFinalize();
+                // The roster tile no longer carries a Muster button; eligibility (own-party leaders only) is still the service's rule.
+                bool leaderEligible = service.IsEligible(leader);
+                bool companionEligible = service.IsEligible(companion);
+                ctx.Check("muster.eligible-leader-only", leaderEligible && !companionEligible,
+                    "IsEligible true for the leader, false for a main-party companion",
+                    "leader " + leaderEligible + ", companion " + companionEligible);
             }
             finally
             {

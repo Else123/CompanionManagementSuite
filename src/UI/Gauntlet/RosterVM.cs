@@ -23,28 +23,23 @@ namespace CompanionSuite.UI.Gauntlet
         private string _emptyText;
         private bool _hasRows;
 
-        private readonly Action<Hero> _onMusterSelected;
         private readonly Action _onOpenCharacterScreen;
         private bool _isPlayerDetailOpen;
-        private bool _hasPlayer;
         private string _playerDetailTitle;
         private string _playerOpenScreenText;
         private string _playerBackText;
-        private string _playerLabelText;
-        private string _playerNameText;
+        private string _playerName;
         private string _playerStatusText;
 
-        public RosterVM(Action onClose, Action<Hero> onHeroSelected, Action<Hero> onMusterSelected, Action onOpenCharacterScreen)
+        public RosterVM(Action onClose, Action<Hero> onHeroSelected, Action onOpenCharacterScreen)
         {
             _onClose = onClose;
             _onHeroSelected = onHeroSelected;
-            _onMusterSelected = onMusterSelected;
             _onOpenCharacterScreen = onOpenCharacterScreen;
             _playerOpenScreenText = new TextObject("{=CMS_Roster_PlayerOpenScreen}Open character screen").ToString();
             _playerBackText = new TextObject("{=CMS_Roster_PlayerBack}Back").ToString();
             _playerDetailTitle = string.Empty;
-            _playerLabelText = new TextObject("{=CMS_Roster_PlayerLabel}Your character").ToString();
-            _playerNameText = string.Empty;
+            _playerName = string.Empty;
             _playerStatusText = string.Empty;
             _heroes = new MBBindingList<RosterItemVM>();
             _titleText = new TextObject("{=CMS_Roster_Title}Companions").ToString();
@@ -141,42 +136,6 @@ namespace CompanionSuite.UI.Gauntlet
             get { return !_hasRows; }
         }
 
-        /// <summary>True while the player hero exists and is alive: the "Your character" row above the list.</summary>
-        [DataSourceProperty]
-        public bool HasPlayer
-        {
-            get { return _hasPlayer; }
-            set
-            {
-                if (value != _hasPlayer)
-                {
-                    _hasPlayer = value;
-                    OnPropertyChangedWithValue(value, "HasPlayer");
-                    OnPropertyChanged("ShowPlayerRow");
-                }
-            }
-        }
-
-        [DataSourceProperty]
-        public string PlayerLabelText
-        {
-            get { return _playerLabelText; }
-        }
-
-        [DataSourceProperty]
-        public string PlayerNameText
-        {
-            get { return _playerNameText; }
-            set
-            {
-                if (value != _playerNameText)
-                {
-                    _playerNameText = value;
-                    OnPropertyChangedWithValue(value, "PlayerNameText");
-                }
-            }
-        }
-
         [DataSourceProperty]
         public string PlayerStatusText
         {
@@ -229,7 +188,6 @@ namespace CompanionSuite.UI.Gauntlet
                     _isPlayerDetailOpen = value;
                     OnPropertyChangedWithValue(value, "IsPlayerDetailOpen");
                     OnPropertyChanged("ShowSubtitle");
-                    OnPropertyChanged("ShowPlayerRow");
                     OnPropertyChanged("ShowRows");
                     OnPropertyChanged("ShowEmpty");
                 }
@@ -243,21 +201,14 @@ namespace CompanionSuite.UI.Gauntlet
             get { return !_isPlayerDetailOpen; }
         }
 
-        /// <summary>The "Your character" row: shown with a living player hero, hidden while its detail block is open.</summary>
-        [DataSourceProperty]
-        public bool ShowPlayerRow
-        {
-            get { return _hasPlayer && !_isPlayerDetailOpen; }
-        }
-
-        /// <summary>The hero table: rows exist and the detail block is not covering the list area.</summary>
+        /// <summary>The tile grid: it has tiles (the player's own counts) and the detail block is not covering the grid area.</summary>
         [DataSourceProperty]
         public bool ShowRows
         {
-            get { return _hasRows && !_isPlayerDetailOpen; }
+            get { return _heroes.Count > 0 && !_isPlayerDetailOpen; }
         }
 
-        /// <summary>The empty text: no rows and the detail block is not covering the list area.</summary>
+        /// <summary>The empty text: no companions and the detail block is not covering the list area.</summary>
         [DataSourceProperty]
         public bool ShowEmpty
         {
@@ -271,10 +222,10 @@ namespace CompanionSuite.UI.Gauntlet
             _onClose?.Invoke();
         }
 
-        /// <summary>Bound to the "Your character" row: shows the player detail block in place of the list.</summary>
+        /// <summary>Bound to the player tile: shows the player detail block in place of the list.</summary>
         public void ExecuteSelectPlayer()
         {
-            SuiteLog.UiClick("roster", "row 'Your character' -> player detail");
+            SuiteLog.UiClick("roster", "tile 'Your character' -> player detail");
             IsPlayerDetailOpen = true;
         }
 
@@ -301,27 +252,38 @@ namespace CompanionSuite.UI.Gauntlet
             return new TextObject("{=CMS_Roster_PlayerStatus}managed by you - the suite never changes your character").ToString();
         }
 
-        /// <summary>Rebuild the rows from the current campaign state.</summary>
+        /// <summary>Rebuild the tiles from the current campaign state: the player first, then every companion.</summary>
         public void Refresh()
         {
+            // Clear() does not finalize the items; each tile owns a portrait image identifier that must be released.
+            foreach (RosterItemVM old in Heroes)
+            {
+                old.OnFinalize();
+            }
+
             Heroes.Clear();
 
             Hero player = Hero.MainHero;
-            HasPlayer = player != null && !player.IsDead;
-            PlayerNameText = HasPlayer ? (player.Name?.ToString() ?? string.Empty) : string.Empty;
+            bool hasPlayer = player != null && !player.IsDead;
+            _playerName = hasPlayer ? (player.Name?.ToString() ?? string.Empty) : string.Empty;
             PlayerStatusText = BuildPlayerStatusText();
-            PlayerDetailTitle = new TextObject("{=CMS_Roster_PlayerDetailTitle}Your character: {NAME}").SetTextVariable("NAME", PlayerNameText).ToString();
+            PlayerDetailTitle = new TextObject("{=CMS_Roster_PlayerDetailTitle}Your character: {NAME}").SetTextVariable("NAME", _playerName).ToString();
+            if (hasPlayer)
+            {
+                Heroes.Add(new RosterItemVM(player, PlayerStatusText, hero => ExecuteSelectPlayer()));
+            }
 
             CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
             if (behavior == null)
             {
                 SubtitleText = new TextObject("{=CMS_Roster_NoCampaign}No campaign loaded.").ToString();
                 HasRows = false;
+                OnPropertyChanged("ShowRows");
                 return;
             }
 
             // The player is part of ManagedHeroes (the automatic passes skip him themselves), but he is
-            // not a companion: this window lists only the heroes he can manage.
+            // not a companion: his tile is the first one and is added above.
             int count = 0;
             foreach (Hero hero in behavior.ManagedHeroes())
             {
@@ -332,16 +294,26 @@ namespace CompanionSuite.UI.Gauntlet
 
                 CompanionProfile profile = behavior.GetProfile(hero);
                 string reason = behavior.SuggestArchetype(hero).Reason;
-                Heroes.Add(new RosterItemVM(hero, profile, reason, _onHeroSelected, _onMusterSelected));
+                Heroes.Add(new RosterItemVM(hero, profile, reason, _onHeroSelected));
                 count++;
             }
 
             HasRows = count > 0;
+            OnPropertyChanged("ShowRows");
             SubtitleText = count == 0
                 ? string.Empty
                 : new TextObject("{=CMS_Roster_Subtitle}Select a companion or family member to manage.").ToString();
 
-            SuiteLog.Trace("roster screen built with " + count + " row(s)");
+            SuiteLog.Trace("roster screen built with " + count + " companion tile(s)");
+        }
+
+        public override void OnFinalize()
+        {
+            base.OnFinalize();
+            foreach (RosterItemVM item in Heroes)
+            {
+                item.OnFinalize();
+            }
         }
     }
 }
