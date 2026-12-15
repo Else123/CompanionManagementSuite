@@ -267,28 +267,28 @@ namespace CompanionSuite.UI.Gauntlet
         /// <summary>Bound to the close button.</summary>
         public void ExecuteClose()
         {
-            SuiteLog.Line("UI click: roster Close");
+            SuiteLog.UiClick("roster", "Close");
             _onClose?.Invoke();
         }
 
         /// <summary>Bound to the "Your character" row: shows the player detail block in place of the list.</summary>
         public void ExecuteSelectPlayer()
         {
-            SuiteLog.Line("UI click: roster row 'Your character' -> player detail");
+            SuiteLog.UiClick("roster", "row 'Your character' -> player detail");
             IsPlayerDetailOpen = true;
         }
 
         /// <summary>Bound to "Back" in the player detail block.</summary>
         public void ExecuteBackToList()
         {
-            SuiteLog.Line("UI click: roster player detail Back -> list");
+            SuiteLog.UiClick("roster", "player detail Back -> list");
             IsPlayerDetailOpen = false;
         }
 
         /// <summary>Bound to "Open character screen": the screen closes itself and opens the vanilla character screen.</summary>
         public void ExecuteOpenCharacterScreen()
         {
-            SuiteLog.Line("UI click: roster Open character screen");
+            SuiteLog.UiClick("roster", "Open character screen");
             _onOpenCharacterScreen?.Invoke();
         }
 

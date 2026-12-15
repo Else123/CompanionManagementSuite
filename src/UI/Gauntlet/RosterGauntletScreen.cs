@@ -124,7 +124,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             if (_layer != null && _layer.Input.IsHotKeyReleased("Exit"))
             {
-                SuiteLog.Line("UI key: roster Esc");
+                SuiteLog.UiClick("roster", "Esc");
                 // With the player detail open, Esc steps back to the list; the window closes on the next press.
                 if (_dataSource != null && _dataSource.IsPlayerDetailOpen)
                 {
@@ -175,7 +175,7 @@ namespace CompanionSuite.UI.Gauntlet
             if (ScreenManager.TopScreen == this)
             {
                 ScreenManager.PopScreen();
-                SuiteLog.Line("roster window closed");
+                SuiteLog.UiWindow("roster", false);
             }
         }
 
@@ -185,7 +185,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// </summary>
         private void OnHeroSelected(Hero hero)
         {
-            SuiteLog.Line("UI click: roster row " + hero.Name + " -> role editor");
+            SuiteLog.UiClick("roster", "row " + hero.Name + " -> role editor");
             Close();
             HeroScreen.OpenRoleEditor(hero);
         }
@@ -206,11 +206,11 @@ namespace CompanionSuite.UI.Gauntlet
                 {
                     GameStateManager states = Game.Current.GameStateManager;
                     states.PushState(states.CreateState<CharacterDeveloperState>());
-                    SuiteLog.Line("character screen opened");
+                    SuiteLog.UiResult("roster", "Open character screen", "character screen opened");
                     return;
                 }
 
-                SuiteLog.Line("character screen not opened: not on the map or hero dead");
+                SuiteLog.UiResult("roster", "Open character screen", "not opened: not on the map or hero dead");
             }
             catch (System.Exception ex)
             {
@@ -224,7 +224,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// <summary>The Muster plan button of a row: leave the roster, then open that leader's Muster window.</summary>
         private void OnMusterSelected(Hero hero)
         {
-            SuiteLog.Line("UI click: roster Muster plan " + hero.Name);
+            SuiteLog.UiClick("roster", "Muster plan " + hero.Name);
             Close();
             MusterGauntletScreen.Open(hero);
         }

@@ -20,7 +20,7 @@ namespace CompanionManagementSuite.Scenarios
     /// <summary>
     /// Q4: a freshly hired companion with no profile resolves to Equip Auto; the daily tick then moves a
     /// clearly better body armor from the party inventory onto it, returns the old piece, leaves a
-    /// locked better helmet alone, never touches the player hero, logs an "equip " line and shows exactly
+    /// locked better helmet alone, never touches the player hero, logs an "equip ...: swap" decision line and shows exactly
     /// one summary line. A second call the same day (lock removed, better leg armor added) equips both
     /// and shows no second summary line - which also proves the lock was the only reason for the skip.
     /// </summary>
@@ -28,7 +28,7 @@ namespace CompanionManagementSuite.Scenarios
     {
         private const string WornItemId = "padded_leather_shirt";
         private const string BetterItemId = "lamellar_with_scale_skirt";
-        private const string SummaryLogText = "equip summary day";
+        private const string SummaryLogText = "equip-chat day";
 
         public string Id => "companion.auto-equip-daily";
 
@@ -150,8 +150,8 @@ namespace CompanionManagementSuite.Scenarios
                 string appended = CompanionFixture.ReadLogSince(logOffset);
                 string[] lines = appended == null ? new string[0] : appended.Split('\n');
                 string heroName = hero.Name.ToString();
-                bool equipLine = lines.Any(l => l.Contains("equip " + heroName + " | Body"));
-                ctx.Check("log.equip-line", equipLine, "log has an 'equip " + heroName + " | Body' line",
+                bool equipLine = lines.Any(l => l.Contains("equip " + heroName + ": swap Body"));
+                ctx.Check("log.equip-line", equipLine, "log has an 'equip " + heroName + ": swap Body' line",
                     appended == null ? "no mod log file" : (equipLine ? "ok" : "not found in " + appended.Length + " appended chars"));
                 int summaries = lines.Count(l => l.Contains(SummaryLogText));
                 ctx.Check("log.one-summary", summaries == 1, "exactly 1 '" + SummaryLogText + "' line", summaries.ToString());

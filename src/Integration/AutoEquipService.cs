@@ -95,14 +95,21 @@ namespace CompanionSuite.Integration
                 int checkedHeroes = 0;
                 foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
                 {
-                    if (hero == Hero.MainHero || !HeroEligibility.IsInMainParty(hero))
+                    if (hero == Hero.MainHero)
                     {
+                        continue;
+                    }
+
+                    if (!HeroEligibility.IsInMainParty(hero))
+                    {
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "not travelling with the party");
                         continue;
                     }
 
                     CompanionProfile profile = _behavior.GetProfile(hero);
                     if (profile.EquipAutomation != AutomationLevel.Auto)
                     {
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "auto-equip is " + profile.EquipAutomation + ", not Auto");
                         continue;
                     }
 
@@ -115,7 +122,7 @@ namespace CompanionSuite.Integration
                     }
                 }
 
-                SuiteLog.Line("equip daily: " + checkedHeroes + " hero(es) checked, " + total + " slot(s) changed");
+                SuiteLog.Decision("equip", "daily pass", checkedHeroes + " hero(es) checked", total + " slot(s) changed", null, null);
                 return total;
             });
         }

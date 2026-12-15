@@ -262,11 +262,11 @@ namespace CompanionManagementSuite.Scenarios
                     // Proof log: the click and its result are in the mod log, so a dead click shows up in the player's log.
                     string log = ReadSuiteLog(logStart);
                     bool logged = log.Contains("UI click: roster row " + leader.Name + " -> role editor")
-                        && log.Contains("role editor opened for " + leader.Name)
+                        && log.Contains("UI window: role editor " + leader.Name + " opened")
                         && log.Contains("UI click: roster row 'Your character' -> player detail");
                     ctx.Check("click.logged", logged, "the mod log records the row clicks and the role editor opening",
                         log.Length == 0 ? "log empty or unreadable: " + SuiteLog.LogPath : "row click " + log.Contains("UI click: roster row " + leader.Name)
-                        + ", editor " + log.Contains("role editor opened for " + leader.Name)
+                        + ", editor " + log.Contains("UI window: role editor " + leader.Name + " opened")
                         + ", player row " + log.Contains("UI click: roster row 'Your character'"));
                     for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
                     {

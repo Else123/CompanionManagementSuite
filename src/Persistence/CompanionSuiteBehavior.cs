@@ -92,18 +92,9 @@ namespace CompanionSuite.Persistence
             {
                 SettingsBridge.Apply();
 
-                int defaulted = 0;
                 foreach (Hero hero in new List<Hero>(ManagedHeroes()))
                 {
-                    if (EnsureDefaults(hero, AutoDefaultsTrigger.CatchUp))
-                    {
-                        defaulted++;
-                    }
-                }
-
-                if (defaulted > 0)
-                {
-                    SuiteLog.Line("defaults: applied auto defaults to " + defaulted + " hero(es) on the daily tick");
+                    EnsureDefaults(hero, AutoDefaultsTrigger.CatchUp);
                 }
 
                 // Persist the (hysteresis-damped) suggestions first, so the UI and the gear worn after the
@@ -156,7 +147,7 @@ namespace CompanionSuite.Persistence
                 plain.Add(change.HeroName + " (" + change.Slots + ")");
             }
 
-            SuiteLog.Line("equip summary day " + day + " (one chat line): " + string.Join(", ", plain));
+            SuiteLog.Decision("equip-chat", "day " + day, null, "one chat line: " + string.Join(", ", plain), null, null);
 
             string text = new TextObject("{=CMS_Auto_DailySummary}Companion Suite: Companions re-equipped: {LIST}")
                 .SetTextVariable("LIST", string.Join(", ", entries)).ToString();
@@ -182,9 +173,17 @@ namespace CompanionSuite.Persistence
             }
 
             SetProfile(hero, profile);
-            SuiteLog.Line("defaults: " + hero.Name + " " + (outcome == AutoDefaultsOutcome.Applied
-                ? "equip=Auto, roles=Auto, development=" + profile.DevelopmentAutomation
-                : "already configured by the player - kept as is"));
+            if (outcome == AutoDefaultsOutcome.Applied)
+            {
+                SuiteLog.Decision("auto-defaults", hero.Name.ToString(), trigger.ToString(),
+                    "equip=Auto, roles=Auto, development=" + profile.DevelopmentAutomation, null, null);
+                SuiteLog.Count("auto-defaults", ProofOutcome.Changed);
+            }
+            else
+            {
+                SuiteLog.Skip("auto-defaults", hero.Name.ToString(), "already configured by the player - kept as is");
+            }
+
             return outcome == AutoDefaultsOutcome.Applied;
         }
 

@@ -36,7 +36,7 @@ namespace CompanionSuite.Integration
         /// <summary>
         /// Equip one hero from the main party inventory according to its archetype.
         /// Returns the number of slots actually changed. <paramref name="trigger"/> only labels the
-        /// per-change log line ("daily", "inventory", "manual").
+        /// per-change decision line ("daily", "inventory", "manual").
         /// </summary>
         public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual")
         {
@@ -178,8 +178,6 @@ namespace CompanionSuite.Integration
         /// No-op when the slot already holds that item, so re-running is idempotent.
         /// </summary>
         private static bool TrySwapSlot(
-            Hero hero,
-            CombatArchetype archetype,
             Equipment equipment,
             EquipmentIndex index,
             ItemView chosen,
@@ -243,19 +241,12 @@ namespace CompanionSuite.Integration
             int displacedAfter = current.Item != null ? CountOf(roster, current) : 0;
 
             SuiteLog.Decision("equip", hero.Name.ToString(),
-                archetype + ", eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
+                trigger + ", " + archetype + ", eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
                     + ", tier " + chosen.Tier,
                 "swap " + slotLabel,
                 current.Item != null ? Describe(current) : "(empty)",
                 Describe(element));
             SuiteLog.Count("equip", ProofOutcome.Changed);
-
-            // One plain, greppable line per change: who, slot, old -> new, why.
-            SuiteLog.Line("equip " + hero.Name + " | " + slotLabel + " | "
-                + (current.Item != null ? Describe(current) : "(empty)") + " -> " + Describe(element)
-                + " | " + trigger + ": better for " + archetype
-                + " (eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
-                + ", tier " + chosen.Tier + ")");
 
             // Inventory bookkeeping, spelled out so a dupe or a vanished item is obvious in review:
             // the equipped item must drop by exactly one, the displaced one must rise by exactly one.
