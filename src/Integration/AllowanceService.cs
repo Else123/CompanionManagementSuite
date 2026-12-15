@@ -13,9 +13,14 @@ namespace CompanionSuite.Integration
             _behavior = behavior;
         }
 
+        /// <summary>
+        /// Who may hold an allowance account: an own party leader, or a governor in place in a town of the
+        /// player's clan (so the governor can shop at that town's market, see <see cref="AwayEquipService"/>).
+        /// </summary>
         public bool IsEligible(Hero hero)
         {
-            return HeroEligibility.IsOwnPartyLeader(hero);
+            return HeroEligibility.IsOwnPartyLeader(hero)
+                || (hero != Hero.MainHero && HeroEligibility.IsGovernorInPlace(hero) && HeroEligibility.IsManageable(hero));
         }
 
         /// <summary>The stored account of an eligible leader; false if none exists yet or the hero is not eligible.</summary>

@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
+using CompanionSuite.Persistence;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+
+namespace CompanionSuite.Integration
+{
+    /// <summary>
+    /// The daily equip pass for Auto heroes who are NOT in the player's main party, so the suite visibly works
+    /// across the clan. Three paths, all inventory first, never the player hero, never locked items, never a
+    /// downgrade (<see cref="EquipApplier"/>):
+    /// <list type="bullet">
+    /// <item>members of another clan party equip from that party's roster ("away");</item>
+    /// <item>party leaders equip from their own party's roster, loot only, no buying ("loot");</item>
+    /// <item>governors in place shop at their town's market from their allowance, at most once per
+    /// <see cref="AwayCadence.GovernorIntervalDays"/> days ("governor").</item>
+    /// </list>
+    /// No UI of its own: the changes feed the day's single summary line.
+    /// </summary>
+    public sealed class AwayEquipService
+    {
+        private readonly CompanionSuiteBehavior _behavior;
+        private readonly AutoEquipService _equip;
+        private readonly EquipApplier _applier;
+        private readonly LeaderShoppingService _shopping;
+
+        public AwayEquipService(
+            CompanionSuiteBehavior behavior,
+            AutoEquipService equip,
+            EquipApplier applier,
+            LeaderShoppingService shopping)
+        {
+            _behavior = behavior;
+            _equip = equip;
+            _applier = applier;
+            _shopping = shopping;
+        }
+
+        /// <summary>
+        /// One pass over all managed heroes. Reports each hero's changed slots in <paramref name="changes"/>
+        /// and returns the counts per path. Faults are logged, never thrown into the daily tick.
+        /// </summary>
+        public AwayTally RunDaily(int day, List<EquipChange> changes)
+        {
+            var tally = new AwayTally();
+            if (Campaign.Current == null)
+            {
+                return tally;
+            }
+
+            SuiteLog.Section("automatic equip pass (away)");
+            try
+            {
+                // One lock set for the whole run, not one per hero.
+                HashSet<string> locked = InventoryLocks.Ids();
+                foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
+                {
+                    if (hero == Hero.MainHero)
+                    {
+                        continue;
+                    }
+
+                    // Cheapest filter first: heroes whose automation is not Auto cost nothing here.
+                    CompanionProfile profile = _behavior.GetProfile(hero);
+                    if (profile.EquipAutomation != AutomationLevel.Auto)
+                    {
+                        continue;
+                    }
+
+                    AwayPath path = AwayEquipEligibility.Classify(FactsOf(hero));
+                    if (path == AwayPath.None)
+                    {
+                        continue;
+                    }
+
+                    int changed;
+                    try
+                    {
+                        changed = RunPath(hero, profile, path, day, tally, locked);
+                    }
+                    catch (Exception ex)
+                    {
+                        SuiteLog.Error("away equip " + hero.Name + " (" + path + ")", ex);
+                        continue;
+                    }
+
+                    if (changed >= 0)
+                    {
+                        tally.Add(path, changed);
+                        if (changed > 0)
+                        {
+                            changes.Add(new EquipChange(hero.Name.ToString(), changed));
+                        }
+                    }
+                }
+
+                SuiteLog.Line(tally.Line());
+                SuiteLog.EndSection("total slots changed: " + tally.TotalSlots);
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("automatic equip pass (away)", ex);
+                SuiteLog.EndSection("aborted after error");
+            }
+
+            return tally;
+        }
+
+        /// <summary>Slots changed for the hero, or -1 when the hero was not handled today (governor not due or skipped).</summary>
+        private int RunPath(Hero hero, CompanionProfile profile, AwayPath path, int day, AwayTally tally, HashSet<string> locked)
+        {
+            if (path == AwayPath.Governor)
+            {
+                if (!AwayCadence.IsDue(day, hero.StringId, AwayCadence.GovernorIntervalDays))
+                {
+                    tally.NoteGovernorNotDue();
+                    return -1;
+                }
+
+                ShoppingResult result = _shopping.ShopAsGovernor(hero);
+                if (result == null || !result.Ran)
+                {
+                    // No account, siege, switched off ...: skipped, not counted as a checked governor.
+                    SuiteLog.Trace("governor " + hero.Name + " did not shop: " + (result?.SkipReason ?? "error"));
+                    tally.NoteGovernorSkipped();
+                    return -1;
+                }
+
+                tally.NoteItemsMovedToInventory(result.ItemsMovedToInventory);
+                return result.BoughtItemIds.Count;
+            }
+
+            // Member or leader: the roster of the party the hero belongs to. A party's roster is only ever
+            // read through the same applier rules as the main party inventory.
+            MobileParty party = hero.PartyBelongedTo;
+            if (party == null || party == MobileParty.MainParty)
+            {
+                return 0;
+            }
+
+            // Quiet when there is nothing to take: no per-hero log block for a roster without usable gear.
+            if (!HasTakeableGear(party.ItemRoster, locked))
+            {
+                return 0;
+            }
+
+            string source;
+            CombatArchetype archetype = _equip.ResolveArchetype(hero, profile, out source);
+            string tag = path == AwayPath.Leader ? "loot" : "away";
+            SuiteLog.Line(hero.Name + ": archetype " + archetype + " from " + source + ", " + tag
+                + " pass from the roster of " + party.Name);
+            return _applier.EquipHero(hero, archetype, tag, party.ItemRoster, locked);
+        }
+
+        private static bool HasTakeableGear(ItemRoster roster, HashSet<string> locked)
+        {
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                ItemObject item = row.EquipmentElement.Item;
+                if (item != null && row.Amount > 0 && !locked.Contains(item.StringId)
+                    && ItemViewMapper.CategoryOf(item) != CompanionSuite.Equip.ItemCategory.Other)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static AwayHeroFacts FactsOf(Hero hero)
+        {
+            MobileParty party = hero.PartyBelongedTo;
+            Settlement governed = hero.GovernorOf?.Settlement;
+            return new AwayHeroFacts
+            {
+                IsPlayerHero = hero == Hero.MainHero,
+                IsAlive = hero.IsAlive,
+                IsActive = hero.IsActive,
+                IsChild = hero.IsChild,
+                IsPrisoner = hero.IsPrisoner,
+                EquipAuto = true,
+                PartyKind = HeroEligibility.PartyKindOf(hero),
+                LeadsParty = party != null && party.LeaderHero == hero,
+                IsGovernorInPlace = HeroEligibility.IsGovernorInPlace(hero),
+                InBattleOrSiege = party != null
+                    ? party.MapEvent != null || party.SiegeEvent != null || party.BesiegedSettlement != null
+                    : governed != null && (governed.IsUnderSiege || governed.SiegeEvent != null),
+            };
+        }
+    }
+}

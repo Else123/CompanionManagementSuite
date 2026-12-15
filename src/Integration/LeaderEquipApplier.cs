@@ -8,8 +8,9 @@ using TaleWorlds.Core;
 namespace CompanionSuite.Integration
 {
     /// <summary>
-    /// Writes items into a party leader's battle equipment from the leader's OWN party roster and puts
-    /// displaced items back there, where <see cref="MarketGateway"/> sells them. Unlike
+    /// Writes items into a party leader's battle equipment from the leader's OWN party roster (for a governor
+    /// without a party: the scratch roster of the visit) and puts displaced items back there, where
+    /// <see cref="MarketGateway"/> sells them. Unlike
     /// <see cref="EquipApplier"/> it never touches the main party's inventory (D17).
     /// </summary>
     public sealed class LeaderEquipApplier
@@ -75,7 +76,7 @@ namespace CompanionSuite.Integration
         public bool TryEquip(Hero leader, EquipmentIndex index, EquipmentElement element, out EquipmentElement displaced)
         {
             displaced = EquipmentElement.Invalid;
-            ItemRoster roster = leader.PartyBelongedTo.ItemRoster;
+            ItemRoster roster = MarketGateway.RosterOf(leader);
             if (!MarketGateway.InStock(roster, element))
             {
                 SuiteLog.Warn("    " + index + ": " + MarketGateway.Describe(element) + " not in " + leader.Name + "'s party roster - skipped");
@@ -112,7 +113,7 @@ namespace CompanionSuite.Integration
 
             // Clear the slot before the roster gets the item, so a fault cannot duplicate it.
             equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
-            leader.PartyBelongedTo.ItemRoster.AddToCounts(current, 1);
+            MarketGateway.RosterOf(leader).AddToCounts(current, 1);
             SuiteLog.Trace("    " + index + ": " + MarketGateway.Describe(current) + "  ->  (empty)");
             return current;
         }

@@ -52,6 +52,8 @@ namespace CompanionSuite.Persistence
             SuiteLog.Section("Campaign session launched");
             try
             {
+                // Nothing of a governor visit may leak from another save into this session.
+                MarketGateway.ClearTransit();
                 SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
                 SuiteLog.Kv("stored profiles", _profiles.Count);
                 PruneStaleProfiles();
@@ -83,7 +85,8 @@ namespace CompanionSuite.Persistence
 
         /// <summary>
         /// Daily tick: catch up the auto defaults for heroes the join hook never saw (old saves, family),
-        /// run one automatic equip pass for the Auto heroes of the main party and show at most one
+        /// run one automatic equip pass for the Auto heroes of the main party, one for those away from it
+        /// (clan party members, leaders, governors) and show at most one
         /// summary line for the day. Nothing here opens a window or asks a question.
         /// </summary>
         private void OnDailyTick()
@@ -110,7 +113,11 @@ namespace CompanionSuite.Persistence
                 var changes = new List<EquipChange>();
                 equip.RunDailyPass(changes);
 
+                // Auto heroes outside the main party (clan party members and leaders, governors) feed the same
+                // list, so the day still gets exactly one summary line.
                 int day = (int)CampaignTime.Now.ToDays;
+                SuiteServices.AwayEquipService?.RunDaily(day, changes);
+
                 foreach (EquipChange change in changes)
                 {
                     _dailySummary.Record(day, change.HeroName, change.Slots);

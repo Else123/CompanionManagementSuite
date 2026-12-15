@@ -34,13 +34,16 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Equip one hero from the main party inventory according to its archetype.
+        /// Equip one hero from an item roster according to its archetype: the main party inventory by
+        /// default, or <paramref name="source"/> - the roster of the clan party the hero belongs to - for
+        /// the away pass. Displaced items go back into that same roster. <paramref name="lockedIds"/> lets a
+        /// caller that equips many heroes build the lock set once.
         /// Returns the number of slots actually changed. <paramref name="trigger"/> only labels the
-        /// per-change decision line ("daily", "inventory", "manual").
+        /// per-change decision line ("daily", "inventory", "manual", "away", "loot", "governor").
         /// </summary>
-        public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual")
+        public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null)
         {
-            ItemRoster roster = MobileParty.MainParty?.ItemRoster;
+            ItemRoster roster = source ?? MobileParty.MainParty?.ItemRoster;
             if (hero == null || roster == null || archetype == CombatArchetype.Undefined)
             {
                 SuiteLog.Skip("equip", hero != null ? hero.Name.ToString() : "(null hero)",
@@ -60,7 +63,7 @@ namespace CompanionSuite.Integration
             }
 
             var stats = new HeroStatsAdapter(hero);
-            HashSet<string> locked = LockedItemIds();
+            HashSet<string> locked = lockedIds ?? InventoryLocks.Ids();
             SuiteLog.Trace("locked item ids: " + locked.Count);
             LogHeroSkills(stats);
             LogCurrentEquipment(hero);
@@ -147,7 +150,7 @@ namespace CompanionSuite.Integration
                     continue;
                 }
 
-                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, pick.Key.ToString(), hero, archetype, trigger))
+                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, pick.Key.ToString(), hero, archetype, trigger, locked))
                 {
                     changed++;
                 }
@@ -158,7 +161,7 @@ namespace CompanionSuite.Integration
             for (int slot = 0; slot < weapons.Count && slot < MaxWeaponSlots; slot++)
             {
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
-                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster, "Weapon" + slot, hero, archetype, trigger))
+                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster, "Weapon" + slot, hero, archetype, trigger, locked))
                 {
                     changed++;
                 }
@@ -186,7 +189,8 @@ namespace CompanionSuite.Integration
             string slotLabel,
             Hero hero,
             CombatArchetype archetype,
-            string trigger)
+            string trigger,
+            HashSet<string> locked)
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
@@ -198,6 +202,13 @@ namespace CompanionSuite.Integration
             if (current.IsEqualTo(element))
             {
                 SuiteLog.Trace(slotLabel + ": already wearing " + Describe(element) + " - no change");
+                return false;
+            }
+
+            // A worn item the player locked keeps its slot.
+            if (current.Item != null && locked.Contains(current.Item.StringId))
+            {
+                SuiteLog.Detail(slotLabel + ": worn " + Describe(current) + " is locked - no change");
                 return false;
             }
 
@@ -421,27 +432,6 @@ namespace CompanionSuite.Integration
         private static float ModifierRank(EquipmentElement element)
         {
             return element.ItemModifier?.PriceMultiplier ?? 1f;
-        }
-
-        /// <summary>
-        /// Item ids the player locked in the inventory UI. Locked gear is never moved, so a
-        /// deliberate manual choice always survives an automatic pass.
-        /// </summary>
-        private static HashSet<string> LockedItemIds()
-        {
-            var locked = new HashSet<string>();
-            IViewDataTracker tracker = Campaign.Current?.GetCampaignBehavior<IViewDataTracker>();
-            if (tracker == null)
-            {
-                return locked;
-            }
-
-            foreach (string id in tracker.GetInventoryLocks() ?? Enumerable.Empty<string>())
-            {
-                locked.Add(id);
-            }
-
-            return locked;
         }
     }
 }

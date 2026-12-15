@@ -125,6 +125,7 @@
     <Compile Include="CompanionFixture.cs" />
     <Compile Include="EquipNowScenario.cs" />
     <Compile Include="AutoEquipDailyScenario.cs" />
+    <Compile Include="AwayEquipScenario.cs" />
     <Compile Include="RolesApplyScenario.cs" />
     <Compile Include="DevelopmentGuardScenario.cs" />
     <Compile Include="AllowancePaydayScenario.cs" />

@@ -434,6 +434,89 @@ inventory open; one evening gave 134 passes with 0 changes).
 - **Not verified in game** (no rig run in this slice): `companion.auto-equip-daily`
   (`tests/InGame/CompanionManagementSuite.Scenarios/AutoEquipDailyScenario.cs`) is built, not yet run.
 
+### E-away implementation (adopted per standing approval, 2026-12-15)
+
+Goal: companions who are NOT in the main party keep their gear up to date on their own, so the player feels the suite
+working across the clan. Triggered by the same `DailyTickEvent` handler, after the main-party pass
+(`AwayEquipService.RunDaily`, `src/Integration/AwayEquipService.cs`). Engine-free rules in `src/Equip/AwayEquip.cs`
+(`AwayEquipEligibility`, `AwayCadence`, `AwayTally`).
+
+- **Who** (`AwayEquipEligibility.Classify`): only heroes whose Equip level is Auto (checked before anything else, so
+  Off/Suggest heroes cost no roster scan), never the player hero, alive, active, not a child, not a prisoner, and not in
+  the main party. Path by place: member of another own clan lord party = **away**; leader of such a party = **loot**;
+  governor in place = **governor**. Caravans, garrisons and foreign parties are not ours (`AwayPartyKind.Other`).
+- **(b) Members, tag `away`**: `EquipApplier.EquipHero(..., source: party.ItemRoster)`. Same rules as the main-party
+  pass (worn item competes, `ItemRanking.ReplacesWorn`, locked items never taken, displaced items go back into the
+  roster the item came from, i.e. the party's own roster). The main party inventory is never read for them.
+- **(c) Leaders, tag `loot`**: the same call on their own party roster, daily. No buying in this pass; the town-entry
+  shopping (`LeaderShoppingService.ShopNow`) is unchanged.
+- **(a) Governors, tag `governor`**: `LeaderShoppingService.ShopAsGovernor` reuses the planner (`ShoppingPlanner`), the
+  market snapshot and the step execution of the leader path, at the market of the town they govern. Cadence:
+  `AwayCadence.IsDue(day, heroId, GovernorIntervalDays = 3)`, i.e. once per 3 days, staggered per governor by a stable
+  hash of the hero id (no saved state; after a load the same schedule applies). A governor is "in place" when
+  `Town.Governor == hero`, the hero stays in that town, belongs to no party and the town belongs to the player clan
+  (`HeroEligibility.IsGovernorInPlace`).
+- **Governor account rule**: before this slice a governor could not hold an allowance account in practice
+  (`AllowanceService.IsEligible` and the payday accepted party leaders only; accounts are created by the Autonomous toggle
+  or payday default, both leader-only). Smallest consistent rule built: a governor in place is eligible for an account
+  exactly like a leader (`AllowanceService.IsEligible`), the weekly payday credits governors with an account (and creates
+  one only when MCM "default weekly amount" > 0, the same rule as for leaders), and shopping needs an existing account
+  with "shops on own" on. No account is created silently. Consequence: today a governor gets an account only through
+  the payday default, or by keeping the one he had as a leader; there is no UI to set one up for a governor
+  (the Autonomous toggle lives in the leader panels). **Plainly:** a leader who becomes governor keeps his account and
+  from then on shops at his town's market every 3 days (budget = balance, bounded by the player's gold above
+  `PlayerMinimumReserve`), and there is no governor UI to switch that off yet (the only switches today: remove the account
+  or turn "shops on own" off, both reachable only while he leads a party). The payday creates a governor account only
+  when the default weekly amount is above 0, the same rule as for leaders. Open point: a roster/hero control for governors.
+- **Governor purchase mechanics**: a governor has no party and so no roster. Items transit a per-visit scratch roster
+  (`MarketGateway.RosterOf`); the trade runs directly against the town's roster and gold
+  (`GiveGoldAction.ApplyForCharacterToSettlement` / `ApplyForSettlementToCharacter`), the player's purse pays and
+  receives, and the allowance is booked from the player's real gold delta (same ledger idea as the leader path, but not
+  the same code: there is no leader purse to pre-fund). Prices use the main party's trade skills (the player pays).
+  Reserve (`PlayerMinimumReserve`) and per-item share rules are the planner's. On a purchase the town books the vanilla
+  trade tax as `SellItemsAction` does (town gold minus the tax share, `TradeTaxAccumulated` plus the commission); a sale
+  to the town carries no tax, as in vanilla. If a later step of the direct trade throws, the earlier steps are reversed
+  (tax, item, gold), the error is logged and the player's gold delta re-read. The scratch roster is released in a
+  `finally` and cleared on session launch, so nothing leaks into another save.
+- **Displaced item (governor)**: what a governor takes off is sold back at the same market and the proceeds go back into
+  the allowance balance (net cost), as on the leader path. If the town cannot pay, the item moves to the player's party
+  inventory with a log warning instead of vanishing (`MarketGateway.ReleaseTransit`); such units are counted in the daily
+  count line ("N item(s) moved to your inventory"; not in the chat summary, which has no new strings). Vanilla gives no rule to follow:
+  `ChangeGovernorAction` (checked) neither equips nor stores anything for a governor, and a governor has no roster; no
+  other vanilla handling of a governor's displaced gear was found (not exhaustively searched).
+- **(d) Leader no-downgrade, checked**: armor: the worn item competes through `BeatsWorn` on the modifier-aware
+  effectiveness, strictly better and above the margin; weapons: the worn weapons are candidates and the whole loadout must
+  beat the worn one by the margin, a same-id weapon is never swapped. So a plain item never replaces a Fine variant of the
+  same item on that path; regression tests in `LeaderNoDowngradeTests`. One real gap fixed: the leader's own party loot
+  offered to the planner ignored the player's inventory locks; `MarketGateway.Read` now skips locked ids
+  (`InventoryLocks`, shared with `EquipApplier`). A **locked worn** item keeps its slot on every path: the shopping
+  snapshot withholds the offers of every category a locked worn piece occupies (`WornLockRule`; one locked weapon blocks
+  all weapon categories, as the loadout is decided as a whole), a displaced locked item is never sold, and
+  `EquipApplier.TrySwapSlot` does not replace a locked worn item. `ItemRanking.ReplacesWorn` is used by `EquipApplier` only
+  (loot and member passes); the planner path needs no such rule because its `BeatsWorn` already compares the
+  modifier-aware effectiveness strictly with a margin. `LeaderNoDowngradeTests` fail when `BeatsWorn` is weakened
+  (checked by mutation: 4 of them go red).
+- **Fights and sieges**: members and leaders whose party is in a map event or a siege (either side) and governors of a
+  besieged town are skipped (`AwayHeroFacts.InBattleOrSiege`). A governor who was due but could not shop (no account,
+  siege) is counted as skipped, not as checked.
+- **Log volume**: the away pass takes the lock set once per run and logs nothing per hero when the party roster holds no
+  usable (unlocked equipment) row. `SuiteLog` has no quiet-pass mechanism (and the main-party daily pass in 4b78b44 does not
+  use one either), so a roster with gear that turns out not better still writes the usual per-hero equip block.
+- **Output**: no new popups, no new chat strings. The changes of all paths (main party daily pass, away, loot, governor)
+  feed the same `DailyEquipSummary`, so a day still shows at most one summary line ("Companions re-equipped: ..."). Log: one
+  line per change starting with `equip ` (`equip <hero> | <slot> | old -> new | <away|loot|governor>: ...`), plus one count
+  line per day `equip away: members N checked/M slot(s), leaders ..., governors ... (K not due)`. The governor's own
+  purchase chat lines (`PlayerMessages.Leader*`) are suppressed on the governor path.
+- **Save safety**: no new saved type or field. Governor accounts use the existing `AllowanceData` entries.
+- **Release note**: "Companions who are away from your party now keep their gear up to date too: members and leaders
+  of your other parties take better items from their party's inventory every day (locked items and your own character
+  are never touched), and governors with an allowance buy gear at the market of their town every few days. You still see
+  at most one summary line per day."
+- **Not verified in game** (no rig run in this slice): `companion.away-equip` (`AwayEquipScenario.cs`) is built, not run.
+  Governor shopping has unit tests for eligibility, cadence and the no-downgrade planner rules only; the market mechanics
+  (direct trade against the town, price lookup with the main party) are unverified in game and no rig scenario covers
+  them (the campaign fixture owns no governed town).
+
 ## Originaltext
 
 > Diese Funktionen übernehmen. Generell kannst du daran sehen dass die ingame dashboards professioneller

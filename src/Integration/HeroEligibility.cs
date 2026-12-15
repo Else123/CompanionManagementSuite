@@ -1,5 +1,7 @@
+using CompanionSuite.Equip;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
 
 namespace CompanionSuite.Integration
 {
@@ -57,6 +59,47 @@ namespace CompanionSuite.Integration
                 && party.IsLordParty
                 && party.IsActive
                 && !party.IsDisbanding;
+        }
+
+        /// <summary>
+        /// Where the hero is, for the away equip pass: no party, the main party, an active lord party of the
+        /// player's clan (whose roster the hero may use), or any other party.
+        /// </summary>
+        public static AwayPartyKind PartyKindOf(Hero hero)
+        {
+            MobileParty party = hero?.PartyBelongedTo;
+            if (party == null)
+            {
+                return AwayPartyKind.None;
+            }
+
+            if (party == MobileParty.MainParty)
+            {
+                return AwayPartyKind.Main;
+            }
+
+            return party.IsLordParty
+                && party.IsActive
+                && !party.IsDisbanding
+                && party.LeaderHero != null
+                && party.LeaderHero.Clan == Clan.PlayerClan
+                    ? AwayPartyKind.OwnClanParty
+                    : AwayPartyKind.Other;
+        }
+
+        /// <summary>
+        /// A governor who has arrived in a town of the player's clan: appointed there, staying there, in no
+        /// party. A governor still on the way (or tied to a party) is not "in place".
+        /// </summary>
+        public static bool IsGovernorInPlace(Hero hero)
+        {
+            Town town = hero?.GovernorOf;
+            return town != null
+                && town.Governor == hero
+                && town.Settlement != null
+                && town.Settlement.OwnerClan == Clan.PlayerClan
+                && hero.CurrentSettlement == town.Settlement
+                && hero.PartyBelongedTo == null;
         }
     }
 }

@@ -451,6 +451,32 @@ namespace CompanionSuite.Integration
                     accounts.Add(account);
                 }
 
+                // Governors in place hold an account like a party leader (they shop at their town's market).
+                // Same rule: an existing account is credited, a missing one only appears with a default amount.
+                foreach (Settlement settlement in Clan.PlayerClan.Settlements)
+                {
+                    Hero governor = settlement?.Town?.Governor;
+                    if (governor == null || leaders.Contains(governor) || governor == Hero.MainHero
+                        || !HeroEligibility.IsGovernorInPlace(governor) || !HeroEligibility.IsManageable(governor))
+                    {
+                        continue;
+                    }
+
+                    AllowanceAccount account;
+                    if (!TryGetAccount(governor, out account))
+                    {
+                        if (settings.DefaultWeeklyAmount <= 0)
+                        {
+                            continue;
+                        }
+
+                        account = GetOrCreateAccount(governor);
+                    }
+
+                    leaders.Add(governor);
+                    accounts.Add(account);
+                }
+
                 PaydayResult result = AllowancePayday.CreditAll(accounts, settings.AllowanceCap);
                 for (int i = 0; i < leaders.Count; i++)
                 {

@@ -49,8 +49,41 @@ namespace CompanionSuite.Integration
         /// </summary>
         public ShoppingResult ShopNow(Hero leader, Settlement settlement)
         {
+            return Shop(leader, settlement, false);
+        }
+
+        /// <summary>
+        /// One market visit of a governor at the town they govern, paid from their allowance exactly like a
+        /// leader's (budget, reserve, resale of displaced items back into the balance). No chat line of its
+        /// own: the caller folds the result into the day's single summary. Never creates an account.
+        /// </summary>
+        public ShoppingResult ShopAsGovernor(Hero governor)
+        {
+            Settlement town = governor?.GovernorOf?.Settlement;
+            ShoppingResult result = null;
+            try
+            {
+                result = Shop(governor, town, true);
+            }
+            finally
+            {
+                // A displaced item the town could not pay for must not stay in the scratch roster, whatever happened.
+                int moved = MarketGateway.ReleaseTransit();
+                if (result != null)
+                {
+                    result.ItemsMovedToInventory = moved;
+                }
+            }
+
+            return result;
+        }
+
+        private ShoppingResult Shop(Hero leader, Settlement settlement, bool governor)
+        {
             AllowanceAccount account;
-            string skip = CheckEligibility(leader, settlement, out account);
+            string skip = governor
+                ? CheckGovernorEligibility(leader, settlement, out account)
+                : CheckEligibility(leader, settlement, out account);
             if (skip != null)
             {
                 SuiteLog.Skip("shopping", leader != null ? leader.Name.ToString() : "(null hero)", skip);
@@ -198,7 +231,7 @@ namespace CompanionSuite.Integration
                 scope.Dispose();
             }
 
-            if (result.BoughtItemIds.Count > 0)
+            if (result.BoughtItemIds.Count > 0 && !governor)
             {
                 _allowance.NotePurchase(leader);
                 PlayerMessages.LeaderPurchase(
@@ -218,13 +251,13 @@ namespace CompanionSuite.Integration
                 reserveStop = true;
             }
 
-            if (failed && netCost != 0)
+            if (failed && netCost != 0 && !governor)
             {
                 PlayerMessages.LeaderShoppingFailed(
                     leader.Name.ToString(), settlement.Name.ToString(), netCost, allowanceSettings.ShowMessages);
             }
 
-            if (reserveStop && !failed)
+            if (reserveStop && !failed && !governor)
             {
                 PlayerMessages.LeaderShoppingStopped(
                     leader.Name.ToString(), settlement.Name.ToString(), reserve, allowanceSettings.ShowMessages);
@@ -346,6 +379,52 @@ namespace CompanionSuite.Integration
             if (party.MapEvent != null)
             {
                 return "party is in a battle";
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Null if the governor may shop at the town they govern now, else the reason why not. Same account rule as
+        /// the leader (D3): an existing account with self-shopping on, never created here.
+        /// </summary>
+        private string CheckGovernorEligibility(Hero governor, Settlement settlement, out AllowanceAccount account)
+        {
+            account = null;
+            if (!AllowanceSettings.Current.Enabled)
+            {
+                return "allowance disabled";
+            }
+
+            if (governor == null || settlement == null || governor == Hero.MainHero)
+            {
+                return "no governor or town";
+            }
+
+            if (!HeroEligibility.IsManageable(governor) || !HeroEligibility.IsGovernorInPlace(governor)
+                || governor.GovernorOf.Settlement != settlement)
+            {
+                return "not a governor in place in a town of the player clan";
+            }
+
+            if (!_allowance.TryGetAccount(governor, out account))
+            {
+                return "no allowance account";
+            }
+
+            if (!account.ShopsOnOwn)
+            {
+                return "shopping on own is off";
+            }
+
+            if (!settlement.IsTown || settlement.Town == null)
+            {
+                return "not a town";
+            }
+
+            if (settlement.IsUnderSiege)
+            {
+                return "town under siege";
             }
 
             return null;
@@ -507,6 +586,15 @@ namespace CompanionSuite.Integration
                 }
 
                 inFlight.Remove(acquired[i]);
+                if (MarketGateway.IsPartyless(leader))
+                {
+                    // One plain line per change (governor path); leaders keep their own shopping log lines.
+                    SuiteLog.Line("equip " + leader.Name + " | " + targets[i] + " | "
+                        + MarketGateway.Describe(displaced) + " -> " + MarketGateway.Describe(acquired[i])
+                        + " | governor: " + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
+                        + " in " + settlement.Name + " (" + purchase.Step + ")");
+                }
+
                 result.BoughtItemIds.Add(acquired[i].Item.StringId);
                 if (purchase.Acquired[i].Source == OfferSource.TownMarket)
                 {
@@ -525,11 +613,19 @@ namespace CompanionSuite.Integration
             }
 
             // 3. Sell what the leader no longer wears straight back to the town; proceeds go to the player.
-            //    A town without the gold keeps nothing of ours: the old item stays in the leader's roster.
+            //    A town without the gold keeps nothing of ours: the old item stays in the leader's roster (a
+            //    governor has none: it is handed to the player's inventory when the visit ends).
+            //    A locked item is never sold.
+            HashSet<string> locked = InventoryLocks.Ids();
             foreach (EquipmentElement old in toSell)
             {
                 int received;
-                if (_gateway.TrySellUnit(settlement, leader, old, out received))
+                if (locked.Contains(old.Item.StringId))
+                {
+                    inFlight.Remove(old);
+                    SuiteLog.Warn("    " + MarketGateway.Describe(old) + " is locked - not sold");
+                }
+                else if (_gateway.TrySellUnit(settlement, leader, old, out received))
                 {
                     inFlight.Remove(old);
                     result.SoldItemIds.Add(old.Item.StringId);
@@ -537,7 +633,9 @@ namespace CompanionSuite.Integration
                 else
                 {
                     inFlight.Remove(old);
-                    SuiteLog.Warn("    " + MarketGateway.Describe(old) + " not sold - it stays in the party inventory");
+                    SuiteLog.Warn("    " + MarketGateway.Describe(old) + (MarketGateway.IsPartyless(leader)
+                        ? " not sold - the town cannot pay, it goes to the player's inventory"
+                        : " not sold - it stays in the party inventory"));
                 }
             }
 

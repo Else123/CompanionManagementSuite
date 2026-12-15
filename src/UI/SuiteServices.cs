@@ -37,5 +37,8 @@ namespace CompanionSuite.UI
 
         /// <summary>Set during module init; the shared archetype, development-level and Autonomous setup of a hero (Muster window, Clan panel).</summary>
         public static LeaderSetupService LeaderSetupService { get; set; }
+
+        /// <summary>Set during module init; the daily equip pass for Auto heroes outside the main party (members, leaders, governors).</summary>
+        public static AwayEquipService AwayEquipService { get; set; }
     }
 }

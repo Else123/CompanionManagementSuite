@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Equip;
 using CompanionSuite.Shopping;
@@ -24,9 +25,17 @@ namespace CompanionSuite.Integration
     /// D17: items only ever transit the leader's own party roster; the player's
     /// <c>MobileParty.MainParty.ItemRoster</c> is never touched.
     /// </para>
+    /// <para>
+    /// A governor in place has no party and so no roster. Their purchases transit a scratch roster
+    /// (<see cref="RosterOf"/>) that only lives for one visit, and the trade runs straight against the
+    /// town's own roster and gold, with the player's purse paying and receiving exactly as for a leader.
+    /// </para>
     /// </summary>
     public sealed class MarketGateway
     {
+        // Scratch roster of the governor visit in progress; empty before and after every visit.
+        private static readonly ItemRoster GovernorTransit = new ItemRoster();
+
         private static readonly EquipSlot[] ArmorSlots =
         {
             EquipSlot.Head, EquipSlot.Body, EquipSlot.Leg, EquipSlot.Gloves,
@@ -41,15 +50,20 @@ namespace CompanionSuite.Integration
         {
             var snapshot = new MarketSnapshot();
             snapshot.TownGold = TownGold(settlement);
-            MobileParty party = leader.PartyBelongedTo;
+            MobileParty party = PricingParty(leader);
             Town town = settlement.Town;
+
+            // Locked items are never taken (from the party's own loot) and never replaced (a locked worn piece
+            // keeps its slot: no offers of the categories that could replace it).
+            HashSet<string> locked = InventoryLocks.Ids();
+            HashSet<ItemCategory> blocked = BlockedByWornLocks(leader.BattleEquipment, locked);
 
             ItemRoster stock = settlement.ItemRoster;
             for (int i = 0; i < stock.Count; i++)
             {
                 ItemRosterElement row = stock.GetElementCopyAtIndex(i);
                 EquipmentElement element = row.EquipmentElement;
-                if (row.Amount <= 0 || !IsEquipment(element.Item))
+                if (row.Amount <= 0 || !IsEquipment(element.Item) || blocked.Contains(ItemViewMapper.CategoryOf(element.Item)))
                 {
                     continue;
                 }
@@ -58,13 +72,19 @@ namespace CompanionSuite.Integration
                 snapshot.AddOffer(new MarketOffer(ItemViewMapper.ToView(element), price, OfferSource.TownMarket), element);
             }
 
-            ItemRoster loot = party.ItemRoster;
+            ItemRoster loot = RosterOf(leader);
             for (int i = 0; i < loot.Count; i++)
             {
                 ItemRosterElement row = loot.GetElementCopyAtIndex(i);
                 EquipmentElement element = row.EquipmentElement;
-                if (row.Amount <= 0 || !IsEquipment(element.Item))
+                if (row.Amount <= 0 || !IsEquipment(element.Item) || blocked.Contains(ItemViewMapper.CategoryOf(element.Item)))
                 {
+                    continue;
+                }
+
+                if (locked.Contains(element.Item.StringId))
+                {
+                    SuiteLog.Detail("locked, not offered as loot: " + Describe(element));
                     continue;
                 }
 
@@ -95,16 +115,96 @@ namespace CompanionSuite.Integration
             return snapshot;
         }
 
+        /// <summary>Categories that must not be offered because the hero wears a locked item in their slot.</summary>
+        private static HashSet<ItemCategory> BlockedByWornLocks(Equipment equipment, HashSet<string> locked)
+        {
+            var lockedArmor = new List<EquipSlot>();
+            foreach (EquipSlot slot in ArmorSlots)
+            {
+                EquipmentElement worn = equipment.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(slot));
+                if (!worn.IsEmpty && locked.Contains(worn.Item.StringId))
+                {
+                    lockedArmor.Add(slot);
+                    SuiteLog.Detail("locked worn item keeps its slot: " + slot + " " + Describe(worn));
+                }
+            }
+
+            bool weaponLocked = false;
+            for (int slot = 0; slot < LeaderEquipApplier.MaxWeaponSlots; slot++)
+            {
+                EquipmentElement worn = equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot));
+                if (!worn.IsEmpty && locked.Contains(worn.Item.StringId))
+                {
+                    weaponLocked = true;
+                    SuiteLog.Detail("locked worn weapon keeps the loadout: " + Describe(worn));
+                }
+            }
+
+            return WornLockRule.BlockedCategories(lockedArmor, weaponLocked);
+        }
+
+        /// <summary>Empties the governor scratch roster without paying out (a new session must not inherit items).</summary>
+        public static void ClearTransit()
+        {
+            GovernorTransit.Clear();
+        }
+
+        /// <summary>
+        /// The roster the hero's items transit: the leader's own party roster, or for a hero without a party
+        /// (a governor in place) the scratch roster of the visit in progress.
+        /// </summary>
+        public static ItemRoster RosterOf(Hero hero)
+        {
+            return hero.PartyBelongedTo != null ? hero.PartyBelongedTo.ItemRoster : GovernorTransit;
+        }
+
+        /// <summary>Whether the hero trades without a party of their own (a governor in place).</summary>
+        public static bool IsPartyless(Hero hero)
+        {
+            return hero.PartyBelongedTo == null;
+        }
+
+        /// <summary>The party whose trade skills set the price: the leader's own, else the player's (who pays).</summary>
+        private static MobileParty PricingParty(Hero hero)
+        {
+            return hero.PartyBelongedTo ?? MobileParty.MainParty;
+        }
+
+        /// <summary>
+        /// Hands whatever is still in the governor scratch roster (a displaced item the town could not pay
+        /// for) to the player's party inventory, so nothing is lost; returns how many units moved.
+        /// </summary>
+        public static int ReleaseTransit()
+        {
+            int moved = 0;
+            for (int i = GovernorTransit.Count - 1; i >= 0; i--)
+            {
+                ItemRosterElement row = GovernorTransit.GetElementCopyAtIndex(i);
+                if (row.Amount <= 0 || row.EquipmentElement.Item == null)
+                {
+                    continue;
+                }
+
+                MobileParty.MainParty.ItemRoster.AddToCounts(row.EquipmentElement, row.Amount);
+                GovernorTransit.AddToCounts(row.EquipmentElement, -row.Amount);
+                moved += row.Amount;
+                SuiteLog.Warn("governor transit: " + Describe(row.EquipmentElement) + " x" + row.Amount
+                    + " could not be sold - moved to the player's party inventory");
+            }
+
+            return moved;
+        }
+
         /// <summary>Current price of one unit the leader would pay the town.</summary>
         public int CurrentBuyPrice(Settlement settlement, Hero leader, EquipmentElement element)
         {
-            return settlement.Town.GetItemPrice(element, leader.PartyBelongedTo, false);
+            return settlement.Town.GetItemPrice(element, PricingParty(leader), false);
         }
 
         /// <summary>Current price the town pays for one unit of the element.</summary>
         public int CurrentSellPrice(Settlement settlement, Hero leader, EquipmentElement element)
         {
-            return settlement.Town.GetItemPrice(element, leader.PartyBelongedTo, true);
+            return settlement.Town.GetItemPrice(element, PricingParty(leader), true);
         }
 
         /// <summary>Gold the town can pay out right now.</summary>
@@ -145,6 +245,11 @@ namespace CompanionSuite.Integration
                 return false;
             }
 
+            if (party == null)
+            {
+                return BuyDirect(settlement, player, element, price, out paid, out failure);
+            }
+
             int leaderBefore = leader.Gold;
             int playerBefore = player.Gold;
 
@@ -173,9 +278,10 @@ namespace CompanionSuite.Integration
         {
             received = 0;
             MobileParty party = leader.PartyBelongedTo;
-            if (!InStock(party.ItemRoster, element))
+            if (!InStock(RosterOf(leader), element))
             {
-                SuiteLog.Warn("cannot sell " + Describe(element) + " - not in " + leader.Name + "'s party roster");
+                SuiteLog.Warn("cannot sell " + Describe(element) + " - not in " + leader.Name + "'s "
+                    + (party != null ? "party roster" : "transit roster"));
                 return false;
             }
 
@@ -193,6 +299,11 @@ namespace CompanionSuite.Integration
             int leaderBefore = leader.Gold;
             int playerBefore = player.Gold;
 
+            if (party == null)
+            {
+                return SellDirect(settlement, player, element, offered, out received);
+            }
+
             try
             {
                 // Seller first: the leader's party sells to the town.
@@ -206,6 +317,106 @@ namespace CompanionSuite.Integration
             received = player.Gold - playerBefore;
             SuiteLog.Trace("sold " + Describe(element) + " to the town (player received " + received + ")");
             return true;
+        }
+
+        /// <summary>
+        /// Governor purchase against the town: the player pays, the unit moves from the town's stock into the
+        /// scratch roster, and the town books the vanilla trade tax like <c>SellItemsAction</c> does when a party
+        /// buys from a settlement. All steps are undone if a later one throws; the gold delta is re-read and logged.
+        /// </summary>
+        private static bool BuyDirect(Settlement settlement, Hero player, EquipmentElement element, int price, out int paid, out string failure)
+        {
+            paid = 0;
+            failure = null;
+            int before = player.Gold;
+            Town town = settlement.Town;
+            bool goldPaid = false;
+            bool taken = false;
+            bool added = false;
+            int tax = 0;
+            bool taxBooked = false;
+            int commission = 0;
+            try
+            {
+                GiveGoldAction.ApplyForCharacterToSettlement(player, settlement, price, true);
+                goldPaid = true;
+                settlement.ItemRoster.AddToCounts(element, -1);
+                taken = true;
+                GovernorTransit.AddToCounts(element, 1);
+                added = true;
+
+                tax = MBRandom.RoundRandomized(price * Campaign.Current.Models.SettlementTaxModel.GetTownTaxRatio(town));
+                settlement.SettlementComponent.ChangeGold(-tax);
+                taxBooked = true;
+                commission = (int)Campaign.Current.Models.SettlementTaxModel.GetTownCommissionChangeBasedOnSecurity(town, tax);
+                town.TradeTaxAccumulated += commission;
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("governor buy " + Describe(element), ex);
+                TryUndo(() => { if (taxBooked) { settlement.SettlementComponent.ChangeGold(tax); } });
+                TryUndo(() => { if (added) { GovernorTransit.AddToCounts(element, -1); } });
+                TryUndo(() => { if (taken) { settlement.ItemRoster.AddToCounts(element, 1); } });
+                TryUndo(() => { if (goldPaid) { GiveGoldAction.ApplyForSettlementToCharacter(settlement, player, price, true); } });
+                paid = before - player.Gold;
+                failure = "governor purchase of " + element.Item.StringId + " failed and was reversed (player gold delta " + paid + ")";
+                if (paid != 0)
+                {
+                    SuiteLog.Warn("    governor buy reversal left a player gold delta of " + paid);
+                }
+
+                return false;
+            }
+
+            paid = before - player.Gold;
+            SuiteLog.Detail("governor bought " + Describe(element) + " for " + price + " (player paid " + paid + ", tax " + tax + ")");
+            return true;
+        }
+
+        /// <summary>
+        /// Governor sale to the town: the unit moves from the scratch roster into the town's stock and the town
+        /// pays the player. If the payment step throws before any gold moved, the unit is taken back.
+        /// </summary>
+        private static bool SellDirect(Settlement settlement, Hero player, EquipmentElement element, int offered, out int received)
+        {
+            received = 0;
+            int before = player.Gold;
+            GovernorTransit.AddToCounts(element, -1);
+            settlement.ItemRoster.AddToCounts(element, 1);
+            try
+            {
+                GiveGoldAction.ApplyForSettlementToCharacter(settlement, player, offered, true);
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("governor sell " + Describe(element), ex);
+                received = player.Gold - before;
+                if (received == 0)
+                {
+                    TryUndo(() => settlement.ItemRoster.AddToCounts(element, -1));
+                    TryUndo(() => GovernorTransit.AddToCounts(element, 1));
+                    return false;
+                }
+
+                SuiteLog.Warn("    governor sell: gold already moved (" + received + "), keeping the sale");
+                return true;
+            }
+
+            received = player.Gold - before;
+            SuiteLog.Detail("governor sold " + Describe(element) + " to the town (player received " + received + ")");
+            return true;
+        }
+
+        private static void TryUndo(System.Action undo)
+        {
+            try
+            {
+                undo();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("governor trade reversal", ex);
+            }
         }
 
         /// <summary>

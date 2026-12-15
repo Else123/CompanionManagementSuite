@@ -211,22 +211,33 @@ namespace CompanionSuite.Integration
 
         private int EquipWithProfile(Hero hero, CompanionProfile profile, string trigger)
         {
+            string source;
+            CombatArchetype archetype = ResolveArchetype(hero, profile, out source);
+
+            SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source
+                + ", equip automation " + profile.EquipAutomation);
+
+            return _applier.EquipHero(hero, archetype, trigger);
+        }
+
+        /// <summary>
+        /// The role a hero is equipped as: the pinned archetype, else the live suggestion (skills change),
+        /// with a fallback role for a hero without any weapon skill instead of skipping them. Shared with
+        /// the away pass so both equip the same way.
+        /// </summary>
+        internal CombatArchetype ResolveArchetype(Hero hero, CompanionProfile profile, out string source)
+        {
             CombatArchetype archetype = profile.Archetype;
-            string source = "pinned";
+            source = "pinned";
             if (profile.ArchetypeSource != ValueSource.ManualOverride || archetype == CombatArchetype.Undefined)
             {
-                // Not pinned by the player: follow the live suggestion (skills change), and give a hero
-                // without any weapon skill a fallback role instead of skipping them.
                 ArchetypeSuggestion suggestion = ArchetypeFallback.Resolve(
                     _behavior.ApplySuggestion(hero), new HeroStatsAdapter(hero));
                 archetype = suggestion.Archetype;
                 source = "live suggestion (" + suggestion.Reason + ")";
             }
 
-            SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source
-                + ", equip automation " + profile.EquipAutomation);
-
-            return _applier.EquipHero(hero, archetype, trigger);
+            return archetype;
         }
     }
 }
