@@ -27,7 +27,13 @@ namespace CompanionSuite.Integration
         /// unlike equipment and development, holding a party role costs the player nothing and vanilla
         /// itself defaults several roles to the main hero.
         /// </summary>
-        public IReadOnlyList<RoleAssignment> Recommend()
+        /// <param name="automaticOnly">
+        /// The automatic pass: only heroes whose party-role facet is Auto (never the player hero) are
+        /// candidates, and a role currently held by anyone else - the player hero, a hero whose facet is
+        /// not Auto, a role the player set by hand - is left alone. Vacant roles and roles held by Auto
+        /// heroes are free. The explicit player command (false) plans over everyone.
+        /// </param>
+        public IReadOnlyList<RoleAssignment> Recommend(bool automaticOnly = false)
         {
             var candidates = new List<RoleCandidate>();
             var byId = new Dictionary<string, Hero>();
@@ -36,7 +42,7 @@ namespace CompanionSuite.Integration
             foreach (Hero hero in Heroes())
             {
                 string id = hero.StringId;
-                if (byId.ContainsKey(id))
+                if (byId.ContainsKey(id) || (automaticOnly && !IsAutoRoleHolder(hero)))
                 {
                     continue;
                 }
@@ -46,11 +52,40 @@ namespace CompanionSuite.Integration
                 unmanagedRoles[id] = PartyRoleGateway.UnmanagedRolesHeldBy(hero);
             }
 
-            return _advisor.Assign(candidates, PartyRoleGateway.MaxRolesPerHero(), unmanagedRoles);
+            return _advisor.Assign(candidates, PartyRoleGateway.MaxRolesPerHero(), unmanagedRoles,
+                automaticOnly ? RolesHeldByNonAutoHeroes() : null);
+        }
+
+        /// <summary>A hero the automatic pass may give roles to and take roles from.</summary>
+        private bool IsAutoRoleHolder(Hero hero)
+        {
+            return hero != null
+                && hero != Hero.MainHero
+                && _behavior.GetProfile(hero).PartyRoleAutomation == AutomationLevel.Auto;
+        }
+
+        /// <summary>Roles somebody who is not an Auto hero holds right now; the automatic pass leaves them be.</summary>
+        private HashSet<PartySupportRole> RolesHeldByNonAutoHeroes()
+        {
+            var locked = new HashSet<PartySupportRole>();
+            foreach (PartySupportRole role in new[]
+            {
+                PartySupportRole.Scout, PartySupportRole.Quartermaster,
+                PartySupportRole.Engineer, PartySupportRole.Surgeon,
+            })
+            {
+                Hero holder = PartyRoleGateway.GetHolder(role);
+                if (holder != null && !IsAutoRoleHolder(holder))
+                {
+                    locked.Add(role);
+                }
+            }
+
+            return locked;
         }
 
         /// <summary>Apply the recommendation; returns how many roles actually changed hands.</summary>
-        public int ApplyRecommendation()
+        public int ApplyRecommendation(bool automaticOnly = false)
         {
             if (Campaign.Current == null)
             {
@@ -71,7 +106,7 @@ namespace CompanionSuite.Integration
                 LogCurrentHolders();
 
                 int changed = 0;
-                foreach (RoleAssignment assignment in Recommend())
+                foreach (RoleAssignment assignment in Recommend(automaticOnly))
                 {
                     if (!byId.TryGetValue(assignment.HeroId, out Hero hero))
                     {
@@ -129,7 +164,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return ApplyRecommendation();
+            return ApplyRecommendation(automaticOnly: true);
         }
 
         private bool AnyHeroOptedIn()

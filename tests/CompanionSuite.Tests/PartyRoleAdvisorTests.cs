@@ -206,5 +206,31 @@ namespace CompanionSuite.Tests
 
             Assert.Contains("Scouting 175", result[0].Reason);
         }
+
+        [Fact]
+        public void LockedRole_IsNeverProposed_OthersStillAre()
+        {
+            var candidates = new List<RoleCandidate>
+            {
+                Candidate("scout", (Skills.Scouting, 200)),
+                Candidate("steward", (Skills.Steward, 180)),
+            };
+            var locked = new HashSet<PartySupportRole> { PartySupportRole.Quartermaster };
+
+            var result = _advisor.Assign(candidates, 1, null, locked);
+
+            Assert.Equal("scout", HolderOf(result, PartySupportRole.Scout));
+            Assert.Null(HolderOf(result, PartySupportRole.Quartermaster));
+        }
+
+        [Fact]
+        public void NoLockedRoles_BehavesAsBefore()
+        {
+            var candidates = new List<RoleCandidate> { Candidate("steward", (Skills.Steward, 180)) };
+
+            var result = _advisor.Assign(candidates, 1, null, new HashSet<PartySupportRole>());
+
+            Assert.Equal("steward", HolderOf(result, PartySupportRole.Quartermaster));
+        }
     }
 }

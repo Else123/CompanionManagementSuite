@@ -35,9 +35,10 @@ namespace CompanionSuite.Integration
 
         /// <summary>
         /// Equip one hero from the main party inventory according to its archetype.
-        /// Returns the number of slots actually changed.
+        /// Returns the number of slots actually changed. <paramref name="trigger"/> only labels the
+        /// per-change log line ("daily", "inventory", "manual").
         /// </summary>
-        public int EquipHero(Hero hero, CombatArchetype archetype)
+        public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual")
         {
             ItemRoster roster = MobileParty.MainParty?.ItemRoster;
             if (hero == null || roster == null || archetype == CombatArchetype.Undefined)
@@ -144,7 +145,7 @@ namespace CompanionSuite.Integration
                     continue;
                 }
 
-                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, pick.Key.ToString()))
+                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, pick.Key.ToString(), hero, archetype, trigger))
                 {
                     changed++;
                 }
@@ -155,7 +156,7 @@ namespace CompanionSuite.Integration
             for (int slot = 0; slot < weapons.Count && slot < MaxWeaponSlots; slot++)
             {
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
-                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster, "Weapon" + slot))
+                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster, "Weapon" + slot, hero, archetype, trigger))
                 {
                     changed++;
                 }
@@ -175,7 +176,10 @@ namespace CompanionSuite.Integration
             ItemView chosen,
             Dictionary<string, EquipmentElement> elementsById,
             ItemRoster roster,
-            string slotLabel)
+            string slotLabel,
+            Hero hero,
+            CombatArchetype archetype,
+            string trigger)
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
@@ -187,6 +191,16 @@ namespace CompanionSuite.Integration
             if (current.IsEqualTo(element))
             {
                 SuiteLog.Detail(slotLabel + ": already wearing " + Describe(element) + " - no change");
+                return false;
+            }
+
+            // Same item in another modifier variant: only a strictly better variant replaces the worn one,
+            // otherwise "Fine X" worn and plain "X" stored would swap back and forth every pass.
+            if (current.Item != null && !ItemRanking.ReplacesWorn(
+                current.Item.StringId, ModifierRank(current), element.Item.StringId, ModifierRank(element)))
+            {
+                SuiteLog.Detail(slotLabel + ": worn " + Describe(current) + " is not worse than "
+                    + Describe(element) + " - no change");
                 return false;
             }
 
@@ -223,6 +237,13 @@ namespace CompanionSuite.Integration
                 + "  ->  " + Describe(element)
                 + "   [eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
                 + ", tier " + chosen.Tier + "]");
+
+            // One plain, greppable line per change: who, slot, old -> new, why.
+            SuiteLog.Line("equip " + hero.Name + " | " + slotLabel + " | "
+                + (current.Item != null ? Describe(current) : "(empty)") + " -> " + Describe(element)
+                + " | " + trigger + ": better for " + archetype
+                + " (eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
+                + ", tier " + chosen.Tier + ")");
 
             // Inventory bookkeeping, spelled out so a dupe or a vanished item is obvious in review:
             // the equipped item must drop by exactly one, the displaced one must rise by exactly one.

@@ -361,6 +361,60 @@ Post (per slice):
   the test PC is shared by several sessions: book every rig run beforehand with the coordinating
   session. Keep runs few: one run per slice.
 
+## Equipment autonomy queue
+
+### Q4a/Q4b+ implementation (adopted per standing approval, 2026-12-15)
+
+Goal: companions act on their own so the player feels it in play (before: Equip Off for everyone, equip only on
+inventory open; one evening gave 134 passes with 0 changes).
+
+- **Q4a defaults** (`src/Core/AutoDefaults.cs`): a never-touched hero gets Equip = Auto and PartyRole = Auto;
+  Development = Auto only for a genuinely new companion (the `NewCompanionAdded` hook) and only when MCM "Allow
+  irreversible automation" (`DevelopmentService.AllowIrreversibleAutomation`) is on; the daily catch-up for old
+  saves never turns Development on (`AutoDefaultsTrigger.CatchUp`). The archetype stays the live suggestion until pinned. It has hysteresis
+  (`CombatArchetypeAdvisor.SwitchMargin` = 15): an unpinned hero keeps its last applied suggestion unless the new
+  deciding skill (or Riding versus the mounted floor and Athletics) wins by the margin. The applied suggestion is
+  persisted in `profile.Archetype` (source Suggested) by `RefreshSuggestions` (session launch and daily tick) and by
+  every equip pass, so UI and worn gear agree; a pinned archetype is never changed. "Untouched" = no profile, or all four automation levels Off, archetype
+  not pinned and no task assignment. Hooks: `CampaignEvents.NewCompanionAdded` and, as fallback for old saves and
+  family members, the `DailyTickEvent` (`CompanionSuiteBehavior.EnsureDefaults`). The player hero is never touched.
+- **No downgrade across modifier variants**: the selectors rank by item id, so a worn "Fine X" against a stored
+  plain "X" looked like a tie. `EquipApplier.TrySwapSlot` now asks `ItemRanking.ReplacesWorn`: the same item
+  replaces the worn one only as a strictly better modifier variant.
+- **Party roles under automation** (`PartyRoleService.Recommend(automaticOnly: true)`, used by the automatic pass
+  only): only Auto heroes (never the player hero) are candidates, and a role currently held by anyone else - the
+  player hero, a hero whose party-role facet is not Auto, i.e. a role set by hand - is left alone
+  (`PartyRoleAdvisor.Assign(..., lockedRoles)`). Vacant roles and roles held by Auto heroes are reassigned. The
+  explicit command in the party-role screen (`ApplyRecommendation()`) still plans over everyone. Before this
+  change the automatic pass could overwrite any role.
+- **Undefined archetype** (`src/Suitability/ArchetypeFallback.cs`): a hero without any weapon skill is equipped
+  as Cavalry (Riding >= 50 and > Athletics, same rule as the advisor) else Infantry, instead of being skipped. Not
+  stored; it only decides what to wear.
+- **Q4b+ triggers**: besides inventory open, `DailyTickEvent` runs one equip pass for the Auto heroes of the main
+  party (`AutoEquipService.RunDailyPass`; same rules: never MainHero, never locked items, worn item competes so no
+  downgrade, inventory only, displaced items go back to the party inventory). **No inventory-change trigger:**
+  vanilla has only `ItemRoster.RosterUpdatedEvent` (fires on every add, incl. food consumption and our own swaps;
+  not a clean signal) and loot events (`OnLootDistributedToPartyEvent`, only battle loot); a debounce on them
+  was not built. Daily plus inventory open is the contract.
+- **Output**: at most one chat line per in-game day ("Companions re-equipped: Ana (2 slots), Bor (1 slot)",
+  `DailyEquipSummary`, keys `CMS_Auto_Daily*`, prefixed "Companion Suite: " like the other chat lines); no popups or inquiries. Log: one line per change starting with
+  `equip <hero> | <slot> | old -> new | <trigger>: better for <archetype> (eff, tier)`, plus
+  `equip daily: N hero(es) checked, M slot(s) changed` and `equip summary day D ...`.
+- **Save safety**: no new saved type and no new SyncData key. One new `SaveableField(9)` (`DefaultsApplied`, int)
+  on the existing `CompanionProfileData`. Why a marker: "untouched" derived from the levels alone would re-enable
+  Auto every day for a hero the player later set to all-Off on purpose. The marker makes the check run exactly once
+  per hero. Old saves read it as 0, so they are classified by the rule above once. A save written with this field
+  loads in an older build (unknown field ignored). Removing the mod drops the whole profile dictionary exactly as
+  before; the field adds nothing a vanilla load must resolve.
+- **Release note**: "New companions start with automatic equipping and party roles (and development, if irreversible
+  automation is enabled). In old saves, companions you never configured get equipping and party roles on Auto once;
+  development is never switched on automatically there. Automatic party roles only take over vacant roles or roles
+  held by Auto companions: roles you assigned by hand, or that the player hero holds, stay. Known downside: a hero
+  you had deliberately left on Off in an old save is also switched to Auto once; set it back to Off and it stays
+  Off."
+- **Not verified in game** (no rig run in this slice): `companion.auto-equip-daily`
+  (`tests/InGame/CompanionManagementSuite.Scenarios/AutoEquipDailyScenario.cs`) is built, not yet run.
+
 ## Originaltext
 
 > Diese Funktionen übernehmen. Generell kannst du daran sehen dass die ingame dashboards professioneller

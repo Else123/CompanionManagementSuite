@@ -51,10 +51,14 @@ namespace CompanionSuite.PartyRoles
         /// hero's existing roles. The four managed roles must not be counted here: they are being
         /// re-planned, so counting them would double up. May be null.
         /// </param>
+        /// <param name="lockedRoles">
+        /// Roles that must not be proposed at all, e.g. because the player assigned them by hand. May be null.
+        /// </param>
         public IReadOnlyList<RoleAssignment> Assign(
             IReadOnlyList<RoleCandidate> candidates,
             int maxRolesPerHero,
-            IReadOnlyDictionary<string, int> rolesAlreadyHeld = null)
+            IReadOnlyDictionary<string, int> rolesAlreadyHeld = null,
+            ISet<PartySupportRole> lockedRoles = null)
         {
             var result = new List<RoleAssignment>();
             if (candidates == null || candidates.Count == 0)
@@ -67,6 +71,11 @@ namespace CompanionSuite.PartyRoles
             var pairs = new List<RoleAssignment>();
             foreach (PartySupportRole role in AllRoles)
             {
+                if (lockedRoles != null && lockedRoles.Contains(role))
+                {
+                    continue;
+                }
+
                 string skillId = SkillFor(role);
                 foreach (RoleCandidate candidate in candidates)
                 {

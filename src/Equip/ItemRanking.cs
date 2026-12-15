@@ -24,5 +24,23 @@ namespace CompanionSuite.Equip
 
             return string.CompareOrdinal(candidate.ItemId, current.ItemId) < 0;
         }
+
+        /// <summary>
+        /// Whether a chosen item may replace what the hero already wears in the slot. The selectors
+        /// rank by item id only, so "Fine X" worn against plain "X" in the inventory looks like a tie to
+        /// them; here the modifier decides: the same item replaces the worn one only as a strictly better
+        /// variant. A different item was chosen on its merits and always replaces.
+        /// </summary>
+        /// <param name="wornModifierRank">Modifier rank of the worn variant (price multiplier; 1 = unmodified).</param>
+        /// <param name="chosenModifierRank">Modifier rank of the chosen variant.</param>
+        public static bool ReplacesWorn(string wornItemId, float wornModifierRank, string chosenItemId, float chosenModifierRank)
+        {
+            if (!string.Equals(wornItemId, chosenItemId, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return chosenModifierRank > wornModifierRank;
+        }
     }
 }

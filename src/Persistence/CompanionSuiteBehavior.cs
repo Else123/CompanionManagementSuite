@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Config;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using CompanionSuite.Integration;
 using CompanionSuite.Suitability;
+using CompanionSuite.UI;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.Library;
+using TaleWorlds.Localization;
 
 namespace CompanionSuite.Persistence
 {
@@ -17,10 +22,13 @@ namespace CompanionSuite.Persistence
     {
         private Dictionary<Hero, CompanionProfileData> _profiles = new Dictionary<Hero, CompanionProfileData>();
         private readonly CombatArchetypeAdvisor _advisor = new CombatArchetypeAdvisor();
+        private readonly DailyEquipSummary _dailySummary = new DailyEquipSummary();
 
         public override void RegisterEvents()
         {
             CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
+            CampaignEvents.NewCompanionAdded.AddNonSerializedListener(this, OnNewCompanionAdded);
+            CampaignEvents.DailyTickEvent.AddNonSerializedListener(this, OnDailyTick);
         }
 
         public override void SyncData(IDataStore dataStore)
@@ -56,6 +64,127 @@ namespace CompanionSuite.Persistence
                 SuiteLog.Error("session launch", ex);
                 SuiteLog.EndSection("aborted after error");
             }
+        }
+
+        /// <summary>A companion joined the clan: give a never-configured hero the auto defaults right away.</summary>
+        private void OnNewCompanionAdded(Hero companion)
+        {
+            try
+            {
+                SettingsBridge.Apply();
+                EnsureDefaults(companion, AutoDefaultsTrigger.NewCompanion);
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("new companion defaults", ex);
+            }
+        }
+
+        /// <summary>
+        /// Daily tick: catch up the auto defaults for heroes the join hook never saw (old saves, family),
+        /// run one automatic equip pass for the Auto heroes of the main party and show at most one
+        /// summary line for the day. Nothing here opens a window or asks a question.
+        /// </summary>
+        private void OnDailyTick()
+        {
+            try
+            {
+                SettingsBridge.Apply();
+
+                int defaulted = 0;
+                foreach (Hero hero in new List<Hero>(ManagedHeroes()))
+                {
+                    if (EnsureDefaults(hero, AutoDefaultsTrigger.CatchUp))
+                    {
+                        defaulted++;
+                    }
+                }
+
+                if (defaulted > 0)
+                {
+                    SuiteLog.Line("defaults: applied auto defaults to " + defaulted + " hero(es) on the daily tick");
+                }
+
+                // Persist the (hysteresis-damped) suggestions first, so the UI and the gear worn after the
+                // pass below name the same role.
+                RefreshSuggestions();
+
+                AutoEquipService equip = SuiteServices.EquipService;
+                if (equip == null)
+                {
+                    return;
+                }
+
+                var changes = new List<EquipChange>();
+                equip.RunDailyPass(changes);
+
+                int day = (int)CampaignTime.Now.ToDays;
+                foreach (EquipChange change in changes)
+                {
+                    _dailySummary.Record(day, change.HeroName, change.Slots);
+                }
+
+                ShowDailySummary(_dailySummary.TakeReport(day), day);
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("daily tick", ex);
+            }
+        }
+
+        private static void ShowDailySummary(IReadOnlyList<EquipChange> report, int day)
+        {
+            if (report.Count == 0)
+            {
+                return;
+            }
+
+            var entries = new List<string>();
+            foreach (EquipChange change in report)
+            {
+                TextObject entry = change.Slots == 1
+                    ? new TextObject("{=CMS_Auto_DailyEntryOne}{NAME} (1 slot)")
+                    : new TextObject("{=CMS_Auto_DailyEntryMany}{NAME} ({COUNT} slots)")
+                        .SetTextVariable("COUNT", change.Slots);
+                entries.Add(entry.SetTextVariable("NAME", change.HeroName).ToString());
+            }
+
+            var plain = new List<string>();
+            foreach (EquipChange change in report)
+            {
+                plain.Add(change.HeroName + " (" + change.Slots + ")");
+            }
+
+            SuiteLog.Line("equip summary day " + day + " (one chat line): " + string.Join(", ", plain));
+
+            string text = new TextObject("{=CMS_Auto_DailySummary}Companion Suite: Companions re-equipped: {LIST}")
+                .SetTextVariable("LIST", string.Join(", ", entries)).ToString();
+            InformationManager.DisplayMessage(new InformationMessage(text, Colors.Green));
+        }
+
+        /// <summary>
+        /// Considers the auto defaults for one hero (once, see <see cref="AutoDefaults"/>) and stores the
+        /// result. The player hero is never touched. True when defaults were actually applied.
+        /// </summary>
+        public bool EnsureDefaults(Hero hero, AutoDefaultsTrigger trigger)
+        {
+            if (hero == null || hero == Hero.MainHero)
+            {
+                return false;
+            }
+
+            CompanionProfile profile = GetProfile(hero);
+            AutoDefaultsOutcome outcome = AutoDefaults.Apply(profile, trigger, DevelopmentService.AllowIrreversibleAutomation);
+            if (outcome == AutoDefaultsOutcome.AlreadyDone)
+            {
+                return false;
+            }
+
+            SetProfile(hero, profile);
+            SuiteLog.Line("defaults: " + hero.Name + " " + (outcome == AutoDefaultsOutcome.Applied
+                ? "equip=Auto, roles=Auto, development=" + profile.DevelopmentAutomation
+                : "already configured by the player - kept as is"));
+            return outcome == AutoDefaultsOutcome.Applied;
         }
 
         /// <summary>Dump the managed roster and each hero's facet settings - the baseline for review.</summary>
@@ -112,10 +241,43 @@ namespace CompanionSuite.Persistence
             return new CompanionProfile();
         }
 
-        /// <summary>The archetype the suite currently suggests for a hero, with its justification.</summary>
+        /// <summary>
+        /// The archetype the suite currently suggests for a hero, with its justification. An unpinned
+        /// hero keeps its last applied suggestion unless the new one wins clearly (hysteresis), so gear
+        /// does not flip between roles from one day to the next.
+        /// </summary>
         public ArchetypeSuggestion SuggestArchetype(Hero hero)
         {
-            return _advisor.Suggest(new HeroStatsAdapter(hero));
+            CompanionProfile profile = GetProfile(hero);
+            CombatArchetype current = profile.ArchetypeSource == ValueSource.ManualOverride
+                ? CombatArchetype.Undefined
+                : profile.Archetype;
+            return _advisor.Suggest(new HeroStatsAdapter(hero), current);
+        }
+
+        /// <summary>
+        /// Suggests an archetype (with hysteresis) and stores it as the hero's applied suggestion, unless
+        /// the player pinned one. Returns the suggestion.
+        /// </summary>
+        public ArchetypeSuggestion ApplySuggestion(Hero hero)
+        {
+            ArchetypeSuggestion suggestion = SuggestArchetype(hero);
+            CompanionProfile profile = GetProfile(hero);
+            profile.ApplySuggestedArchetype(suggestion.Archetype);
+            SetProfile(hero, profile);
+            return suggestion;
+        }
+
+        /// <summary>Whether a profile is stored for the hero (GetProfile also answers for heroes without one).</summary>
+        public bool HasProfile(Hero hero)
+        {
+            return hero != null && _profiles.ContainsKey(hero);
+        }
+
+        /// <summary>Drops a hero's stored profile (used by the in-game test rig to clean up a hired hero).</summary>
+        public bool RemoveProfile(Hero hero)
+        {
+            return hero != null && _profiles.Remove(hero);
         }
 
         public void SetProfile(Hero hero, CompanionProfile profile)
@@ -159,9 +321,7 @@ namespace CompanionSuite.Persistence
         {
             foreach (Hero hero in ManagedHeroes())
             {
-                CompanionProfile profile = GetProfile(hero);
-                profile.ApplySuggestedArchetype(_advisor.Suggest(new HeroStatsAdapter(hero)).Archetype);
-                SetProfile(hero, profile);
+                ApplySuggestion(hero);
             }
         }
     }

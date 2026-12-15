@@ -91,7 +91,7 @@ namespace CompanionManagementSuite.Scenarios
                 DevelopmentService.AllowIrreversibleAutomation = true;
 
                 allowance.RemoveAccount(leader);
-                behavior.SetProfile(leader, new CompanionProfile());
+                behavior.SetProfile(leader, new CompanionProfile { DefaultsApplied = true });
                 AllowanceAccount existing;
                 bool noAccount = !allowance.TryGetAccount(leader, out existing);
                 ctx.Check("setup.no-account", noAccount, "leader starts without an allowance account", noAccount ? "none" : "account exists");
@@ -175,7 +175,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 // ---- window: steppers and toggle through the live VM.
                 allowance.RemoveAccount(leader);
-                behavior.SetProfile(leader, new CompanionProfile());
+                behavior.SetProfile(leader, new CompanionProfile { DefaultsApplied = true });
 
                 var win = new Opened();
                 foreach (ScenarioStep step in OpenWindow(leader, win))
@@ -348,7 +348,7 @@ namespace CompanionManagementSuite.Scenarios
                 DevelopmentService.AllowIrreversibleAutomation = oldIrreversible;
 
                 allowance.RemoveAccount(leader);
-                behavior.SetProfile(leader, new CompanionProfile());
+                behavior.SetProfile(leader, new CompanionProfile { DefaultsApplied = true });
 
                 MobileParty leaderParty = leader.PartyBelongedTo;
                 if (leaderParty != null && leaderParty != MobileParty.MainParty)

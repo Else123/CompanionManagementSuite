@@ -29,6 +29,13 @@ namespace CompanionSuite.Core
         public TaskAssignmentKind TaskAssignment { get; set; } = TaskAssignmentKind.None;
 
         /// <summary>
+        /// Set once the auto defaults were considered for this hero (applied, or skipped because the
+        /// player had already touched the profile), so a later all-Off profile is not mistaken for a
+        /// never-touched one and silently switched back on. See <see cref="AutoDefaults"/>.
+        /// </summary>
+        public bool DefaultsApplied { get; set; }
+
+        /// <summary>
         /// Reconstruct a profile from persisted values, including the pinned-source state.
         /// Used by the persistence layer to rehydrate a saved profile without re-running suggestions.
         /// </summary>
@@ -39,7 +46,8 @@ namespace CompanionSuite.Core
             AutomationLevel developmentAutomation,
             AutomationLevel partyRoleAutomation,
             AutomationLevel taskAutomation,
-            TaskAssignmentKind taskAssignment)
+            TaskAssignmentKind taskAssignment,
+            bool defaultsApplied = false)
         {
             return new CompanionProfile
             {
@@ -50,6 +58,7 @@ namespace CompanionSuite.Core
                 PartyRoleAutomation = partyRoleAutomation,
                 TaskAutomation = taskAutomation,
                 TaskAssignment = taskAssignment,
+                DefaultsApplied = defaultsApplied,
             };
         }
 

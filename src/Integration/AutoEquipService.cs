@@ -66,7 +66,7 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
-                    changed += EquipWithProfile(hero, profile);
+                    changed += EquipWithProfile(hero, profile, "inventory");
                 }
 
                 SuiteLog.Line("heroes not opted into auto-equip: " + skippedNotAuto
@@ -74,6 +74,50 @@ namespace CompanionSuite.Integration
                         ? " (turn it on per hero via Alt+A -> hero -> Auto-equip)"
                         : string.Empty));
                 return changed;
+            });
+        }
+
+        /// <summary>
+        /// Daily pass: one equip pass for every Auto hero travelling with the main party, on the same
+        /// rules as the inventory-open pass (never the player hero, never locked items, never a
+        /// downgrade). Reports each hero's changed slots in <paramref name="changes"/> for the day's
+        /// single summary line; no UI of its own.
+        /// </summary>
+        public int RunDailyPass(List<EquipChange> changes)
+        {
+            if (Campaign.Current == null)
+            {
+                return 0;
+            }
+
+            return Guarded("automatic equip pass (daily)", () =>
+            {
+                int total = 0;
+                int checkedHeroes = 0;
+                foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
+                {
+                    if (hero == Hero.MainHero || !HeroEligibility.IsInMainParty(hero))
+                    {
+                        continue;
+                    }
+
+                    CompanionProfile profile = _behavior.GetProfile(hero);
+                    if (profile.EquipAutomation != AutomationLevel.Auto)
+                    {
+                        continue;
+                    }
+
+                    checkedHeroes++;
+                    int changed = EquipWithProfile(hero, profile, "daily");
+                    if (changed > 0)
+                    {
+                        total += changed;
+                        changes.Add(new EquipChange(hero.Name.ToString(), changed));
+                    }
+                }
+
+                SuiteLog.Line("equip daily: " + checkedHeroes + " hero(es) checked, " + total + " slot(s) changed");
+                return total;
             });
         }
 
@@ -101,7 +145,7 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            return Guarded("manual equip: " + hero.Name, () => EquipWithProfile(hero, _behavior.GetProfile(hero)));
+            return Guarded("manual equip: " + hero.Name, () => EquipWithProfile(hero, _behavior.GetProfile(hero), "manual"));
         }
 
         /// <summary>
@@ -123,7 +167,7 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
-                    changed += EquipWithProfile(hero, _behavior.GetProfile(hero));
+                    changed += EquipWithProfile(hero, _behavior.GetProfile(hero), "manual");
                 }
 
                 if (skippedAway > 0)
@@ -156,15 +200,16 @@ namespace CompanionSuite.Integration
             }
         }
 
-        private int EquipWithProfile(Hero hero, CompanionProfile profile)
+        private int EquipWithProfile(Hero hero, CompanionProfile profile, string trigger)
         {
             CombatArchetype archetype = profile.Archetype;
-            string source = profile.ArchetypeSource == ValueSource.ManualOverride ? "manual override" : "suggested";
-            if (archetype == CombatArchetype.Undefined)
+            string source = "pinned";
+            if (profile.ArchetypeSource != ValueSource.ManualOverride || archetype == CombatArchetype.Undefined)
             {
-                // Nothing pinned yet: fall back to the live suggestion so a fresh companion still
-                // gets sensible gear instead of being skipped.
-                ArchetypeSuggestion suggestion = _behavior.SuggestArchetype(hero);
+                // Not pinned by the player: follow the live suggestion (skills change), and give a hero
+                // without any weapon skill a fallback role instead of skipping them.
+                ArchetypeSuggestion suggestion = ArchetypeFallback.Resolve(
+                    _behavior.ApplySuggestion(hero), new HeroStatsAdapter(hero));
                 archetype = suggestion.Archetype;
                 source = "live suggestion (" + suggestion.Reason + ")";
             }
@@ -172,7 +217,7 @@ namespace CompanionSuite.Integration
             SuiteLog.Line(hero.Name + ": archetype " + archetype + " from " + source
                 + ", equip automation " + profile.EquipAutomation);
 
-            return _applier.EquipHero(hero, archetype);
+            return _applier.EquipHero(hero, archetype, trigger);
         }
     }
 }

@@ -32,6 +32,8 @@
     <Compile Include="..\..\src\Shopping\*.cs" LinkBase="Shopping" />
     <Compile Include="..\..\src\Muster\*.cs" LinkBase="Muster" />
     <Compile Include="..\..\src\Trips\*.cs" LinkBase="Trips" />
+    <!-- Save-data mapping only: the rest of Persistence needs the game. SaveableFieldAttribute is stubbed in the tests. -->
+    <Compile Include="..\..\src\Persistence\CompanionProfileData.cs" Link="Persistence\CompanionProfileData.cs" />
     <!-- Only the engine-free part of UI: the rest of that folder talks to TaleWorlds/UIExtenderEx. -->
     <Compile Include="..\..\src\UI\RoleBadge.cs" Link="UI\RoleBadge.cs" />
   </ItemGroup>

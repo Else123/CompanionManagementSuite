@@ -21,6 +21,9 @@ namespace CompanionSuite.Persistence
         [SaveableField(7)] public int TaskAutomation;
         [SaveableField(8)] public int TaskAssignment;
 
+        /// <summary>1 once the auto defaults were considered for this hero; absent (0) in saves from before.</summary>
+        [SaveableField(9)] public int DefaultsApplied;
+
         public CompanionProfileData()
         {
             Version = CurrentVersion;
@@ -38,6 +41,7 @@ namespace CompanionSuite.Persistence
                 PartyRoleAutomation = (int)profile.PartyRoleAutomation,
                 TaskAutomation = (int)profile.TaskAutomation,
                 TaskAssignment = (int)profile.TaskAssignment,
+                DefaultsApplied = profile.DefaultsApplied ? 1 : 0,
             };
         }
 
@@ -50,7 +54,8 @@ namespace CompanionSuite.Persistence
                 (AutomationLevel)DevelopmentAutomation,
                 (AutomationLevel)PartyRoleAutomation,
                 (AutomationLevel)TaskAutomation,
-                (TaskAssignmentKind)TaskAssignment);
+                (TaskAssignmentKind)TaskAssignment,
+                DefaultsApplied != 0);
         }
     }
 }
