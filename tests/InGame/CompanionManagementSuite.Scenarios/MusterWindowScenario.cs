@@ -504,7 +504,7 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 // roster entry: CanMuster only for own-party leaders.
-                var roster = new RosterVM(() => { }, null, null);
+                var roster = new RosterVM(() => { }, null, null, null);
                 RosterItemVM leaderRow = roster.Heroes.FirstOrDefault(h => h.Hero == leader);
                 RosterItemVM companionRow = roster.Heroes.FirstOrDefault(h => h.Hero == companion);
                 ctx.Check("roster.can-muster", leaderRow != null && companionRow != null && leaderRow.CanMuster && !companionRow.CanMuster,

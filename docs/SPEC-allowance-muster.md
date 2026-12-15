@@ -233,7 +233,7 @@ In:
 
 Out of scope:
 - Main-party troops; party support roles in companion parties (D5); caravans and garrisons.
-- Translations (D15); restyling the existing Alt+A roster screen (follow-up).
+- Translations (D15); restyling the existing Alt+A roster screen (follow-up; done 2026-12-15 with the Alt+A fix Q1).
 - Re-equipping AI lords of other clans (SPEC.md domain 5 remains life-event only).
 - Ships/fleets (NavalDLC) as purchasable equipment.
 - Size note: this exceeds the ~10-file guideline. It is split into five slices; each slice is its own
@@ -399,6 +399,27 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
   20261215-123215-d6ef `-Suite CS` 9/9 Passed incl. `companion.autonomous-setup`. Review + two fix rounds
   (stepper clamp, zero default, Clan panel refresh via a weak listener registry, atomic SetAutonomous, German layout,
   confirmation guard). Not provable in the rig: the confirmation inquiry itself, visuals and German layout (the maintainer).
+- Alt+A fix (Q1, T-0622 V3) done 2026-12-15 (commits 6c64f5c, a3917cd, 4c5d82e; main fast-forwarded to 4c5d82e):
+  root cause: sprite `BlankWhiteSquare9` does not exist in 1.5.7 (real name `BlankWhiteSquare_9`), so the window had
+  no background or buttons. The roster prefab is rebuilt on the native popup recipe (canvas, gradient, divider,
+  frame_9, Popup close button, footer Done button, Clan item tuples, native scrollbar) - this also closes the D12
+  restyle follow-up. The player is left out of the rows (own "Your character" entry follows as Q1b), empty text when
+  the clan has no companions, role labels keyed (`CMS_Setup_Arch*`, "No role"), the two startup chat lines removed,
+  open failures name the log path. Prevention: unit test `PrefabAssetNamesTests` checks every sprite and brush name
+  in the prefabs against the game files (fail-before: 5x `BlankWhiteSquare9`). 459 unit tests green; rig job
+  20261215-151110-64be `-Suite CS` 10/10 Passed incl. new `companion.roster-window` (37 checks: native canvas/frame
+  sprites resolved, empty and row state, Muster button, Alt+A toggle, cleanup) with screenshots
+  `companion.roster-window__roster-empty.png` and `__roster-rows.png`. Not deployed yet (the maintainer plays).
+- Q1b "Your character" done 2026-12-15 (commits 6d586bd, 3dd55b9, 5ae7255, 9591774; main fast-forwarded to 9591774):
+  header row above the companion rows (name + one status line); click switches the list area of the Alt+A window to a
+  native detail block (title, status, "Open character screen", "Back"; Esc = Back) - no inquiry popup (T-0622 V3,
+  PRINZIPIEN). "Open character screen" closes the window and pushes vanilla `CharacterDeveloperState` only from the map,
+  else a localized message. The status text is built in one place (`RosterVM.BuildPlayerStatusText`); T-0630 adds the
+  player's armor auto-equip state there. Body offsets derive from the `Clan.Item.Tuple` height (`Additive`). Also synced
+  `docs/design/PRINZIPIEN.md` from the workspace source. 459 unit tests green; rig job 20261215-153630-c877 `-Suite CS`
+  10/10 Passed, roster-window 52 checks incl. detail, back, character screen push/pop and no-overlap checks; screenshot
+  `companion.roster-window__roster-player.png`. Two review rounds. Known test gap: Esc is not driven in the rig (no fake
+  input); it calls the same VM command as "Back". Not deployed yet.
 - Welle 4: [ ] #17 [ ] #18 [ ] #19 [ ] #20
 - AC: see above
 - Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`
@@ -409,4 +430,4 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
   hidden with the wage block -> bind own `IsVisible`. Native brushes: `Clan.Party.Wage.Text`, `Clan.Subtitle.Text`,
   `SPClan.Slider.*`, `SPOptions.Checkbox.*`, sprites `Clan\divider_mid`, `General\Icons\Coin@2x`.
   Decompile notes from 2026-12-14 (three read-only research runs); follow-up idea: restyle the
-  Alt+A roster screen to the same native look (D12).
+  Alt+A roster screen to the same native look (D12) - done 2026-12-15 with the Alt+A fix (Q1).

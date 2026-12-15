@@ -117,7 +117,6 @@
     <string id="CMS_Trip_McmMaxDays" text="Längste Reisedauer (Tage)" />
     <string id="CMS_Trip_McmMaxDaysHint" text="Eine Reise, die ihre Stadt nach so vielen Tagen nicht erreicht hat, wird abgebrochen." />
     <!-- General and automatic features (converted from the older keys) -->
-    <string id="CMS_General_Startup" text="Companion Management Suite geladen. Drücke Alt+A auf der Karte, um Gefährten zu verwalten." />
     <string id="CMS_Auto_Roles" text="Companion Suite: {COUNT} Gruppenrolle(n) neu vergeben." />
     <string id="CMS_Auto_Develop" text="Companion Suite: {COUNT} Entwicklungsänderung(en)." />
     <string id="CMS_Auto_Equipped" text="Companion Suite: {COUNT} Ausrüstungsplätze aktualisiert." />
@@ -169,7 +168,7 @@
     <string id="CMS_Setup_ArchCavalry" text="Kavallerie" />
     <string id="CMS_Setup_ArchHorseArcher" text="Berittener Bogenschütze" />
     <string id="CMS_Setup_ArchSkirmisher" text="Plänkler" />
-    <string id="CMS_Setup_ArchUndefined" text="Unbestimmt" />
+    <string id="CMS_Setup_ArchUndefined" text="Keine Rolle" />
     <string id="CMS_Setup_DevOff" text="Aus" />
     <string id="CMS_Setup_DevSuggest" text="Vorschlag" />
     <string id="CMS_Setup_DevAuto" text="Automatisch" />
@@ -183,5 +182,23 @@
     <string id="CMS_Setup_ConfirmNo" text="Abbrechen" />
     <string id="CMS_Setup_MsgFailed" text="Autonom konnte für {LEADER} nicht geändert werden." />
     <string id="CMS_Setup_MsgStepFailed" text="Die Einstellung von {LEADER} konnte nicht geändert werden." />
+    <!-- Roster window (Alt+A) -->
+    <string id="CMS_Roster_Title" text="Gefährten" />
+    <string id="CMS_Roster_Subtitle" text="Wähle einen Gefährten oder ein Familienmitglied zur Verwaltung." />
+    <string id="CMS_Roster_Empty" text="Noch keine Gefährten - wirb einen in einer Taverne an" />
+    <string id="CMS_Roster_NoCampaign" text="Keine Kampagne geladen." />
+    <string id="CMS_Roster_MsgOpenFailed" text="Das Gefährtenfenster konnte nicht geöffnet werden. Siehe Mod-Protokoll: {PATH}" />
+    <string id="CMS_Roster_Close" text="Schließen" />
+    <string id="CMS_Roster_PlayerLabel" text="Deine Figur" />
+    <string id="CMS_Roster_PlayerStatus" text="von dir gesteuert - die Suite ändert deine Figur nie" />
+    <string id="CMS_Roster_PlayerDetailTitle" text="Deine Figur: {NAME}" />
+    <string id="CMS_Roster_PlayerOpenScreen" text="Charakterbildschirm öffnen" />
+    <string id="CMS_Roster_PlayerBack" text="Zurück" />
+    <string id="CMS_Roster_MsgCharacterScreenFailed" text="Der Charakterbildschirm konnte jetzt nicht geöffnet werden." />
+    <string id="CMS_Roster_RolePinned" text="{ROLE} (festgelegt)" />
+    <string id="CMS_Roster_EquipAuto" text="Auto-Ausrüstung" />
+    <string id="CMS_Roster_EquipManual" text="manuell" />
+    <string id="CMS_Roster_DevSuggest" text="Entwicklung: Vorschlag" />
+    <string id="CMS_Roster_DevAuto" text="Entwicklung: automatisch" />
   </strings>
 </base>

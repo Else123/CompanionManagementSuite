@@ -58,6 +58,10 @@
       <HintPath>$(McmBinPath)\MCMv5.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="System.Numerics.Vectors">
+      <HintPath>$(BannerlordBinPath)\System.Numerics.Vectors.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="TaleWorlds.CampaignSystem">
       <HintPath>$(BannerlordBinPath)\TaleWorlds.CampaignSystem.dll</HintPath>
       <Private>False</Private>
@@ -68,6 +72,10 @@
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI">
       <HintPath>$(BannerlordBinPath)\TaleWorlds.GauntletUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="TaleWorlds.TwoDimension">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.TwoDimension.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Engine.GauntletUI">
@@ -124,6 +132,7 @@
     <Compile Include="ShoppingTripScenario.cs" />
     <Compile Include="MusterWindowScenario.cs" />
     <Compile Include="AutonomousSetupScenario.cs" />
+    <Compile Include="RosterWindowScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

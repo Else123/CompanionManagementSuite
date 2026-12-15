@@ -1,122 +1,167 @@
 <Prefab>
+  <!--
+    Companion roster (Alt+A). Native look only (PRINZIPIEN section 1): the same popup recipe as the Muster
+    window (canvas + gradient + divider + frame_9 + Popup.CloseButton, footer Done button) and the Clan screen
+    row tuple (Clan.Item.Tuple, sprite category ui_clan, loaded by RosterGauntletScreen). No own colours, no font
+    overrides. An earlier version used a sprite name that does not exist in the game (BlankWhiteSquare9, the real
+    one is BlankWhiteSquare_9): every plain panel then rendered as nothing and only the text was visible.
+    Every visible string comes from RosterVM / RosterItemVM (keyed TextObjects). Binding context: RosterVM.
+  -->
+  <Constants>
+    <Constant Name="Footer.Done.Width" BrushLayer="Default" BrushName="Standard.DialogCloseButtons.DoneButton" BrushValueType="Width" />
+    <Constant Name="Footer.Done.Height" BrushLayer="Default" BrushName="Standard.DialogCloseButtons.DoneButton" BrushValueType="Height" />
+    <Constant Name="Clan.Item.Tuple.Height" BrushLayer="Default" BrushName="Clan.Item.Tuple" BrushValueType="Height" />
+    <!--Space the "Your character" row takes at the top of the body: the native tuple height plus a gap (Additive), so it
+        follows the brush; the empty text sits lower. The row is hidden while the detail block is open.-->
+    <Constant Name="Body.List.Top" BrushLayer="Default" BrushName="Clan.Item.Tuple" BrushValueType="Height" Additive="13" />
+    <Constant Name="Body.Empty.Top" BrushLayer="Default" BrushName="Clan.Item.Tuple" BrushValueType="Height" Additive="53" />
+  </Constants>
   <Window>
-
-    <!--
-      Companion roster. Deliberately plain for a first custom screen: a dimmed backdrop, a panel,
-      a scrolling list of heroes and a close button. Styling comes once the layout is confirmed to
-      render at all - a prefab that fails silently is much easier to diagnose when it is small.
-    -->
-    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-            Sprite="BlankWhiteSquare9" Color="#000000FF" AlphaFactor="0.65">
+    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
       <Children>
 
-        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                SuggestedWidth="1060" SuggestedHeight="700"
-                HorizontalAlignment="Center" VerticalAlignment="Center"
-                Sprite="BlankWhiteSquare9" Color="#1B1712FF">
+        <Widget Id="RosterContainer" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="1200" SuggestedHeight="860" HorizontalAlignment="Center" VerticalAlignment="Center">
           <Children>
 
-            <RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
-                            SuggestedHeight="50" HorizontalAlignment="Center" MarginTop="18"
-                            Text="@TitleText" Brush.FontSize="34" Brush.GlobalColor="#E8D5A9FF" />
-
-            <RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
-                            SuggestedHeight="30" HorizontalAlignment="Center" MarginTop="62"
-                            Text="@SubtitleText" Brush.FontSize="20" Brush.GlobalColor="#A89A83FF" />
-
-            <ScrollablePanel WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                             SuggestedWidth="1000" SuggestedHeight="530"
-                             HorizontalAlignment="Center" VerticalAlignment="Top" MarginTop="100"
-                             AutoHideScrollBars="true"
-                             ClipRect="ClipRect" InnerPanel="ClipRect\HeroList"
-                             VerticalScrollbar="..\RosterScrollbar\Scrollbar">
+            <!--Contents, inset so the close button can overhang the corner-->
+            <Widget Id="RosterContent" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="35" MarginRight="35">
               <Children>
-                <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-                        ClipContents="true">
+
+                <ImageWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="StdAssets\Popup\canvas" />
+                <ImageWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="StdAssets\Popup\canvas_gradient" />
+
+                <!--Title, divider, one-line context-->
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="65" MarginTop="5" Brush="Popup.Title.Text" Text="@TitleText" />
+                <ImageWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" MarginTop="65" MarginLeft="-10" MarginRight="-10" Sprite="StdAssets\Popup\divider" />
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="92" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@SubtitleText" />
+
+                <!--Body-->
+                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="128" MarginBottom="100" MarginLeft="30" MarginRight="30">
                   <Children>
 
-                    <ListPanel Id="HeroList" DataSource="{Heroes}"
-                               WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren"
-                               LayoutImp.LayoutMethod="VerticalTopToBottom">
-                      <ItemTemplate>
-
-                        <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
-                                      SuggestedHeight="54" MarginBottom="4"
-                                      Sprite="BlankWhiteSquare9" Color="#2A241CFF"
-                                      Command.Click="ExecuteSelect">
+                    <!--"Your character": the player is no companion, so he gets his own row above the list; opens the vanilla character screen-->
+                    <ButtonWidget Id="PlayerRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="!Clan.Item.Tuple.Height" MarginRight="26" IsVisible="@ShowPlayerRow" Brush="Clan.Item.Tuple" Command.Click="ExecuteSelectPlayer" UpdateChildrenStates="true">
+                      <Children>
+                        <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
                           <Children>
-
-                            <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
-                                            SuggestedWidth="300" HorizontalAlignment="Left"
-                                            MarginLeft="16" Text="@NameText"
-                                            Brush.FontSize="22" Brush.GlobalColor="#E8D5A9FF" />
-
-                            <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
-                                            SuggestedWidth="210" HorizontalAlignment="Left"
-                                            MarginLeft="330" Text="@RoleText"
-                                            Brush.FontSize="20" Brush.GlobalColor="#C8A96AFF" />
-
-                            <RichTextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
-                                            SuggestedWidth="290" HorizontalAlignment="Left"
-                                            MarginLeft="550" Text="@StatusText"
-                                            Brush.FontSize="18" Brush.GlobalColor="#8E836EFF" />
-
-                            <!--Per-leader Muster window; only for heroes who lead an own party-->
-                            <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                                          SuggestedWidth="140" SuggestedHeight="44"
-                                          HorizontalAlignment="Right" VerticalAlignment="Center" MarginRight="10"
-                                          Brush="ButtonBrush1" IsVisible="@CanMuster" Command.Click="ExecuteMuster">
-                              <Children>
-                                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-                                            MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@MusterText" />
-                                <HintWidget DataSource="{MusterHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-                                            Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
-                              </Children>
-                            </ButtonWidget>
-
+                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="180" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerLabelText" />
+                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="260" MarginLeft="14" Brush="Clan.Tuple.Name.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerNameText" />
+                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="14" MarginRight="16" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerStatusText" />
                           </Children>
-                        </ButtonWidget>
+                        </ListPanel>
+                      </Children>
+                    </ButtonWidget>
 
-                      </ItemTemplate>
-                    </ListPanel>
+                    <!--Player detail, in place of the list: what the suite does for the player, a shortcut to the vanilla character screen, back-->
+                    <Widget Id="PlayerDetail" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@IsPlayerDetailOpen">
+                      <Children>
+                        <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginLeft="20" MarginRight="20" StackLayout.LayoutMethod="VerticalTopToBottom">
+                          <Children>
+                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Tuple.Name.Text" Text="@PlayerDetailTitle" />
+                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="16" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PlayerStatusText" />
+                            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="30" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                              <Children>
+                                <ButtonWidget Id="PlayerOpenScreenButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="340" SuggestedHeight="44" Brush="ButtonBrush1" Command.Click="ExecuteOpenCharacterScreen" UpdateChildrenStates="true">
+                                  <Children>
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@PlayerOpenScreenText" />
+                                  </Children>
+                                </ButtonWidget>
+                                <ButtonWidget Id="PlayerBackButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="44" MarginLeft="16" Brush="ButtonBrush1" Command.Click="ExecuteBackToList" UpdateChildrenStates="true">
+                                  <Children>
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@PlayerBackText" />
+                                  </Children>
+                                </ButtonWidget>
+                              </Children>
+                            </ListPanel>
+                          </Children>
+                        </ListPanel>
+                      </Children>
+                    </Widget>
+
+                    <!--Empty state: no companion in the clan yet-->
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="!Body.Empty.Top" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@ShowEmpty" Text="@EmptyText" />
+
+                    <!--Hero table-->
+                    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="!Body.List.Top" IsVisible="@ShowRows">
+                      <Children>
+                        <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroList" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
+                          <Children>
+                            <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true">
+                              <Children>
+
+                                <ListPanel Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                  <ItemTemplate>
+
+                                    <!--One hero row; the whole row opens the role editor-->
+                                    <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="!Clan.Item.Tuple.Height" MarginBottom="6" Brush="Clan.Item.Tuple" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
+                                      <Children>
+
+                                        <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="260" Brush="Clan.Tuple.Name.Text" Brush.TextVerticalAlignment="Center" Text="@NameText" />
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="230" MarginLeft="14" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@RoleText" />
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="330" MarginLeft="14" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@StatusText" />
+                                          </Children>
+                                        </ListPanel>
+
+                                        <!--Per-leader Muster window; only for heroes who lead an own party-->
+                                        <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="44" HorizontalAlignment="Right" VerticalAlignment="Center" MarginRight="16" Brush="ButtonBrush1" IsVisible="@CanMuster" Command.Click="ExecuteMuster" UpdateChildrenStates="true">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@MusterText" />
+                                            <HintWidget DataSource="{MusterHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+                                          </Children>
+                                        </ButtonWidget>
+
+                                      </Children>
+                                    </ButtonWidget>
+
+                                  </ItemTemplate>
+                                </ListPanel>
+
+                              </Children>
+                            </Widget>
+                          </Children>
+                        </ScrollablePanel>
+
+                        <Widget Id="HeroScrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="20" HorizontalAlignment="Right">
+                          <Children>
+                            <ScrollbarWidget Id="Scrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="20" HorizontalAlignment="Center" AlignmentAxis="Vertical" MinValue="0" MaxValue="100" Handle="ScrollbarHandle" Sprite="scrollbar_9">
+                              <Children>
+                                <Widget Id="ScrollbarHandle" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" MinHeight="15" SuggestedWidth="20" HorizontalAlignment="Center" VerticalAlignment="Top" Sprite="scroll_button_9" />
+                              </Children>
+                            </ScrollbarWidget>
+                          </Children>
+                        </Widget>
+                      </Children>
+                    </Widget>
 
                   </Children>
                 </Widget>
-              </Children>
-            </ScrollablePanel>
 
-            <Widget Id="RosterScrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                    SuggestedWidth="8" SuggestedHeight="530"
-                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                    MarginTop="100" MarginRight="16">
-              <Children>
-                <ScrollbarWidget Id="Scrollbar" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-                                 AlignmentAxis="Vertical" Handle="Handle">
+                <!--Footer: the one primary button-->
+                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" VerticalAlignment="Bottom" MarginBottom="10" StackLayout.LayoutMethod="HorizontalLeftToRight">
                   <Children>
-                    <Widget Id="Handle" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed"
-                            SuggestedHeight="40" Sprite="BlankWhiteSquare9" Color="#6B5F4CFF" />
+                    <ButtonWidget Id="RosterCloseFooter" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="!Footer.Done.Width" SuggestedHeight="!Footer.Done.Height" Brush="Standard.DialogCloseButtons.DoneButton" Command.Click="ExecuteClose" UpdateChildrenStates="true">
+                      <Children>
+                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MaxWidth="200" MarginTop="20" MarginBottom="20" HorizontalAlignment="Center" VerticalAlignment="Center" PositionYOffset="13" Brush="Standard.DialogCloseButtons.ButtonText" Text="@CloseText" />
+                      </Children>
+                    </ButtonWidget>
                   </Children>
-                </ScrollbarWidget>
+                </ListPanel>
+
+                <!--Frame last so it draws over the content edges-->
+                <ImageWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="-20" MarginTop="-20" MarginRight="-20" MarginBottom="-20" Sprite="frame_9" />
+
               </Children>
             </Widget>
 
-            <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-                          SuggestedWidth="180" SuggestedHeight="44"
-                          HorizontalAlignment="Center" VerticalAlignment="Bottom" MarginBottom="18"
-                          Sprite="BlankWhiteSquare9" Color="#3A3226FF"
-                          Command.Click="ExecuteClose">
-              <Children>
-                <RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Text="@CloseText" Brush.FontSize="22" Brush.GlobalColor="#E8D5A9FF" />
-              </Children>
-            </ButtonWidget>
+            <!--Corner close button-->
+            <ButtonWidget Id="RosterCloseButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="70" SuggestedHeight="70" HorizontalAlignment="Right" VerticalAlignment="Top" Brush="Popup.CloseButton" Command.Click="ExecuteClose" />
 
           </Children>
         </Widget>
 
       </Children>
     </Widget>
-
   </Window>
 </Prefab>

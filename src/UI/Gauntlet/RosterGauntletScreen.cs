@@ -1,10 +1,14 @@
 using CompanionSuite.Diagnostics;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.Core;
 using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.InputSystem;
 using TaleWorlds.Library;
+using TaleWorlds.Localization;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.ScreenSystem;
+using TaleWorlds.TwoDimension;
 
 namespace CompanionSuite.UI.Gauntlet
 {
@@ -15,48 +19,120 @@ namespace CompanionSuite.UI.Gauntlet
     /// </summary>
     public sealed class RosterGauntletScreen : ScreenBase
     {
+        // The hero rows use the Clan screen tuple sprite (Clan.Item.Tuple), which lives in this category.
+        private const string ClanSpriteCategory = "ui_clan";
+
         private GauntletLayer _layer;
         private RosterVM _dataSource;
+        private SpriteCategory _clanCategory;
+        private bool _loadedClanCategory;
+        private bool _layerAdded;
+        private bool _failed;
 
-        /// <summary>Open the roster, unless it is already on top.</summary>
+        /// <summary>True once the movie is on a layer; a screen that is not has nothing to show and must not block the hotkey.</summary>
+        private bool IsHealthy
+        {
+            get { return _layerAdded && !_failed; }
+        }
+
+        /// <summary>
+        /// Open the roster. Pressing the hotkey again while it is on top closes it. Never throws: a failure is
+        /// logged, the player is told and no half-built window stays on the screen stack.
+        /// </summary>
         public static void Open()
         {
-            if (Campaign.Current == null || ScreenManager.TopScreen is RosterGauntletScreen
-                || ScreenManager.TopScreen is MusterGauntletScreen)
+            if (Campaign.Current == null || ScreenManager.TopScreen is MusterGauntletScreen)
             {
                 return;
             }
 
-            SuiteLog.Line("opening companion roster screen");
-            ScreenManager.PushScreen(new RosterGauntletScreen());
+            var top = ScreenManager.TopScreen as RosterGauntletScreen;
+            if (top != null)
+            {
+                if (top.IsHealthy)
+                {
+                    top.Close();
+                    return;
+                }
+
+                // Stale invisible screen (the movie never made it onto a layer): drop it and open a fresh one.
+                SuiteLog.Line("dropping stale roster screen");
+                top.Close();
+            }
+
+            try
+            {
+                SuiteLog.Line("opening companion roster screen");
+                ScreenManager.PushScreen(new RosterGauntletScreen());
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("roster screen open", ex);
+                ReportOpenFailure();
+                (ScreenManager.TopScreen as RosterGauntletScreen)?.Close();
+            }
         }
 
         protected override void OnInitialize()
         {
             base.OnInitialize();
 
-            _dataSource = new RosterVM(Close, OnHeroSelected, OnMusterSelected);
+            try
+            {
+                // The category is shared with the Clan screen and not reference counted: only unload what this
+                // screen loaded itself, or the Clan screen underneath would lose its sprites.
+                _clanCategory = UIResourceManager.GetSpriteCategory(ClanSpriteCategory);
+                if (_clanCategory != null && !_clanCategory.IsLoaded)
+                {
+                    _clanCategory = UIResourceManager.LoadSpriteCategory(ClanSpriteCategory);
+                    _loadedClanCategory = true;
+                }
 
-            _layer = new GauntletLayer("GauntletLayer", 4000, false);
-            _layer.LoadMovie("CompanionSuiteRoster", _dataSource);
+                _dataSource = new RosterVM(Close, OnHeroSelected, OnMusterSelected, OpenCharacterScreen);
 
-            // Without the generic panel category the Escape key is not delivered as a hotkey, and the
-            // screen could only be left through the button.
-            _layer.Input.RegisterHotKeyCategory(HotKeyManager.GetCategory("GenericPanelGameKeyCategory"));
-            _layer.InputRestrictions.SetInputRestrictions(true, InputUsageMask.All);
-            _layer.IsFocusLayer = true;
+                _layer = new GauntletLayer("GauntletLayer", 4000, false);
+                _layer.LoadMovie("CompanionSuiteRoster", _dataSource);
 
-            AddLayer(_layer);
-            ScreenManager.TrySetFocus(_layer);
+                // Without the generic panel category the Escape key is not delivered as a hotkey, and the
+                // screen could only be left through the button.
+                _layer.Input.RegisterHotKeyCategory(HotKeyManager.GetCategory("GenericPanelGameKeyCategory"));
+                _layer.InputRestrictions.SetInputRestrictions(true, InputUsageMask.All);
+                _layer.IsFocusLayer = true;
+
+                AddLayer(_layer);
+                _layerAdded = true;
+                ScreenManager.TrySetFocus(_layer);
+            }
+            catch (System.Exception ex)
+            {
+                // Popping from inside the push is not safe: the first frame tick closes the screen, OnFinalize cleans up.
+                SuiteLog.Error("roster screen init", ex);
+                _failed = true;
+                ReportOpenFailure();
+            }
         }
 
         protected override void OnFrameTick(float dt)
         {
             base.OnFrameTick(dt);
 
-            if (_layer != null && _layer.Input.IsHotKeyReleased("Exit"))
+            if (_failed)
             {
                 Close();
+                return;
+            }
+
+            if (_layer != null && _layer.Input.IsHotKeyReleased("Exit"))
+            {
+                // With the player detail open, Esc steps back to the list; the window closes on the next press.
+                if (_dataSource != null && _dataSource.IsPlayerDetailOpen)
+                {
+                    _dataSource.ExecuteBackToList();
+                }
+                else
+                {
+                    Close();
+                }
             }
         }
 
@@ -64,14 +140,33 @@ namespace CompanionSuite.UI.Gauntlet
         {
             if (_layer != null)
             {
-                RemoveLayer(_layer);
+                if (_layerAdded)
+                {
+                    RemoveLayer(_layer);
+                }
+
                 _layer = null;
             }
 
             _dataSource?.OnFinalize();
             _dataSource = null;
 
+            if (_loadedClanCategory && _clanCategory != null)
+            {
+                _clanCategory.Unload();
+            }
+
+            _clanCategory = null;
+
             base.OnFinalize();
+        }
+
+        private static void ReportOpenFailure()
+        {
+            InformationManager.DisplayMessage(new InformationMessage(
+                new TextObject("{=CMS_Roster_MsgOpenFailed}The companion window could not be opened. See the mod log: {PATH}")
+                    .SetTextVariable("PATH", SuiteLog.LogPath ?? string.Empty)
+                    .ToString()));
         }
 
         private void Close()
@@ -90,6 +185,36 @@ namespace CompanionSuite.UI.Gauntlet
         {
             Close();
             HeroScreen.OpenRoleEditor(hero);
+        }
+
+        /// <summary>
+        /// "Open character screen" in the player detail: close this screen first (a game state pushed under a focus
+        /// layer would leave the input restrictions in place), then push the vanilla character screen like the
+        /// C key does - only from the map, where that key works. Otherwise the player is told.
+        /// </summary>
+        private void OpenCharacterScreen()
+        {
+            Close();
+
+            try
+            {
+                if (Hero.MainHero != null && !Hero.MainHero.IsDead && Game.Current != null
+                    && Game.Current.GameStateManager.ActiveState is MapState)
+                {
+                    GameStateManager states = Game.Current.GameStateManager;
+                    states.PushState(states.CreateState<CharacterDeveloperState>());
+                    return;
+                }
+
+                SuiteLog.Line("character screen not opened: not on the map or hero dead");
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("roster open character screen", ex);
+            }
+
+            InformationManager.DisplayMessage(new InformationMessage(
+                new TextObject("{=CMS_Roster_MsgCharacterScreenFailed}The character screen cannot be opened right now.").ToString()));
         }
 
         /// <summary>The Muster plan button of a row: leave the roster, then open that leader's Muster window.</summary>

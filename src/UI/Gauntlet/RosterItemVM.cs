@@ -32,8 +32,10 @@ namespace CompanionSuite.UI.Gauntlet
                 "{=CMS_Muster_HintOpen}Open the troop plan of this leader: which troops they should keep in the party."));
 
             _nameText = hero.Name?.ToString() ?? string.Empty;
-            _roleText = ArchetypeDisplay.Label(profile.Archetype)
-                + (profile.ArchetypeSource == ValueSource.ManualOverride ? " (pinned)" : string.Empty);
+            string role = ArchetypeDisplay.Label(profile.Archetype);
+            _roleText = profile.ArchetypeSource == ValueSource.ManualOverride
+                ? new TextObject("{=CMS_Roster_RolePinned}{ROLE} (pinned)").SetTextVariable("ROLE", role).ToString()
+                : role;
             _statusText = BuildStatus(profile, suggestionReason);
         }
 
@@ -109,10 +111,16 @@ namespace CompanionSuite.UI.Gauntlet
         /// </summary>
         private static string BuildStatus(CompanionProfile profile, string suggestionReason)
         {
-            string automation = profile.EquipAutomation == AutomationLevel.Auto ? "auto-equip" : "manual";
-            if (profile.DevelopmentAutomation != AutomationLevel.Off)
+            string automation = profile.EquipAutomation == AutomationLevel.Auto
+                ? new TextObject("{=CMS_Roster_EquipAuto}auto-equip").ToString()
+                : new TextObject("{=CMS_Roster_EquipManual}manual").ToString();
+            if (profile.DevelopmentAutomation == AutomationLevel.Suggest)
             {
-                automation += ", dev " + profile.DevelopmentAutomation.ToString().ToLowerInvariant();
+                automation += ", " + new TextObject("{=CMS_Roster_DevSuggest}development: suggest").ToString();
+            }
+            else if (profile.DevelopmentAutomation == AutomationLevel.Auto)
+            {
+                automation += ", " + new TextObject("{=CMS_Roster_DevAuto}development: auto").ToString();
             }
 
             return string.IsNullOrEmpty(suggestionReason)

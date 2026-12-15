@@ -58,15 +58,7 @@ namespace CompanionSuite
             SettingsBridge.Apply();
             SuiteLog.EndSection();
 
-            InformationManager.DisplayMessage(new InformationMessage(
-                new TextObject("{=CMS_General_Startup}Companion Management Suite loaded. Press Alt+A on the map to manage companions.").ToString(),
-                Colors.Green));
-
-            if (SuiteLog.LogPath != null)
-            {
-                InformationManager.DisplayMessage(new InformationMessage(
-                    "Companion Suite log: " + SuiteLog.LogPath, Colors.Gray));
-            }
+            // No chat lines on load (T-0622); errors still reach the chat through their own paths.
         }
 
         protected override void OnApplicationTick(float dt)
