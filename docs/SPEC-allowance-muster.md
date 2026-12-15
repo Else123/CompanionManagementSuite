@@ -581,6 +581,18 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
   10/10 Passed, roster-window 52 checks incl. detail, back, character screen push/pop and no-overlap checks; screenshot
   `companion.roster-window__roster-player.png`. Two review rounds. Known test gap: Esc is not driven in the rig (no fake
   input); it calls the same VM command as "Back". Not deployed yet.
+- T-0637 portrait tile grid in Alt+A, three player requirements, all adopted per standing approval 2026-12-15:
+  (1) Role icons: a hero with a combat role shows the vanilla formation icon (infantry, bow, cavalry, horse archer)
+  top-left of the portrait; a hero holding party roles shows the vanilla skill icon of each role (scouting, steward =
+  quartermaster, engineering, medicine = surgeon) stacked top-right. This replaces the party-job text tag. Vanilla has
+  no dedicated party-role icons and no crossbow or skirmisher formation icon, so the crossbow uses the bow icon and the
+  skirmisher the infantry icon; the hover text names the exact role and the mode. The player tile keeps its "You"
+  marker, now on the status line. (2) Colour = mode: the name colour shows Auto (gold, `Clan.Tuple.Name.Text`), Mixed
+  (cream, `Clan.Tuple.Location.Text`) or Manual (grey, `Clan.Management.PartyStrength.Text`); the status line always also
+  says the word, and a localized legend line under the grid explains colours and icons. (3) Dynamic grid: the columns
+  follow the available width and the tiles scale with the companion count (big busts for few, down to a minimum tile
+  width for many); only then the panel scrolls. Sizing is engine-free in `src/Core/TileGridLayout.cs` (unit tests
+  `TileGridLayoutTests`); the screen feeds the live scroll-area size into it every frame it changes.
 - Welle 4: [ ] #17 [ ] #18 [ ] #19 [ ] #20
 - AC: see above
 - Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`

@@ -31,6 +31,16 @@ namespace CompanionSuite.UI.Gauntlet
         private string _playerName;
         private string _playerStatusText;
 
+        // Area the tile grid has to fill, in layout units; the screen replaces the defaults (about the window at 1200x860)
+        // with the live size of the scroll area as soon as it has been laid out.
+        private float _availableWidth = 1080f;
+        private float _availableHeight = 560f;
+        private string _legendColorText;
+        private string _legendAutoText;
+        private string _legendMixedText;
+        private string _legendManualText;
+        private string _legendIconsText;
+
         public RosterVM(Action onClose, Action<Hero> onHeroSelected, Action onOpenCharacterScreen)
         {
             _onClose = onClose;
@@ -46,6 +56,12 @@ namespace CompanionSuite.UI.Gauntlet
             _closeText = new TextObject("{=CMS_Roster_Close}Close").ToString();
             _emptyText = new TextObject("{=CMS_Roster_Empty}No companions yet - recruit one in a tavern").ToString();
             _subtitleText = string.Empty;
+            _legendColorText = new TextObject("{=CMS_Roster_LegendColor}Name colour:").ToString();
+            _legendAutoText = new TextObject("{=CMS_Roster_SummaryAuto}Auto").ToString();
+            _legendMixedText = new TextObject("{=CMS_Roster_SummaryMixed}Mixed").ToString();
+            _legendManualText = new TextObject("{=CMS_Roster_SummaryManual}Manual").ToString();
+            _legendIconsText = new TextObject("{=CMS_Roster_LegendIcons}Icons: combat role left, party role right").ToString();
+            Layout = TileGridLayout.Compute(_availableWidth, _availableHeight, 1);
 
             Refresh();
         }
@@ -61,6 +77,73 @@ namespace CompanionSuite.UI.Gauntlet
                     _heroes = value;
                     OnPropertyChangedWithValue(value, "Heroes");
                 }
+            }
+        }
+
+        /// <summary>
+        /// The grid sizing for the current width, height and tile count. The screen copies the column count and cell
+        /// size onto the GridWidget (its attributes cannot be bound here: a widget with a DataSource binds that
+        /// source, which is the tile list); the tile and portrait sizes reach each tile through RosterItemVM.
+        /// </summary>
+        public TileGridLayoutResult Layout { get; private set; }
+
+        /// <summary>Raised on every layout recompute so the screen knows to copy it onto the grid widget.</summary>
+        public int LayoutVersion { get; private set; }
+
+        [DataSourceProperty]
+        public string LegendColorText
+        {
+            get { return _legendColorText; }
+        }
+
+        [DataSourceProperty]
+        public string LegendAutoText
+        {
+            get { return _legendAutoText; }
+        }
+
+        [DataSourceProperty]
+        public string LegendMixedText
+        {
+            get { return _legendMixedText; }
+        }
+
+        [DataSourceProperty]
+        public string LegendManualText
+        {
+            get { return _legendManualText; }
+        }
+
+        [DataSourceProperty]
+        public string LegendIconsText
+        {
+            get { return _legendIconsText; }
+        }
+
+        /// <summary>
+        /// The live size of the tile scroll area (layout units). Recomputes the grid only when the size changed by
+        /// more than half a unit, so the per-frame call from the screen costs nothing while it is steady.
+        /// </summary>
+        public void SetAvailableArea(float width, float height)
+        {
+            if (width <= 0f || height <= 0f
+                || (Math.Abs(width - _availableWidth) < 0.5f && Math.Abs(height - _availableHeight) < 0.5f))
+            {
+                return;
+            }
+
+            _availableWidth = width;
+            _availableHeight = height;
+            ApplyLayout();
+        }
+
+        private void ApplyLayout()
+        {
+            Layout = TileGridLayout.Compute(_availableWidth, _availableHeight, Heroes.Count);
+            LayoutVersion++;
+            foreach (RosterItemVM item in Heroes)
+            {
+                item.ApplyLayout(Layout);
             }
         }
 
@@ -279,6 +362,7 @@ namespace CompanionSuite.UI.Gauntlet
                 SubtitleText = new TextObject("{=CMS_Roster_NoCampaign}No campaign loaded.").ToString();
                 HasRows = false;
                 OnPropertyChanged("ShowRows");
+                ApplyLayout();
                 return;
             }
 
@@ -298,6 +382,7 @@ namespace CompanionSuite.UI.Gauntlet
                 count++;
             }
 
+            ApplyLayout();
             HasRows = count > 0;
             OnPropertyChanged("ShowRows");
             SubtitleText = count == 0

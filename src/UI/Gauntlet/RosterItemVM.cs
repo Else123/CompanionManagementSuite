@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CompanionSuite.Core;
 using CompanionSuite.Integration;
 using TaleWorlds.CampaignSystem;
@@ -22,9 +23,12 @@ namespace CompanionSuite.UI.Gauntlet
         private readonly Action<Hero> _onSelected;
         private string _nameText;
         private string _statusText;
-        private string _partyJobText;
+        private float _tileWidth;
+        private float _tileHeight;
+        private float _portraitWidth;
+        private float _portraitHeight;
 
-        /// <summary>A companion tile: combat role and automation summary, party job tag, full hint.</summary>
+        /// <summary>A companion tile: combat and party role icons, automation summary and mode colour, full hint.</summary>
         public RosterItemVM(Hero hero, CompanionProfile profile, string suggestionReason, Action<Hero> onSelected)
         {
             Hero = hero;
@@ -32,17 +36,33 @@ namespace CompanionSuite.UI.Gauntlet
             Visual = BuildVisual(hero);
 
             _nameText = hero.Name?.ToString() ?? string.Empty;
+            AutomationSummaryKind summary = AutomationSummary.Of(profile.EquipAutomation, profile.DevelopmentAutomation, profile.PartyRoleAutomation);
             _statusText = new TextObject("{=CMS_Roster_TileStatus}{ROLE} - {AUTOMATION}")
                 .SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype))
-                .SetTextVariable("AUTOMATION", SummaryLabel(profile))
+                .SetTextVariable("AUTOMATION", SummaryLabel(summary))
                 .ToString();
+            IsAutoMode = summary == AutomationSummaryKind.Auto;
+            IsMixedMode = summary == AutomationSummaryKind.Mixed;
+            IsManualMode = summary == AutomationSummaryKind.Manual;
 
-            List<string> jobs = PartyJobs(hero);
-            _partyJobText = string.Join(", ", jobs);
-            Hint = new HintViewModel(new TextObject(BuildHint(hero, profile, suggestionReason, jobs)));
+            CombatIcon icon = TileRoleIcons.CombatIconOf(profile.Archetype);
+            ShowCombatInfantry = icon == CombatIcon.Infantry;
+            ShowCombatBow = icon == CombatIcon.Bow;
+            ShowCombatCavalry = icon == CombatIcon.Cavalry;
+            ShowCombatHorseArcher = icon == CombatIcon.HorseArcher;
+
+            List<PartySupportRole> jobs = PartyJobs(hero);
+            ShowRoleScout = jobs.Contains(PartySupportRole.Scout);
+            ShowRoleQuartermaster = jobs.Contains(PartySupportRole.Quartermaster);
+            ShowRoleEngineer = jobs.Contains(PartySupportRole.Engineer);
+            ShowRoleSurgeon = jobs.Contains(PartySupportRole.Surgeon);
+            Hint = new HintViewModel(new TextObject(BuildHint(hero, profile, summary, suggestionReason, jobs)));
         }
 
-        /// <summary>The player's tile: the shared player status text instead of the companion automation line.</summary>
+        /// <summary>
+        /// The player's tile: the "You" marker on the status line (the long player status stays in the hint and the
+        /// detail view), no role icons, and the neutral mode colour since the player manages himself.
+        /// </summary>
         public RosterItemVM(Hero player, string playerStatusText, Action<Hero> onSelected)
         {
             Hero = player;
@@ -50,9 +70,9 @@ namespace CompanionSuite.UI.Gauntlet
             _onSelected = onSelected;
             Visual = BuildVisual(player);
             _nameText = player.Name?.ToString() ?? string.Empty;
-            _statusText = playerStatusText;
-            _partyJobText = string.Empty;
             PlayerTagText = new TextObject("{=CMS_Roster_PlayerTag}You").ToString();
+            _statusText = PlayerTagText;
+            IsManualMode = true;
             Hint = new HintViewModel(new TextObject(_nameText + "\n" + playerStatusText));
         }
 
@@ -100,17 +120,88 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
-        /// <summary>Small extra tag: the party jobs the hero currently holds (empty when none).</summary>
+        /// <summary>Name colour: every automation facet is Auto (the default and best-looking state).</summary>
         [DataSourceProperty]
-        public string PartyJobText
+        public bool IsAutoMode { get; }
+
+        /// <summary>Name colour: some facets differ or one is only Suggest.</summary>
+        [DataSourceProperty]
+        public bool IsMixedMode { get; }
+
+        /// <summary>Name colour: every facet is Off, the player does everything by hand (also the player's own tile).</summary>
+        [DataSourceProperty]
+        public bool IsManualMode { get; }
+
+        /// <summary>Combat role corner icon (top-left): vanilla formation icons, at most one is visible.</summary>
+        [DataSourceProperty]
+        public bool ShowCombatInfantry { get; }
+
+        [DataSourceProperty]
+        public bool ShowCombatBow { get; }
+
+        [DataSourceProperty]
+        public bool ShowCombatCavalry { get; }
+
+        [DataSourceProperty]
+        public bool ShowCombatHorseArcher { get; }
+
+        /// <summary>Party role corner icons (top-right, stacked): one per role the hero holds in his party.</summary>
+        [DataSourceProperty]
+        public bool ShowRoleScout { get; }
+
+        [DataSourceProperty]
+        public bool ShowRoleQuartermaster { get; }
+
+        [DataSourceProperty]
+        public bool ShowRoleEngineer { get; }
+
+        [DataSourceProperty]
+        public bool ShowRoleSurgeon { get; }
+
+        [DataSourceProperty]
+        public float TileWidth
         {
-            get { return _partyJobText; }
+            get { return _tileWidth; }
+            private set { Set(ref _tileWidth, value, "TileWidth"); }
         }
 
         [DataSourceProperty]
-        public bool HasPartyJob
+        public float TileHeight
         {
-            get { return !string.IsNullOrEmpty(_partyJobText); }
+            get { return _tileHeight; }
+            private set { Set(ref _tileHeight, value, "TileHeight"); }
+        }
+
+        [DataSourceProperty]
+        public float PortraitWidth
+        {
+            get { return _portraitWidth; }
+            private set { Set(ref _portraitWidth, value, "PortraitWidth"); }
+        }
+
+        [DataSourceProperty]
+        public float PortraitHeight
+        {
+            get { return _portraitHeight; }
+            private set { Set(ref _portraitHeight, value, "PortraitHeight"); }
+        }
+
+        /// <summary>Take the tile and portrait size the grid layout computed for the current width and count.</summary>
+        public void ApplyLayout(TileGridLayoutResult layout)
+        {
+            TileWidth = layout.TileWidth;
+            TileHeight = layout.TileHeight;
+            PortraitWidth = layout.PortraitWidth;
+            PortraitHeight = layout.PortraitHeight;
+        }
+
+        private void Set(ref float field, float value, string name)
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChangedWithValue(value, name);
+            }
         }
 
         /// <summary>Bound to the tile's Command.Click.</summary>
@@ -132,9 +223,9 @@ namespace CompanionSuite.UI.Gauntlet
                 : new CharacterImageIdentifierVM(CampaignUIHelper.GetCharacterCode(hero.CharacterObject, false));
         }
 
-        private static string SummaryLabel(CompanionProfile profile)
+        private static string SummaryLabel(AutomationSummaryKind summary)
         {
-            switch (AutomationSummary.Of(profile.EquipAutomation, profile.DevelopmentAutomation, profile.PartyRoleAutomation))
+            switch (summary)
             {
                 case AutomationSummaryKind.Auto: return new TextObject("{=CMS_Roster_SummaryAuto}Auto").ToString();
                 case AutomationSummaryKind.Manual: return new TextObject("{=CMS_Roster_SummaryManual}Manual").ToString();
@@ -156,9 +247,9 @@ namespace CompanionSuite.UI.Gauntlet
         /// The party jobs the hero explicitly holds in the party he travels with. The explicit holder is used on
         /// purpose: vanilla's "effective" holder falls back to the party leader, which would tag every leader.
         /// </summary>
-        private static List<string> PartyJobs(Hero hero)
+        private static List<PartySupportRole> PartyJobs(Hero hero)
         {
-            var jobs = new List<string>();
+            var jobs = new List<PartySupportRole>();
             MobileParty party = hero.PartyBelongedTo;
             if (party == null)
             {
@@ -169,7 +260,7 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 if (party.GetRoleHolder(PartyRoleGateway.ToVanilla(role)) == hero)
                 {
-                    jobs.Add(JobLabel(role));
+                    jobs.Add(role);
                 }
             }
 
@@ -191,7 +282,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// The hover text: name, one line per facet spelled out, the party jobs held and why the role was suggested -
         /// the question a player has when looking at a tile.
         /// </summary>
-        private static string BuildHint(Hero hero, CompanionProfile profile, string suggestionReason, List<string> jobs)
+        private static string BuildHint(Hero hero, CompanionProfile profile, AutomationSummaryKind summary, string suggestionReason, List<PartySupportRole> jobs)
         {
             string role = ArchetypeDisplay.Label(profile.Archetype);
             if (profile.ArchetypeSource == ValueSource.ManualOverride)
@@ -203,6 +294,7 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 hero.Name?.ToString() ?? string.Empty,
                 new TextObject("{=CMS_Roster_HintRole}Combat role: {VALUE}").SetTextVariable("VALUE", role).ToString(),
+                new TextObject("{=CMS_Roster_HintMode}Mode: {VALUE}").SetTextVariable("VALUE", SummaryLabel(summary)).ToString(),
                 new TextObject("{=CMS_Roster_HintEquip}Equipment: {VALUE}").SetTextVariable("VALUE", LevelLabel(profile.EquipAutomation)).ToString(),
                 new TextObject("{=CMS_Roster_HintDev}Development: {VALUE}").SetTextVariable("VALUE", LevelLabel(profile.DevelopmentAutomation)).ToString(),
                 new TextObject("{=CMS_Roster_HintPartyRole}Party role: {VALUE}").SetTextVariable("VALUE", LevelLabel(profile.PartyRoleAutomation)).ToString(),
@@ -210,7 +302,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             if (jobs.Count > 0)
             {
-                lines.Add(new TextObject("{=CMS_Roster_HintJobs}Holds: {VALUE}").SetTextVariable("VALUE", string.Join(", ", jobs)).ToString());
+                lines.Add(new TextObject("{=CMS_Roster_HintJobs}Holds: {VALUE}").SetTextVariable("VALUE", string.Join(", ", jobs.Select(JobLabel))).ToString());
             }
 
             if (!string.IsNullOrEmpty(suggestionReason))

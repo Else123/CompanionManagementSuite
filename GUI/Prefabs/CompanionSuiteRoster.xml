@@ -4,7 +4,11 @@
     window (canvas + gradient + divider + frame_9 + Popup.CloseButton, footer Done button) and the Clan screen
     tile (Clan.Item.Tuple, sprite category ui_clan, loaded by RosterGauntletScreen) in a wrapping grid of portrait
     tiles: the player first (drawn selected), then every companion. The portrait is the vanilla bust render
-    (ImageIdentifierWidget bound to CharacterImageIdentifierVM). An earlier version used a sprite name that does
+    (ImageIdentifierWidget bound to CharacterImageIdentifierVM). Corner icons are vanilla sprites (formation icons
+    for the combat role at the left, the skill icons of scouting/steward/engineering/medicine for the party roles at
+    the right); the name colour is the automation mode (Auto gold, Mixed cream, Manual grey) with a legend line
+    under the grid. Column count and cell size are set by RosterGauntletScreen (the grid has a DataSource, so its own
+    attributes cannot bind RosterVM); tile and portrait sizes are bound per tile. An earlier version used a sprite name that does
     not exist in the game (BlankWhiteSquare9, the real one is BlankWhiteSquare_9): every plain panel then
     rendered as nothing and only the text was visible.
     Every visible string comes from RosterVM / RosterItemVM (keyed TextObjects). Binding context: RosterVM.
@@ -65,47 +69,96 @@
                     <!--Empty state: no companion in the clan yet-->
                     <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="175" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@ShowEmpty" Text="@EmptyText" />
 
-                    <!--Tile grid: the player first, then the companions; wraps by column count, scrolls when there are more rows than fit-->
+                    <!--Tile grid: the player first, then the companions; columns follow the width, tiles scale with the count,
+                        the panel scrolls only when even the smallest tiles do not fit-->
                     <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@ShowRows">
                       <Children>
-                        <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroList" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
+
+                        <Widget Id="GridArea" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginBottom="34">
                           <Children>
-                            <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true">
+                            <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroList" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
                               <Children>
+                                <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true">
+                                  <Children>
 
-                                <GridWidget Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" DefaultCellWidth="175" DefaultCellHeight="150" ColumnCount="6">
-                                  <ItemTemplate>
+                                    <GridWidget Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" DefaultCellWidth="175" DefaultCellHeight="150" ColumnCount="6">
+                                      <ItemTemplate>
 
-                                    <!--One tile (cell 175x150, tile 165x140): portrait on top, name, one status line; the whole tile is the button.
-                                        The hint widget is the last child of the Fixed tile (vanilla ClansPanel pattern).-->
-                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="165" SuggestedHeight="140" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Item.Tuple" IsSelected="@IsPlayer" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
-                                      <Children>
-                                        <ImageIdentifierWidget DataSource="{Visual}" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="113" SuggestedHeight="84" HorizontalAlignment="Center" VerticalAlignment="Top" MarginTop="8" AdditionalArgs="@AdditionalArgs" ImageId="@Id" TextureProviderName="@TextureProviderName" IsEnabled="false" />
-                                        <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="60" SuggestedHeight="20" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="8" MarginTop="6" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@IsPlayer" Text="@PlayerTagText" />
-                                        <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="110" SuggestedHeight="18" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="6" MarginTop="6" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="14" Brush.TextHorizontalAlignment="Right" IsVisible="@HasPartyJob" Text="@PartyJobText" />
-                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" VerticalAlignment="Top" MarginLeft="6" MarginRight="6" MarginTop="94" ClipContents="true" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Text="@NameText" />
-                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" VerticalAlignment="Top" MarginLeft="6" MarginRight="6" MarginTop="113" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="13" Brush.TextHorizontalAlignment="Center" Text="@StatusText" />
-                                        <HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
-                                      </Children>
-                                    </ButtonWidget>
+                                        <!--One tile: portrait, name, one status line; the whole tile is the button. The side strips next to the
+                                            portrait (26 wide, TileGridLayout.PortraitInset) hold the corner icons: combat role top-left, party
+                                            roles top-right. The name sits in a fixed-height box with one text per automation mode.
+                                            The hint widget is the last child of the Fixed tile (vanilla ClansPanel pattern).-->
+                                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@TileWidth" SuggestedHeight="@TileHeight" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Item.Tuple" IsSelected="@IsPlayer" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
+                                          <Children>
+                                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Top" MarginTop="8" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                              <Children>
+                                                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@PortraitWidth" SuggestedHeight="@PortraitHeight" HorizontalAlignment="Center">
+                                                  <Children>
+                                                    <ImageIdentifierWidget DataSource="{Visual}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" AdditionalArgs="@AdditionalArgs" ImageId="@Id" TextureProviderName="@TextureProviderName" IsEnabled="false" />
+                                                  </Children>
+                                                </Widget>
+                                                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginLeft="6" MarginRight="6" MarginTop="3">
+                                                  <Children>
+                                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsAutoMode" Text="@NameText" />
+                                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsMixedMode" Text="@NameText" />
+                                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Management.PartyStrength.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsManualMode" Text="@NameText" />
+                                                  </Children>
+                                                </Widget>
+                                                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="20" MarginLeft="6" MarginRight="6" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="13" Brush.TextHorizontalAlignment="Center" Text="@StatusText" />
+                                              </Children>
+                                            </ListPanel>
 
-                                  </ItemTemplate>
-                                </GridWidget>
+                                            <!--Combat role icon, top-left (one of four vanilla formation icons)-->
+                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_infantry" IsVisible="@ShowCombatInfantry" />
+                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_bow" IsVisible="@ShowCombatBow" />
+                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_cavalry" IsVisible="@ShowCombatCavalry" />
+                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_horse_archer" IsVisible="@ShowCombatHorseArcher" />
 
+                                            <!--Party role icons, top-right, stacked: the skill icon of the role (scout, steward = quartermaster, engineering, medicine = surgeon)-->
+                                            <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="22" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="2" MarginTop="10" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                              <Children>
+                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_scouting_tiny" IsVisible="@ShowRoleScout" />
+                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_steward_tiny" IsVisible="@ShowRoleQuartermaster" />
+                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_engineering_tiny" IsVisible="@ShowRoleEngineer" />
+                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_medicine_tiny" IsVisible="@ShowRoleSurgeon" />
+                                              </Children>
+                                            </ListPanel>
+
+                                            <HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                          </Children>
+                                        </ButtonWidget>
+
+                                      </ItemTemplate>
+                                    </GridWidget>
+
+                                  </Children>
+                                </Widget>
+                              </Children>
+                            </ScrollablePanel>
+
+                            <Widget Id="HeroScrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="20" HorizontalAlignment="Right">
+                              <Children>
+                                <ScrollbarWidget Id="Scrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="20" HorizontalAlignment="Center" AlignmentAxis="Vertical" MinValue="0" MaxValue="100" Handle="ScrollbarHandle" Sprite="scrollbar_9">
+                                  <Children>
+                                    <Widget Id="ScrollbarHandle" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" MinHeight="15" SuggestedWidth="20" HorizontalAlignment="Center" VerticalAlignment="Top" Sprite="scroll_button_9" />
+                                  </Children>
+                                </ScrollbarWidget>
                               </Children>
                             </Widget>
                           </Children>
-                        </ScrollablePanel>
-
-                        <Widget Id="HeroScrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="20" HorizontalAlignment="Right">
-                          <Children>
-                            <ScrollbarWidget Id="Scrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="20" HorizontalAlignment="Center" AlignmentAxis="Vertical" MinValue="0" MaxValue="100" Handle="ScrollbarHandle" Sprite="scrollbar_9">
-                              <Children>
-                                <Widget Id="ScrollbarHandle" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" MinHeight="15" SuggestedWidth="20" HorizontalAlignment="Center" VerticalAlignment="Top" Sprite="scroll_button_9" />
-                              </Children>
-                            </ScrollbarWidget>
-                          </Children>
                         </Widget>
+
+                        <!--Legend line under the grid: what the name colours and the corner icons mean-->
+                        <ListPanel Id="RosterLegend" WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="28" HorizontalAlignment="Center" VerticalAlignment="Bottom" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                          <Children>
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Text="@LegendColorText" />
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Text="@LegendAutoText" />
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Tuple.Location.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Text="@LegendMixedText" />
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Management.PartyStrength.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Text="@LegendManualText" />
+                            <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" MarginLeft="36" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Text="@LegendIconsText" />
+                          </Children>
+                        </ListPanel>
+
                       </Children>
                     </Widget>
 

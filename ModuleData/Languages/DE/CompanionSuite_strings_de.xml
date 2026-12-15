@@ -220,5 +220,8 @@
     <string id="CMS_Roster_JobQuartermaster" text="Quartiermeister" />
     <string id="CMS_Roster_JobEngineer" text="Ingenieur" />
     <string id="CMS_Roster_JobSurgeon" text="Feldscher" />
+    <string id="CMS_Roster_HintMode" text="Modus: {VALUE}" />
+    <string id="CMS_Roster_LegendColor" text="Namensfarbe:" />
+    <string id="CMS_Roster_LegendIcons" text="Symbole: Kampfrolle links, Gruppenrolle rechts" />
   </strings>
 </base>

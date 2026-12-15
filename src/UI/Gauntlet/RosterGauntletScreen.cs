@@ -1,8 +1,10 @@
+using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
 using TaleWorlds.Engine.GauntletUI;
+using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.InputSystem;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
@@ -28,6 +30,9 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _loadedClanCategory;
         private bool _layerAdded;
         private bool _failed;
+        private Widget _clipRect;
+        private GridWidget _grid;
+        private int _appliedLayoutVersion = -1;
 
         /// <summary>True once the movie is on a layer; a screen that is not has nothing to show and must not block the hotkey.</summary>
         private bool IsHealthy
@@ -122,6 +127,8 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
+            UpdateGridLayout();
+
             if (_layer != null && _layer.Input.IsHotKeyReleased("Exit"))
             {
                 SuiteLog.UiClick("roster", "Esc");
@@ -134,6 +141,39 @@ namespace CompanionSuite.UI.Gauntlet
                 {
                     Close();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Feeds the live size of the tile scroll area into the VM (which recomputes the layout only when it changed)
+        /// and copies the result onto the grid widget. The scroll area stretches to its parent, so it does not depend
+        /// on the grid content; widget sizes are scaled pixels, the layout works in unscaled units.
+        /// </summary>
+        private void UpdateGridLayout()
+        {
+            if (_layer == null || _dataSource == null || _layer.UIContext == null || _layer.UIContext.Root == null)
+            {
+                return;
+            }
+
+            Widget root = _layer.UIContext.Root;
+            _clipRect = _clipRect ?? root.FindChild("ClipRect", true);
+            _grid = _grid ?? root.FindChild("HeroList", true) as GridWidget;
+            if (_clipRect == null || _grid == null)
+            {
+                return;
+            }
+
+            float inverse = _layer.UIContext.InverseScale;
+            _dataSource.SetAvailableArea((_clipRect.Right - _clipRect.Left) * inverse, (_clipRect.Bottom - _clipRect.Top) * inverse);
+
+            if (_appliedLayoutVersion != _dataSource.LayoutVersion)
+            {
+                TileGridLayoutResult layout = _dataSource.Layout;
+                _grid.ColumnCount = layout.Columns;
+                _grid.DefaultCellWidth = layout.CellWidth;
+                _grid.DefaultCellHeight = layout.CellHeight;
+                _appliedLayoutVersion = _dataSource.LayoutVersion;
             }
         }
 

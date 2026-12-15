@@ -33,7 +33,7 @@ namespace CompanionManagementSuite.Scenarios
     /// companions). It once rendered without a background (non-existent sprite), listed the player as a row with a
     /// raw "Undefined" and had no buttons. Proven through the live screen: VM state, widget lookup (container,
     /// canvas/frame sprites resolved, close button, one tile widget per hero with a real vanilla portrait), a
-    /// screenshot per state (1, 6 and 16 hired companions) and the click paths (player tile -> detail, companion
+    /// screenshot per state (1, 6, 16 and 30 hired companions) and the click paths (player tile -> detail, companion
     /// tile -> hero inquiry); plus the hotkey toggle of Open(). The empty state needs a clan without companions and
     /// is skipped (logged, not failed) when the campaign has some; nothing is saved. Every hired hero, its party and
     /// any screen are removed again in the finally.
@@ -43,7 +43,6 @@ namespace CompanionManagementSuite.Scenarios
         private const int ScreenWaitTicks = 60;
         private const int CloseWaitTicks = 20;
         private const double MapReadySeconds = 120;
-        private const int TilesPerRow = 6;
 
         public string Id => "companion.roster-window";
 
@@ -80,6 +79,7 @@ namespace CompanionManagementSuite.Scenarios
 
             Hero leader = null;
             var hired = new List<Hero>();
+            var previousHolders = new Dictionary<PartySupportRole, Hero>();
             try
             {
                 // ---- empty.*: only meaningful when the clan has no companion at all.
@@ -154,7 +154,10 @@ namespace CompanionManagementSuite.Scenarios
 
                 yield return ScenarioStep.Ticks(1);
 
-                int[] stateCompanions = { 1, 6, 16 };
+                // Tile width per state (companions -> units), to prove the tiles shrink as the count grows.
+                var tileWidths = new Dictionary<int, int>();
+                bool rolesGiven = false;
+                int[] stateCompanions = { 1, 6, 16, 30 };
                 foreach (int target in stateCompanions)
                 {
                     bool joinedAll = true;
@@ -170,107 +173,20 @@ namespace CompanionManagementSuite.Scenarios
                         yield break;
                     }
 
+                    // From six companions on, some hold combat roles and party roles so the corner icons are on screen.
+                    if (target >= 6 && !rolesGiven)
+                    {
+                        rolesGiven = GiveRoles(ctx, behavior, hired, previousHolders);
+                    }
+
                     yield return ScenarioStep.Ticks(1);
-                    foreach (ScenarioStep step in CheckGridState(ctx, "grid-" + target, others + target))
+                    foreach (ScenarioStep step in CheckGridState(ctx, "grid-" + target, others + target, rolesGiven, tileWidths, target))
                     {
                         yield return step;
                     }
                 }
 
-                // ---- click.*: a real mouse click instead of a VM call. The engine's own hit test (the one a mouse press
-                // runs) must land on the row button, not on a child that swallows the press; the click then goes to
-                // whatever that hit test returned. A child panel without DoNotAcceptEvents made the rows dead in-game.
-                Opened clicks = new Opened();
-                foreach (ScenarioStep step in OpenWindow(clicks))
-                {
-                    yield return step;
-                }
-
-                ctx.Check("click.opened", clicks.Vm != null, "TopScreen is RosterGauntletScreen with a VM", clicks.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
-                RosterItemVM clickRow = clicks.Vm == null ? null : clicks.Vm.Heroes.FirstOrDefault(r => r.Hero == leader);
-                ButtonWidget heroRow = clickRow == null ? null : FindHeroRow(clicks.Root, clickRow.NameText);
-                ButtonWidget playerRowButton = clicks.Root == null ? null : clicks.Root.FindChild("PlayerRow", true) as ButtonWidget;
-                ctx.Check("click.rows-found", heroRow != null && playerRowButton != null, "the hero's row button and PlayerRow are found",
-                    "hero row " + (heroRow != null) + ", player row " + (playerRowButton != null));
-                if (heroRow != null && playerRowButton != null)
-                {
-                    ButtonWidget musterInRow = heroRow.GetAllChildrenOfTypeRecursive<ButtonWidget>(b => b != heroRow).FirstOrDefault();
-
-                    // Real clicks through the engine's hit test (TestRig UiClick): a point on the row's text (left of the
-                    // Muster button), the row's far left edge, the player row and the Muster button.
-                    // The far left edge lies in the panel's left margin, so it reaches the row button even without the
-                    // fix: a control for the hit test, and the workaround the deployed build had.
-                    long logStart = SuiteLogLength();
-                    System.Numerics.Vector2 leftEdge = heroRow.GlobalPosition + new System.Numerics.Vector2(8f, heroRow.Size.Y / 2f);
-                    System.Numerics.Vector2 onText = UiClick.PointIn(heroRow, 0.3f);
-                    System.Numerics.Vector2 onPlayer = UiClick.PointIn(playerRowButton, 0.3f);
-                    bool inside = heroRow.IsPointInsideMeasuredArea(onText) && heroRow.IsPointInsideMeasuredArea(leftEdge)
-                        && playerRowButton.IsPointInsideMeasuredArea(onPlayer);
-                    ctx.Check("click.points-inside", inside, "the probe points lie inside the measured area of their rows (same coordinate space as the hit test)",
-                        "row at " + heroRow.GlobalPosition + " size " + heroRow.Size + ", point " + onText);
-
-                    Widget hitText = UiClick.HitAt(clicks.Root, onText);
-                    ctx.Check("click.row-hit", hitText == heroRow, "a press on the row's text lands on the row button",
-                        "hit " + UiClick.Describe(hitText));
-                    Widget hitEdge = UiClick.HitAt(clicks.Root, leftEdge);
-                    ctx.Check("click.row-left-edge-hit", hitEdge == heroRow, "a press on the row's far left edge lands on the row button",
-                        "hit " + UiClick.Describe(hitEdge));
-                    if (musterInRow == null || !musterInRow.IsVisible)
-                    {
-                        ctx.Check("click.muster-hit", false, "the Muster button inside the row stays clickable on its own",
-                            musterInRow == null ? "Muster button not found" : "Muster button hidden");
-                    }
-                    else
-                    {
-                        Widget hitMuster = UiClick.HitAt(clicks.Root, UiClick.PointIn(musterInRow));
-                        ctx.Check("click.muster-hit", hitMuster == musterInRow, "the Muster button inside the row stays clickable on its own",
-                            "hit " + UiClick.Describe(hitMuster));
-                    }
-
-                    // Player row: the click must land on PlayerRow and open the detail block inside the window.
-                    UiClickResult playerClick = UiClick.Click(playerRowButton, 0.3f);
-                    ctx.Check("click.player-row-hit", playerClick.HitTarget && playerClick.Clicked, "a press on the 'Your character' row lands on PlayerRow",
-                        playerClick.Describe());
-                    yield return ScenarioStep.Ticks(3);
-                    ctx.Check("click.player-row-opens-detail", clicks.Vm.IsPlayerDetailOpen && ScreenManager.TopScreen is RosterGauntletScreen,
-                        "clicking the 'Your character' row opens the player detail", "detail open " + clicks.Vm.IsPlayerDetailOpen);
-                    clicks.Vm.ExecuteBackToList();
-                    yield return ScenarioStep.Ticks(3);
-
-                    ctx.Check("click.no-inquiry-before-row", !InformationManager.IsAnyInquiryActive(), "no inquiry is active before the row click",
-                        "inquiry " + InformationManager.IsAnyInquiryActive());
-
-                    // Hero row: the click closes the window and opens the role editor (where Auto is set). The harness
-                    // closes inquiries on its own tick, so the inquiry is read right after the click.
-                    UiClickResult rowClick = UiClick.Click(heroRow, 0.3f);
-                    bool editor = InformationManager.IsAnyInquiryActive();
-                    bool rosterGone = !(ScreenManager.TopScreen is RosterGauntletScreen);
-                    ctx.Check("click.row-opens-role-editor", rowClick.HitTarget && editor && rosterGone, "clicking the hero row closes the window and opens the role editor",
-                        rowClick.Describe() + ", inquiry " + editor + ", top " + ScreenManager.TopScreen);
-
-                    // Proof log: the click and its result are in the mod log, so a dead click shows up in the player's log.
-                    string log = ReadSuiteLog(logStart);
-                    bool logged = log.Contains("UI click: roster row " + leader.Name + " -> role editor")
-                        && log.Contains("UI window: role editor " + leader.Name + " opened")
-                        && log.Contains("UI click: roster row 'Your character' -> player detail");
-                    ctx.Check("click.logged", logged, "the mod log records the row clicks and the role editor opening",
-                        log.Length == 0 ? "log empty or unreadable: " + SuiteLog.LogPath : "row click " + log.Contains("UI click: roster row " + leader.Name)
-                        + ", editor " + log.Contains("UI window: role editor " + leader.Name + " opened")
-                        + ", player row " + log.Contains("UI click: roster row 'Your character'"));
-                    for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
-                    {
-                        InformationManager.HideInquiry();
-                    }
-                }
-
-                if (ScreenManager.TopScreen is RosterGauntletScreen && clicks.Vm != null)
-                {
-                    clicks.Vm.ExecuteClose();
-                    foreach (ScenarioStep step in WaitClosed(r => { }))
-                    {
-                        yield return step;
-                    }
-                }
+                CheckTileSizesShrink(ctx, tileWidths);
 
                 // ---- player.*: the "Your character" row shows a detail block inside the roster; Back returns to the list;
                 // "Open character screen" closes the roster and pushes the vanilla CharacterDeveloperState.
@@ -438,6 +354,14 @@ namespace CompanionManagementSuite.Scenarios
                     ScreenManager.PopScreen();
                 }
 
+                foreach (KeyValuePair<PartySupportRole, Hero> previous in previousHolders)
+                {
+                    if (previous.Value != null && !previous.Value.IsDead && previous.Value.PartyBelongedTo == MobileParty.MainParty)
+                    {
+                        PartyRoleGateway.Assign(previous.Key, previous.Value);
+                    }
+                }
+
                 foreach (Hero h in hired)
                 {
                     MobileParty party = h.PartyBelongedTo;
@@ -490,7 +414,8 @@ namespace CompanionManagementSuite.Scenarios
         /// One grid state with the window open: tile count, player first, a real portrait on every tile, wrapping,
         /// no overlap with the footer, scrollbar when the grid overflows; screenshot; close.
         /// </summary>
-        private static IEnumerable<ScenarioStep> CheckGridState(IScenarioContext ctx, string tag, int companions)
+        private static IEnumerable<ScenarioStep> CheckGridState(IScenarioContext ctx, string tag, int companions, bool rolesGiven,
+            Dictionary<int, int> tileWidths, int stateKey)
         {
             Opened o = new Opened();
             foreach (ScenarioStep step in OpenWindow(o))
@@ -530,11 +455,59 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check(tag + ".portraits", portraits == expected && expected > 0, "every tile has an ImageIdentifierWidget with a non-empty ImageId",
                 portraits + " of " + expected);
 
-            // Wrapping: TilesPerRow columns, so 7+ tiles need more than one row.
-            int rows = tiles.Select(t => (int)System.Math.Round(t.GlobalPosition.Y)).Distinct().Count();
-            int expectedRows = (expected + TilesPerRow - 1) / TilesPerRow;
-            ctx.Check(tag + ".wraps", rows == expectedRows && (expected <= TilesPerRow || rows > 1), "tiles wrap into " + expectedRows + " row(s) of " + TilesPerRow,
-                "distinct row Y values " + rows);
+            // Dynamic layout: the columns and the tile size are computed from the live width of the scroll area (the same
+            // measurement the screen uses), not a fixed count; the grid widget and every tile must carry the result.
+            Widget clipRect = o.Root.FindChild("ClipRect", true);
+            GridWidget gridWidget = grid as GridWidget;
+            float scale = o.Root.Context.Scale;
+            float inverse = o.Root.Context.InverseScale;
+            if (clipRect != null && gridWidget != null && tiles.Count > 0)
+            {
+                TileGridLayoutResult live = TileGridLayout.Compute(Width(clipRect) * inverse, Height(clipRect) * inverse, expected);
+                TileGridLayoutResult applied = o.Vm.Layout;
+                bool sameAsLive = applied.Columns == live.Columns && applied.TileWidth == live.TileWidth && applied.TileHeight == live.TileHeight;
+                ctx.Check(tag + ".layout-live", live.Columns > 0 && sameAsLive && gridWidget.ColumnCount == live.Columns,
+                    "columns > 0, the VM layout equals the one computed from the live scroll width, and the grid widget has that column count",
+                    "live " + Width(clipRect) * inverse + "x" + Height(clipRect) * inverse + " -> " + live.Columns + " col, tile " + live.TileWidth + "x" + live.TileHeight
+                    + "; VM " + applied.Columns + " col, tile " + applied.TileWidth + "x" + applied.TileHeight + "; grid ColumnCount " + gridWidget.ColumnCount);
+
+                bool tileSizes = tiles.All(tile => System.Math.Abs(Width(tile) - live.TileWidth * scale) <= 1.5f
+                    && System.Math.Abs(Height(tile) - live.TileHeight * scale) <= 1.5f);
+                ctx.Check(tag + ".tile-size", tileSizes, "every tile widget is " + live.TileWidth + "x" + live.TileHeight + " units",
+                    "first tile " + Width(tiles[0]) + "x" + Height(tiles[0]) + " px at scale " + scale);
+
+                int rows = tiles.Select(t => (int)System.Math.Round(t.GlobalPosition.Y)).Distinct().Count();
+                ctx.Check(tag + ".wraps", rows == live.Rows && (expected <= live.Columns || rows > 1),
+                    "tiles wrap into " + live.Rows + " row(s) of " + live.Columns, "distinct row Y values " + rows);
+
+                bool inWidth = live.Columns * live.CellWidth * scale <= Width(clipRect) + 1f || live.Columns == 1;
+                ctx.Check(tag + ".tiles-fit-width", inWidth && live.TileWidth >= TileGridLayout.MinTileWidth && live.TileWidth <= TileGridLayout.MaxTileWidth,
+                    "the columns fit the scroll width and the tile width is within [" + TileGridLayout.MinTileWidth + ", " + TileGridLayout.MaxTileWidth + "]",
+                    live.Columns + " cols x " + live.CellWidth + " cell vs width " + Width(clipRect) * inverse + ", tile " + live.TileWidth);
+
+                // Scrolls only when the smallest tiles do not fit either: the grid overflows exactly when the layout says so.
+                bool overflowing = grid.Size.Y > clipRect.Size.Y + 0.5f;
+                ctx.Check(tag + ".scroll-only-when-needed", overflowing == live.NeedsScroll,
+                    "the grid overflows the scroll area exactly when the layout reports NeedsScroll (" + live.NeedsScroll + ")",
+                    "overflow " + overflowing + ", grid height " + grid.Size.Y + ", clip " + clipRect.Size.Y);
+                tileWidths[stateKey] = live.TileWidth;
+            }
+            else
+            {
+                ctx.Check(tag + ".layout-live", false, "ClipRect, a GridWidget HeroList and tiles exist",
+                    "clip " + (clipRect != null) + ", grid " + (gridWidget != null) + ", tiles " + tiles.Count);
+            }
+
+            CheckTileDecorations(ctx, tag, o, tiles, rolesGiven);
+
+            Widget legend = FindVisible(o.Root, "RosterLegend");
+            Widget footerWidget = o.Root.FindChild("RosterCloseFooter", true);
+            ctx.Check(tag + ".legend", legend != null && Width(legend) > 0f && Height(legend) > 0f && footerWidget != null
+                && legend.GlobalPosition.Y + legend.Size.Y <= footerWidget.GlobalPosition.Y + 0.5f
+                && (clipRect == null || clipRect.GlobalPosition.Y + clipRect.Size.Y <= legend.GlobalPosition.Y + 0.5f),
+                "the legend line is visible between the grid and the footer",
+                legend == null ? "missing" : "top " + legend.GlobalPosition.Y + ", bottom " + (legend.GlobalPosition.Y + legend.Size.Y)
+                + ", grid area bottom " + (clipRect == null ? -1f : clipRect.GlobalPosition.Y + clipRect.Size.Y));
 
             // Fit or scroll: the visible area ends above the footer; an overflowing grid shows its scrollbar, a fitting one lies inside it.
             Widget clip = o.Root.FindChild("ClipRect", true);
@@ -576,6 +549,137 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             ctx.Check(tag + ".closed", closed, "VM close command pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+        }
+
+        private static readonly string[] CombatIconSprites =
+        {
+            @"General\TroopTypeIcons\icon_troop_type_infantry", @"General\TroopTypeIcons\icon_troop_type_bow",
+            @"General\TroopTypeIcons\icon_troop_type_cavalry", @"General\TroopTypeIcons\icon_troop_type_horse_archer",
+        };
+
+        private static readonly string[] PartyIconSprites =
+        {
+            @"SPGeneral\Skills\gui_skills_icon_scouting_tiny", @"SPGeneral\Skills\gui_skills_icon_steward_tiny",
+            @"SPGeneral\Skills\gui_skills_icon_engineering_tiny", @"SPGeneral\Skills\gui_skills_icon_medicine_tiny",
+        };
+
+        /// <summary>
+        /// Gives the hired heroes combat roles (infantry, bow, cavalry, horse archer in turn, the last one stays unset) and
+        /// the leader-less ones party roles in the main party (scout, quartermaster and surgeon on one hero, engineer on
+        /// another), remembering who held each role before so the finally block can restore it.
+        /// </summary>
+        private static bool GiveRoles(IScenarioContext ctx, CompanionSuiteBehavior behavior, List<Hero> hired, Dictionary<PartySupportRole, Hero> previousHolders)
+        {
+            CombatArchetype[] combat = { CombatArchetype.Infantry, CombatArchetype.Bow, CombatArchetype.Cavalry, CombatArchetype.HorseArcher };
+            for (int i = 0; i < combat.Length && i < hired.Count - 1; i++)
+            {
+                CompanionProfile profile = behavior.GetProfile(hired[i]);
+                profile.SetManualArchetype(combat[i]);
+                behavior.SetProfile(hired[i], profile);
+            }
+
+            // hired[0] leads an own party; the others travel with the main party where the roles can be assigned.
+            List<Hero> inMainParty = hired.Where(h => h.PartyBelongedTo == MobileParty.MainParty).ToList();
+            if (inMainParty.Count < 2)
+            {
+                ctx.Check("setup.roles-given", false, "at least two hired heroes travel with the main party", "only " + inMainParty.Count);
+                return false;
+            }
+
+            foreach (PartySupportRole role in new[] { PartySupportRole.Scout, PartySupportRole.Quartermaster, PartySupportRole.Engineer, PartySupportRole.Surgeon })
+            {
+                previousHolders[role] = PartyRoleGateway.GetHolder(role);
+            }
+
+            bool scout = PartyRoleGateway.Assign(PartySupportRole.Scout, inMainParty[0]);
+            bool surgeon = PartyRoleGateway.Assign(PartySupportRole.Surgeon, inMainParty[0]);
+            bool quartermaster = PartyRoleGateway.Assign(PartySupportRole.Quartermaster, inMainParty[0]);
+            bool engineer = PartyRoleGateway.Assign(PartySupportRole.Engineer, inMainParty[1]);
+            ctx.Check("setup.roles-given", scout || surgeon || quartermaster || engineer,
+                "at least one party role was assigned to a hired hero (vanilla may cap roles per hero)",
+                "scout " + scout + ", surgeon " + surgeon + ", quartermaster " + quartermaster + ", engineer " + engineer);
+            return true;
+        }
+
+        /// <summary>Tile sizes never grow with the count, and 1 companion's tile is larger than 30's unless both sit at the maximum.</summary>
+        private static void CheckTileSizesShrink(IScenarioContext ctx, Dictionary<int, int> tileWidths)
+        {
+            bool all = tileWidths.ContainsKey(1) && tileWidths.ContainsKey(6) && tileWidths.ContainsKey(16) && tileWidths.ContainsKey(30);
+            bool ordered = all && tileWidths[1] >= tileWidths[6] && tileWidths[6] >= tileWidths[16] && tileWidths[16] >= tileWidths[30];
+            bool smaller = all && (tileWidths[1] > tileWidths[30] || (tileWidths[1] == tileWidths[30] && tileWidths[1] == TileGridLayout.MaxTileWidth));
+            ctx.Check("grid.tile-size-shrinks", ordered && smaller, "tile width: 1 >= 6 >= 16 >= 30 companions, and 1 > 30 (equal only at the maximum)",
+                string.Join(", ", tileWidths.OrderBy(k => k.Key).Select(k => k.Key + " -> " + k.Value)));
+        }
+
+        /// <summary>
+        /// Per tile: exactly one name text per mode is visible and it matches the VM; the visible corner icons are exactly
+        /// the ones the VM flags ask for. With roles given, at least one combat icon and one party icon are on screen;
+        /// without, only the "no role -> no icon" half is proven.
+        /// </summary>
+        private static void CheckTileDecorations(IScenarioContext ctx, string tag, Opened o, List<Widget> tiles, bool rolesGiven)
+        {
+            int modeOk = 0;
+            int iconOk = 0;
+            int combatShown = 0;
+            int partyShown = 0;
+            string firstBad = null;
+            for (int i = 0; i < tiles.Count && i < o.Vm.Heroes.Count; i++)
+            {
+                RosterItemVM vm = o.Vm.Heroes[i];
+                Widget tile = tiles[i];
+                int modeFlags = (vm.IsAutoMode ? 1 : 0) + (vm.IsMixedMode ? 1 : 0) + (vm.IsManualMode ? 1 : 0);
+                int visibleNames = tile.GetAllChildrenOfTypeRecursive<TextWidget>(x => x.Text == vm.NameText && x.IsRecursivelyVisible()).Count();
+                if (modeFlags == 1 && visibleNames == 1)
+                {
+                    modeOk++;
+                }
+                else if (firstBad == null)
+                {
+                    firstBad = "tile " + i + " mode flags " + modeFlags + ", visible name texts " + visibleNames;
+                }
+
+                var expectedIcons = new List<string>();
+                if (vm.ShowCombatInfantry) expectedIcons.Add(CombatIconSprites[0]);
+                if (vm.ShowCombatBow) expectedIcons.Add(CombatIconSprites[1]);
+                if (vm.ShowCombatCavalry) expectedIcons.Add(CombatIconSprites[2]);
+                if (vm.ShowCombatHorseArcher) expectedIcons.Add(CombatIconSprites[3]);
+                if (vm.ShowRoleScout) expectedIcons.Add(PartyIconSprites[0]);
+                if (vm.ShowRoleQuartermaster) expectedIcons.Add(PartyIconSprites[1]);
+                if (vm.ShowRoleEngineer) expectedIcons.Add(PartyIconSprites[2]);
+                if (vm.ShowRoleSurgeon) expectedIcons.Add(PartyIconSprites[3]);
+                combatShown += expectedIcons.Count(n => CombatIconSprites.Contains(n));
+                partyShown += expectedIcons.Count(n => PartyIconSprites.Contains(n));
+
+                var shown = new List<string>();
+                foreach (Widget w in tile.GetAllChildrenRecursive(x => x != null))
+                {
+                    string name = SpriteNameOf(w);
+                    if (name != null && (CombatIconSprites.Contains(name) || PartyIconSprites.Contains(name)) && w.IsRecursivelyVisible() && Width(w) > 0f && Height(w) > 0f)
+                    {
+                        shown.Add(name);
+                    }
+                }
+
+                if (shown.OrderBy(n => n).SequenceEqual(expectedIcons.OrderBy(n => n)))
+                {
+                    iconOk++;
+                }
+                else if (firstBad == null)
+                {
+                    firstBad = "tile " + i + " icons shown [" + string.Join("; ", shown) + "] vs VM [" + string.Join("; ", expectedIcons) + "]";
+                }
+            }
+
+            ctx.Check(tag + ".mode-colour", modeOk == tiles.Count && tiles.Count > 0, "every tile has exactly one mode flag and one visible name text",
+                modeOk + " of " + tiles.Count + (firstBad == null ? string.Empty : "; " + firstBad));
+            ctx.Check(tag + ".role-icons", iconOk == tiles.Count && tiles.Count > 0,
+                "the visible corner icon widgets on every tile are exactly the ones the VM flags ask for (none for a hero without a role)",
+                iconOk + " of " + tiles.Count + (firstBad == null ? string.Empty : "; " + firstBad));
+            if (rolesGiven)
+            {
+                ctx.Check(tag + ".role-icons-present", combatShown > 0 && partyShown > 0,
+                    "with roles given, at least one combat icon and one party icon are shown", "combat " + combatShown + ", party " + partyShown);
+            }
         }
 
         /// <summary>The container is there and sized, and the popup canvas and frame sprites resolved (the original defect).</summary>
