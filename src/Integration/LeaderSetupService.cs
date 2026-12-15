@@ -105,6 +105,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error("setup: change notification", ex);
+                    SuiteLog.Count("setup", ProofOutcome.Failed);
                 }
             }
         }
@@ -141,6 +142,8 @@ namespace CompanionSuite.Integration
 
             try
             {
+                bool wasPinned;
+                string archetypeBefore = GetArchetype(hero, out wasPinned) + (wasPinned ? " (pinned)" : " (automatic)");
                 CompanionProfile profile = _behavior.GetProfile(hero);
                 if (archetype.HasValue)
                 {
@@ -152,12 +155,20 @@ namespace CompanionSuite.Integration
                     profile.ApplySuggestedArchetype(_behavior.SuggestArchetype(hero).Archetype);
                 }
 
+                // Read for the log before writing, so a failing read cannot follow a stored change.
+                bool isPinned = profile.ArchetypeSource == ValueSource.ManualOverride;
+                CombatArchetype shown = profile.Archetype != CombatArchetype.Undefined
+                    ? profile.Archetype
+                    : _behavior.SuggestArchetype(hero).Archetype;
+                string archetypeAfter = shown + (isPinned ? " (pinned)" : " (automatic)");
                 _behavior.SetProfile(hero, profile);
-                SuiteLog.Line("setup: " + hero.Name + " archetype " + (archetype.HasValue ? archetype.Value.ToString() : "automatic"));
+                SuiteLog.Decision("setup", hero.Name.ToString(), "player choice", "set archetype", archetypeBefore, archetypeAfter);
+                SuiteLog.Count("setup", ProofOutcome.Changed);
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("setup: archetype of " + hero.Name, ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
                 return false;
             }
 
@@ -181,13 +192,16 @@ namespace CompanionSuite.Integration
             try
             {
                 CompanionProfile profile = _behavior.GetProfile(hero);
+                AutomationLevel levelBefore = profile.DevelopmentAutomation;
                 profile.DevelopmentAutomation = level;
                 _behavior.SetProfile(hero, profile);
-                SuiteLog.Line("setup: " + hero.Name + " development " + level);
+                SuiteLog.Decision("setup", hero.Name.ToString(), "player choice", "set development", levelBefore.ToString(), level.ToString());
+                SuiteLog.Count("setup", ProofOutcome.Changed);
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("setup: development of " + hero.Name, ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
                 return false;
             }
 
@@ -269,11 +283,17 @@ namespace CompanionSuite.Integration
                 _allowance.Save(hero, account);
                 accountWritten = true;
                 _behavior.SetProfile(hero, profile);
-                SuiteLog.Line("setup: " + hero.Name + " autonomous " + (on ? "on" : "off"));
+                SuiteLog.Decision("setup", hero.Name.ToString(), "player choice", "set autonomous " + (on ? "on" : "off"),
+                    "weekly " + (previousAccount.Unlimited ? "unlimited" : previousAccount.WeeklyAmount.ToString())
+                        + ", shops " + previousAccount.ShopsOnOwn + ", development " + previousLevel,
+                    "weekly " + (account.Unlimited ? "unlimited" : account.WeeklyAmount.ToString())
+                        + ", shops " + account.ShopsOnOwn + ", development " + profile.DevelopmentAutomation);
+                SuiteLog.Count("setup", ProofOutcome.Changed);
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("setup: autonomous of " + hero.Name, ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
                 RestoreAfterFailure(hero, hadAccount, previousAccount, accountWritten, previousLevel);
                 return false;
             }
@@ -312,6 +332,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("setup: restore after a failed autonomous change of " + hero.Name, ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
             }
         }
     }

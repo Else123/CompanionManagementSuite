@@ -115,23 +115,28 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty]
         public HintViewModel BarHint { get; }
 
+        // Row buttons edit the draft only (the plan is stored by Done, which logs it); one line per click is trace level.
         public void ExecuteDecreaseTen()
         {
+            Diagnostics.SuiteLog.Trace(Diagnostics.ProofFormat.UiClick("muster window", "troop " + TroopId + " -10"));
             SetTarget(_target - 10);
         }
 
         public void ExecuteDecrease()
         {
+            Diagnostics.SuiteLog.Trace(Diagnostics.ProofFormat.UiClick("muster window", "troop " + TroopId + " -1"));
             SetTarget(_target - 1);
         }
 
         public void ExecuteIncrease()
         {
+            Diagnostics.SuiteLog.Trace(Diagnostics.ProofFormat.UiClick("muster window", "troop " + TroopId + " +1"));
             SetTarget(_target + 1);
         }
 
         public void ExecuteIncreaseTen()
         {
+            Diagnostics.SuiteLog.Trace(Diagnostics.ProofFormat.UiClick("muster window", "troop " + TroopId + " +10"));
             SetTarget(_target + 10);
         }
 

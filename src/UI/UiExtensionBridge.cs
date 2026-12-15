@@ -25,6 +25,7 @@ namespace CompanionSuite.UI
             {
                 SuiteLog.Warn("UIExtenderEx unavailable (" + ex.GetType().Name
                     + ") - inline role badges and allowance panel disabled, everything else unaffected");
+                SuiteLog.Count("ui", ProofOutcome.Failed);
             }
         }
 

@@ -35,6 +35,7 @@ namespace CompanionSuite.UI
         /// </summary>
         public static void Apply(Hero hero, bool on, Action<bool> done)
         {
+            SuiteLog.UiClick("autonomous toggle", (hero != null ? hero.Name.ToString() : "(null hero)") + " -> " + (on ? "on" : "off"));
             if (NeedsConfirmation(hero, on))
             {
                 if (!ConfirmPending.Add(hero))
@@ -52,6 +53,7 @@ namespace CompanionSuite.UI
                 {
                     ConfirmPending.Remove(hero);
                     SuiteLog.Error("autonomous toggle: confirmation", ex);
+                    SuiteLog.Count("setup", ProofOutcome.Failed);
                     Finish(done, false);
                 }
 
@@ -63,6 +65,7 @@ namespace CompanionSuite.UI
 
         private static void ShowConfirmation(Hero hero, Action<bool> done)
         {
+            SuiteLog.UiWindow("autonomous confirmation for " + hero.Name, true);
             InformationManager.ShowInquiry(new InquiryData(
                 new TextObject("{=CMS_Setup_ConfirmTitle}Turn on Autonomous mode?").ToString(),
                 new TextObject("{=CMS_Setup_ConfirmText}{LEADER} will spend skill, attribute and focus points on their own from now on. This cannot be undone in a save.")
@@ -75,11 +78,15 @@ namespace CompanionSuite.UI
                 () =>
                 {
                     ConfirmPending.Remove(hero);
+                    SuiteLog.UiClick("autonomous confirmation", hero.Name + " -> Turn on");
+                    SuiteLog.UiWindow("autonomous confirmation for " + hero.Name, false);
                     Finish(done, Run(hero, true));
                 },
                 () =>
                 {
                     ConfirmPending.Remove(hero);
+                    SuiteLog.UiClick("autonomous confirmation", hero.Name + " -> Cancel");
+                    SuiteLog.UiWindow("autonomous confirmation for " + hero.Name, false);
                     Finish(done, false);
                 }));
         }
@@ -94,6 +101,7 @@ namespace CompanionSuite.UI
             catch (Exception ex)
             {
                 SuiteLog.Error("autonomous toggle: result callback", ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
             }
         }
 
@@ -108,7 +116,11 @@ namespace CompanionSuite.UI
             catch (Exception ex)
             {
                 SuiteLog.Error("autonomous toggle", ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
             }
+
+            SuiteLog.UiResult("autonomous toggle", (hero != null ? hero.Name.ToString() : "(null hero)") + " " + (on ? "on" : "off"),
+                ok ? "applied" : "refused or failed");
 
             if (!ok)
             {

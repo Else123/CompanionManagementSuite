@@ -144,6 +144,35 @@
     </Content>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!--
+    Build commit for the session log header: git's short HEAD (plus "-dirty" when the work tree differs),
+    written to obj\SuiteBuildInfo.g.cs (git-ignored by obj/). Without git, or outside a repo, it is "unknown".
+    WriteOnlyWhenDifferent keeps the file untouched (no needless recompile) while the commit is unchanged.
+  -->
+  <Target Name="GenerateBuildInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CmsGitCommit></CmsGitCommit>
+      <CmsGitDirtyExit>0</CmsGitDirtyExit>
+    </PropertyGroup>
+    <Exec Command="git rev-parse --short HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CmsGitCommit" />
+    </Exec>
+    <Exec Condition="'$(CmsGitCommit)' != ''" Command="git diff --quiet HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ExitCode" PropertyName="CmsGitDirtyExit" />
+    </Exec>
+    <PropertyGroup>
+      <CmsGitCommit Condition="'$(CmsGitCommit)' != '' And '$(CmsGitDirtyExit)' != '0'">$(CmsGitCommit)-dirty</CmsGitCommit>
+      <CmsGitCommit Condition="'$(CmsGitCommit)' == '' Or $(CmsGitCommit.Contains(' '))">unknown</CmsGitCommit>
+      <CmsBuildInfoFile>$(IntermediateOutputPath)SuiteBuildInfo.g.cs</CmsBuildInfoFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <CmsBuildInfoLine Include="namespace CompanionSuite.Diagnostics { internal static class SuiteBuildInfo { public const string Commit = &quot;$(CmsGitCommit)&quot;%3B } }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(CmsBuildInfoFile)" Lines="@(CmsBuildInfoLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(CmsBuildInfoFile)" />
+    </ItemGroup>
+  </Target>
   <!-- Post-build: deploy to the Bannerlord Modules directory with the expected structure. -->
   <Target Name="CopyToBannerlord" AfterTargets="Build">
     <PropertyGroup>

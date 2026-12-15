@@ -403,6 +403,35 @@ after T-0637/T-0638.
 (`SelectPerk`, `GetPerkValue`, milestone/perk enumeration per skill, and whether companions
 receive perks automatically in vanilla), plus `AddFocus`/`AddAttribute` signatures.
 
+## 8d. Diagnostics - Q2-P proof log (adopted per standing approval)
+
+The log (`companion-suite.log`) exists to prove that each feature works, not to trace every step. Rule: log what proves a feature,
+one line per real event, no repeats, no debug noise.
+
+- **Switches.** Proof logging is the MCM option `VerboseLog`, default ON. `DebugTrace` is OFF by default and holds everything
+  that is only debugging: per-candidate tables, rejected alternatives, inventory and skill dumps (`SuiteLog.Trace`).
+- **Header (once per session).** Mod version, build commit, start time, log file name (no folder), the loaded module ids in load
+  order, and one block with all MCM values (written once, when MCM first applies). No user name or path.
+- **Decision line.** `tag who: decision [inputs] (before -> after)`, e.g. `equip Lyn: swap Weapon0 [Bow, eff 31, tier 4] (Old Bow -> Steel Bow)`.
+  Tags: `equip`, `develop`, `party-role`, `governor`, `build`, `allowance`, `shopping`, `trip`, `muster`, `setup`, `clan-party`, `profiles`.
+- **Skip line.** `skip feature who: reason`. Written only when the reason for that (feature, hero) differs from the last one written
+  (a return to an earlier reason is news again); the state resets when a campaign is initialised. A steady state therefore shows
+  up only as `skipped=` counts. Reasons must be stable text (no counters or names that change daily) so they dedupe.
+- **Counts and summaries.** Every feature counts Changed / Skipped / Failed. One `summary daily <feature>: changed=N skipped=N failed=N`
+  line per feature is written on the daily tick (covering the day that just ended); `summary session ...` lines at session end.
+- **UI lines.** `UI click: <surface> <button>`, `UI window: <surface> opened|closed`, `UI result: <surface> <action>: <result>`.
+  Fast edit controls are not written per event: the clan-panel slider logs its net change when the panel closes; the Muster
+  troop-row buttons are trace level and the stored plan is logged once on Done. The roster window and role editor click lines
+  (`UI click: roster row <hero> -> role editor`, `UI choice: ...`, `equip now ...`, `develop now ...`) come from the row hotfix
+  branch, not from this slice.
+- **Size.** The file is capped at 10 MB. At the cap it is moved to `<name>.prev` (replacing an older one) and a fresh file starts
+  with the note `log rolled at the size cap; the earlier part is in <prev>`; if the move fails the note reads `log truncated at
+  the size cap (could not move to <prev>)`. If the log cannot be reopened it retries on the next write, then falls back to `<name>.<n>.log`.
+- **Privacy.** `SuiteLog.Error` sanitises messages and stack traces (`LogSanitizer`): the user-profile and Documents folders become
+  `~`, and ` in <full path>:line N` frames are reduced to ` in <file name>:line N`.
+- **Code.** Engine-free in `src/Diagnostics` (`ProofFormat`, `ProofCounters`, `SkipDedupe`, `RollingLogFile`, `LogSanitizer`),
+  covered by `tests/CompanionSuite.Tests/ProofLogTests.cs`.
+
 ## 9. Risks & compatibility
 
 - **Irreversible point allocation (development/perks):** default `Suggest`, explicit confirm, dry-run

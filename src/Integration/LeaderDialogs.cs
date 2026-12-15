@@ -82,6 +82,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("dialog leader check", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
                 return false;
             }
         }
@@ -111,6 +112,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("dialog hand back check", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
                 return false;
             }
         }
@@ -133,6 +135,9 @@ namespace CompanionSuite.Integration
 
             int amount = account.HandBack();
             service.Save(hero, account);
+            SuiteLog.Decision("allowance", hero.Name.ToString(), "dialog order", "hand back balance",
+                "balance " + amount, "balance 0");
+            SuiteLog.Count("allowance", ProofOutcome.Changed);
             return amount;
         }
 
@@ -157,11 +162,13 @@ namespace CompanionSuite.Integration
         {
             try
             {
+                SuiteLog.UiClick("dialog", "send to market (" + (Hero.OneToOneConversationHero != null ? Hero.OneToOneConversationHero.Name.ToString() : "no hero") + ")");
                 _lastSend = SendOrder(Hero.OneToOneConversationHero);
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("dialog send to market", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
                 _lastSend = TripResult.Refused(TripRefusal.Error);
             }
         }
@@ -170,11 +177,13 @@ namespace CompanionSuite.Integration
         {
             try
             {
+                SuiteLog.UiClick("dialog", "hand back allowance (" + (Hero.OneToOneConversationHero != null ? Hero.OneToOneConversationHero.Name.ToString() : "no hero") + ")");
                 MBTextManager.SetTextVariable("AMOUNT", HandBackOrder(Hero.OneToOneConversationHero));
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("dialog hand back", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
         }
 
@@ -205,6 +214,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("dialog allowance answer", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
                 return 0;
             }
         }

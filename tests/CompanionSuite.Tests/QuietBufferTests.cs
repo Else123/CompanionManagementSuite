@@ -25,6 +25,22 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void End_ReportsWhatHappened()
+        {
+            _buffer.Begin(false);
+            _buffer.Begin(false);
+            Assert.Equal(QuietEnd.Nested, _buffer.End(false));
+            Assert.Equal(QuietEnd.Dropped, _buffer.End(false));
+
+            _buffer.Begin(false);
+            _buffer.Write("a");
+            Assert.Equal(QuietEnd.Emitted, _buffer.End(true));
+
+            _buffer.Begin(true); // pass-through: lines were never held back, so nothing was dropped
+            Assert.Equal(QuietEnd.Emitted, _buffer.End(false));
+        }
+
+        [Fact]
         public void Changed_IsFlushedInOrder()
         {
             _buffer.Begin(false);
@@ -95,7 +111,7 @@ namespace CompanionSuite.Tests
         [Fact]
         public void UnbalancedEnd_IsIgnored_AndNextSectionStillWorks()
         {
-            Assert.False(_buffer.End(true));
+            Assert.Equal(QuietEnd.NotOpen, _buffer.End(true));
             Assert.Equal(0, _buffer.Depth);
             _buffer.Begin(false);
             _buffer.Write("a");

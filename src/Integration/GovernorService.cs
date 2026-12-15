@@ -129,7 +129,7 @@ namespace CompanionSuite.Integration
                 foreach (Settlement settlement in OwnedSettlements())
                 {
                     settlementsById[settlement.StringId] = settlement;
-                    SuiteLog.Detail("current governor of " + settlement.Name + ": "
+                    SuiteLog.Trace("current governor of " + settlement.Name + ": "
                         + (CurrentGovernor(settlement)?.Name.ToString() ?? "(nobody)"));
                 }
 
@@ -145,14 +145,15 @@ namespace CompanionSuite.Integration
                     Hero before = CurrentGovernor(settlement);
                     if (before == hero)
                     {
-                        SuiteLog.Detail(settlement.Name + ": already governed by " + hero.Name + " - no change");
+                        SuiteLog.Skip("governor", hero.Name.ToString(), settlement.Name + " already governed (" + assignment.Reason + ")");
                         continue;
                     }
 
                     ChangeGovernorAction.Apply(settlement.Town, hero);
                     changed++;
-                    SuiteLog.Detail(settlement.Name + ": " + (before?.Name.ToString() ?? "(nobody)")
-                        + "  ->  " + hero.Name + "   [" + assignment.Reason + "]");
+                    SuiteLog.Decision("governor", hero.Name.ToString(), assignment.Reason,
+                        "govern " + settlement.Name, before?.Name.ToString() ?? "(nobody)", hero.Name.ToString());
+                    SuiteLog.Count("governor", ProofOutcome.Changed);
                 }
 
                 SuiteLog.EndSection(changed + " governor(s) changed");
@@ -161,6 +162,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("governor assignment", ex);
+                SuiteLog.Count("governor", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
                 return 0;
             }

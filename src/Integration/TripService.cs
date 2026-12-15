@@ -48,11 +48,25 @@ namespace CompanionSuite.Integration
         {
             try
             {
-                return Start(leader);
+                TripResult result = Start(leader);
+                string who = leader != null ? leader.Name.ToString() : "(null hero)";
+                if (result.Started)
+                {
+                    SuiteLog.Decision("trip", who, "manual order", "send to market " + result.TownName, "idle",
+                        result.ArrivedAtOnce ? "arrived at once" : "travelling");
+                    SuiteLog.Count("trip", ProofOutcome.Changed);
+                }
+                else
+                {
+                    SuiteLog.Skip("trip", who, "manual order refused: " + result.Refusal);
+                }
+
+                return result;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("trip send to market", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
                 return TripResult.Refused(TripRefusal.Error);
             }
         }
@@ -71,12 +85,14 @@ namespace CompanionSuite.Integration
                 state.Cancel(TripCancelReason.Manual);
                 _behavior.SetTripState(leader, state);
                 _controller.Restore(TakeTripParty(leader), true);
-                SuiteLog.Line("trip: " + leader.Name + " cancelled by order");
+                SuiteLog.Decision("trip", leader.Name.ToString(), "manual order", "cancel trip", "travelling", "cancelled");
+                SuiteLog.Count("trip", ProofOutcome.Changed);
                 return true;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("trip cancel", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
                 return false;
             }
         }
@@ -229,6 +245,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error("trip automatic " + leader.Name, ex);
+                    SuiteLog.Count("trip", ProofOutcome.Failed);
                 }
             }
         }
@@ -238,6 +255,7 @@ namespace CompanionSuite.Integration
             AllowanceAccount account;
             if (!_behavior.TryGetAccount(leader, out account) || !account.ShopsOnOwn)
             {
+                SuiteLog.Count("trip", ProofOutcome.Skipped); // every day for every leader: counted, not written
                 return;
             }
 
@@ -257,14 +275,22 @@ namespace CompanionSuite.Integration
             PartySituation situation = PartyTripController.ReadSituation(leader.PartyBelongedTo);
             if (!TripPlanner.ShouldStartAutomaticTrip(settings, daysSince, budget, situation, active))
             {
+                SuiteLog.Count("trip", ProofOutcome.Skipped); // not due yet: counted, not written
                 return;
             }
 
-            SuiteLog.Line("trip: automatic trip for " + leader.Name + " (" + daysSince + " days without purchase, budget " + budget + ")");
             TripResult result = Start(leader);
-            if (!result.Started)
+            if (result.Started)
             {
-                SuiteLog.Line("trip: automatic trip for " + leader.Name + " not started: " + result.Refusal);
+                SuiteLog.Decision("trip", leader.Name.ToString(),
+                    daysSince + " days without purchase, budget " + budget,
+                    "automatic trip to " + result.TownName, "idle",
+                    result.ArrivedAtOnce ? "arrived at once" : "travelling");
+                SuiteLog.Count("trip", ProofOutcome.Changed);
+            }
+            else
+            {
+                SuiteLog.Skip("trip", leader.Name.ToString(), "automatic trip not started: " + result.Refusal);
             }
         }
 
@@ -295,7 +321,6 @@ namespace CompanionSuite.Integration
 
             if (owner != null)
             {
-                SuiteLog.Line("trip: " + owner.Name + " no longer leads the party, trip cancelled");
                 Drop(owner, TripCancelReason.LeaderLost);
             }
         }
@@ -323,7 +348,6 @@ namespace CompanionSuite.Integration
             if (_tripParties.TryGetValue(leader, out owned) && owned != party)
             {
                 // The leader moved to another party: the trip belonged to the old one.
-                SuiteLog.Line("trip: " + leader.Name + " leads another party now, trip cancelled");
                 Drop(leader, TripCancelReason.LeaderLost);
                 return;
             }
@@ -337,7 +361,8 @@ namespace CompanionSuite.Integration
                 _behavior.SetTripState(leader, state);
                 _tripParties.Remove(leader);
                 _controller.Restore(party, true);
-                SuiteLog.Line("trip: " + leader.Name + " cancelled: allowance switched off");
+                SuiteLog.Decision("trip", leader.Name.ToString(), "allowance switched off", "cancel trip", "travelling", "cancelled");
+                SuiteLog.Count("trip", ProofOutcome.Changed);
                 return;
             }
 
@@ -420,6 +445,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error("trip check " + hero.Name, ex);
+                    SuiteLog.Count("trip", ProofOutcome.Failed);
                 }
             }
         }
@@ -462,8 +488,10 @@ namespace CompanionSuite.Integration
             try
             {
                 ShoppingResult result = _behavior.ShopOnArrival(party, town);
-                SuiteLog.Line("trip: " + leader.Name + " arrived in " + town.Name
-                    + (result != null && result.Ran ? "" : " (shopping skipped: " + (result != null ? result.SkipReason : "no shopping service") + ")"));
+                SuiteLog.Decision("trip", leader.Name.ToString(), "town " + town.Name,
+                    "arrived, shopping " + (result != null && result.Ran ? "ran" : "skipped: " + (result != null ? result.SkipReason : "no shopping service")),
+                    "travelling", "completed");
+                SuiteLog.Count("trip", ProofOutcome.Changed);
             }
             finally
             {
@@ -480,7 +508,8 @@ namespace CompanionSuite.Integration
             bool halt = reason == TripCancelReason.War || reason == TripCancelReason.TownBesieged
                 || reason == TripCancelReason.Timeout || reason == TripCancelReason.TargetLost;
             _controller.Restore(party, halt);
-            SuiteLog.Line("trip: " + leader.Name + " cancelled: " + reason);
+            SuiteLog.Decision("trip", leader.Name.ToString(), "reason " + reason, "cancel trip", "travelling", "cancelled");
+            SuiteLog.Count("trip", ProofOutcome.Changed);
             PlayerMessages.TripCancelled(leader.Name.ToString(), reason, AllowanceSettings.Current.ShowMessages);
         }
 
@@ -503,10 +532,13 @@ namespace CompanionSuite.Integration
                 state.Cancel(reason);
                 _behavior.SetTripState(hero, state);
                 _controller.Restore(party, hero.IsAlive && reason != TripCancelReason.LeaderLost);
+                SuiteLog.Decision("trip", hero.Name.ToString(), "reason " + reason, "drop trip", "travelling", "cancelled");
+                SuiteLog.Count("trip", ProofOutcome.Changed);
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("trip drop", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
             }
         }
 

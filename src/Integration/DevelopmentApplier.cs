@@ -72,13 +72,18 @@ namespace CompanionSuite.Integration
             SuiteLog.Section("Develop " + hero.Name + " as " + archetype);
             DevelopmentSettings settings = DevelopmentSettings.Current;
             HeroDeveloper developer = hero.HeroDeveloper;
-            SuiteLog.Kv("unspent focus", developer.UnspentFocusPoints);
-            SuiteLog.Kv("unspent attributes", developer.UnspentAttributePoints);
+            SuiteLog.Trace("unspent focus: " + developer.UnspentFocusPoints);
+            SuiteLog.Trace("unspent attributes: " + developer.UnspentAttributePoints);
 
             int changes = 0;
             changes += SpendFocus(hero, developer, archetype, settings);
             changes += SpendAttributes(hero, developer, archetype, settings);
             changes += GrantPerks(hero, developer);
+
+            if (changes == 0)
+            {
+                SuiteLog.Skip("develop", hero.Name.ToString(), "no unspent points or due perks (" + archetype + ")");
+            }
 
             SuiteLog.EndSection(changes + " development change(s) for " + hero.Name);
             return changes;
@@ -107,14 +112,14 @@ namespace CompanionSuite.Integration
                 string skillId = NextAllowedFocusSkill(hero, archetype, settings, refused);
                 if (skillId == null)
                 {
-                    SuiteLog.Detail("no focus target left - priority skills are at the cap or refused");
+                    SuiteLog.Trace("no focus target left - priority skills are at the cap or refused");
                     break;
                 }
 
                 SkillObject skill = HeroStatsAdapter.SkillFor(skillId);
                 if (skill == null || !developer.CanAddFocusToSkill(skill))
                 {
-                    SuiteLog.Detail("vanilla refuses more focus on " + skillId + " - trying the next priority");
+                    SuiteLog.Trace("vanilla refuses more focus on " + skillId + " - trying the next priority");
                     refused.Add(skillId);
                     continue;
                 }
@@ -122,8 +127,10 @@ namespace CompanionSuite.Integration
                 int before = developer.GetFocus(skill);
                 developer.AddFocus(skill, 1);
                 spent++;
-                SuiteLog.Detail("focus " + skillId + ": " + before + " -> " + developer.GetFocus(skill)
-                    + " (" + developer.UnspentFocusPoints + " point(s) left)");
+                SuiteLog.Decision("develop", hero.Name.ToString(),
+                    archetype + ", " + developer.UnspentFocusPoints + " focus point(s) left",
+                    "focus " + skillId, "focus " + before, "focus " + developer.GetFocus(skill));
+                SuiteLog.Count("develop", ProofOutcome.Changed);
             }
 
             return spent;
@@ -157,7 +164,7 @@ namespace CompanionSuite.Integration
             CharacterAttribute attribute = AttributeFor(_advisor.PrimarySkill(archetype));
             if (attribute == null)
             {
-                SuiteLog.Detail("no attribute target for archetype " + archetype);
+                SuiteLog.Trace("no attribute target for archetype " + archetype);
                 return 0;
             }
 
@@ -174,13 +181,15 @@ namespace CompanionSuite.Integration
                 if (hero.GetAttributeValue(attribute) == before)
                 {
                     // Vanilla declined (attribute cap reached); stop rather than spin.
-                    SuiteLog.Detail("attribute " + attribute.Name + " did not increase - stopping");
+                    SuiteLog.Trace("attribute " + attribute.Name + " did not increase - stopping");
                     break;
                 }
 
                 spent++;
-                SuiteLog.Detail("attribute " + attribute.Name + ": " + before + " -> "
-                    + hero.GetAttributeValue(attribute));
+                SuiteLog.Decision("develop", hero.Name.ToString(),
+                    archetype + ", " + developer.UnspentAttributePoints + " attribute point(s) left",
+                    "attribute " + attribute.Name, before.ToString(), hero.GetAttributeValue(attribute).ToString());
+                SuiteLog.Count("develop", ProofOutcome.Changed);
             }
 
             return spent;
@@ -205,7 +214,9 @@ namespace CompanionSuite.Integration
 
                 developer.AddPerk(perk);
                 granted++;
-                SuiteLog.Detail("perk granted: " + grant.PerkName + " [" + grant.PerkId + "]  (" + grant.Reason + ")");
+                SuiteLog.Decision("develop", hero.Name.ToString(), grant.Reason,
+                    "perk " + grant.PerkName + " [" + grant.PerkId + "]", "not owned", "granted");
+                SuiteLog.Count("develop", ProofOutcome.Changed);
             }
 
             return granted;

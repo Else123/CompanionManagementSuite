@@ -141,6 +141,11 @@
     <string id="CMS_Allowance_Remaining" text="Verbleibendes Budget: {BUDGET} Gold." />
     <string id="CMS_Allowance_McmAutonomousDefault" text="Standardbudget für Autonom" />
     <string id="CMS_Allowance_McmAutonomousDefaultHint" text="Wochenbetrag, den der Schalter Autonom für einen Anführer setzt, der noch kein Budget hat. Wer schon eines hat, behält es." />
+    <!-- Diagnostics (MCM) -->
+    <string id="CMS_Diag_McmProofLog" text="Nachweis-Protokoll" />
+    <string id="CMS_Diag_McmProofLogHint" text="Schreibt ins Sitzungsprotokoll, was belegt, dass ein Feature funktioniert: Entscheidungen, Ergebnisse (vorher -> nachher), Klicks, Gründe fürs Überspringen. Eine Zeile pro echtem Ereignis. Aus: nur Kopfzeile, Warnungen, Fehler und die Tageszusammenfassungen." />
+    <string id="CMS_Diag_McmDebugTrace" text="Debug-Ablaufprotokoll" />
+    <string id="CMS_Diag_McmDebugTraceHint" text="Fügt dem Sitzungsprotokoll die vollständigen Kandidatentabellen, verworfene Alternativen und jeden Durchlauf ohne Änderung hinzu. Lange Ausgabe; nur einschalten, um eine Entscheidung nachzuvollziehen." />
     <!-- Shopping (converted from the older keys) -->
     <string id="CMS_Shopping_Purchase" text="{LEADER} hat in {TOWN} {ITEMS} für netto {COST} Gold gekauft." />
     <string id="CMS_Shopping_PurchaseEven" text="{LEADER} hat in {TOWN} {ITEMS} ohne Nettokosten gekauft." />

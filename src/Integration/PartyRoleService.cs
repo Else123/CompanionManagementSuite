@@ -107,8 +107,8 @@ namespace CompanionSuite.Integration
                         byId[hero.StringId] = hero;
                     }
 
-                    SuiteLog.Kv("candidates", byId.Count);
-                    SuiteLog.Kv("max roles per hero", PartyRoleGateway.MaxRolesPerHero());
+                    SuiteLog.Trace("candidates: " + byId.Count);
+                    SuiteLog.Trace("max roles per hero: " + PartyRoleGateway.MaxRolesPerHero());
                     LogCurrentHolders();
 
                     int changed = 0;
@@ -117,6 +117,7 @@ namespace CompanionSuite.Integration
                         if (!byId.TryGetValue(assignment.HeroId, out Hero hero))
                         {
                             SuiteLog.Warn(assignment.Role + ": recommended hero " + assignment.HeroId + " not found");
+                            SuiteLog.Count("party-role", ProofOutcome.Failed);
                             continue;
                         }
 
@@ -124,14 +125,15 @@ namespace CompanionSuite.Integration
                         if (PartyRoleGateway.Assign(assignment.Role, hero))
                         {
                             changed++;
-                            SuiteLog.Detail(assignment.Role + ": "
-                                + (before != null ? before.Name.ToString() : "(nobody)")
-                                + "  ->  " + hero.Name + "   [" + assignment.Reason + "]");
+                            SuiteLog.Decision("party-role", hero.Name.ToString(), assignment.Reason,
+                                "assign " + assignment.Role,
+                                before != null ? before.Name.ToString() : "(nobody)", hero.Name.ToString());
+                            SuiteLog.Count("party-role", ProofOutcome.Changed);
                         }
                         else
                         {
-                            SuiteLog.Detail(assignment.Role + ": already held by " + hero.Name
-                                + " [" + assignment.Reason + "] - no change");
+                            SuiteLog.Skip("party-role", hero.Name.ToString(),
+                                assignment.Role + " already held (" + assignment.Reason + ")");
                         }
                     }
 
@@ -141,6 +143,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error("party role assignment", ex);
+                    SuiteLog.Count("party-role", ProofOutcome.Failed);
                     scope.Fail("aborted after error");
                     return 0;
                 }
@@ -156,7 +159,7 @@ namespace CompanionSuite.Integration
             })
             {
                 Hero holder = PartyRoleGateway.GetHolder(role);
-                SuiteLog.Detail("current " + role + ": " + (holder != null ? holder.Name.ToString() : "(nobody)"));
+                SuiteLog.Trace("current " + role + ": " + (holder != null ? holder.Name.ToString() : "(nobody)"));
             }
         }
 

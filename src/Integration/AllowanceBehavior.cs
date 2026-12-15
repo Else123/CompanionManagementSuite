@@ -221,6 +221,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("trip hourly tick", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
             }
         }
 
@@ -239,6 +240,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("trip ai tick", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
             }
         }
 
@@ -246,11 +248,14 @@ namespace CompanionSuite.Integration
         {
             try
             {
+                // First, so the summary line covers the day that just ended, not the work of this tick.
+                SuiteLog.FlushSummaries();
                 Trips?.RunDaily();
             }
             catch (System.Exception ex)
             {
                 SuiteLog.Error("trip daily tick", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
             }
         }
 
@@ -263,6 +268,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("trip war declared", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
             }
         }
 
@@ -275,6 +281,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("trip siege started", ex);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
             }
         }
 
@@ -289,6 +296,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("allowance session launched", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
         }
 
@@ -304,17 +312,20 @@ namespace CompanionSuite.Integration
 
                 if (victim != null && _accounts.Remove(victim))
                 {
-                    SuiteLog.Line("allowance: removed account of " + victim.Name);
+                    SuiteLog.Decision("allowance", victim.Name.ToString(), "hero died", "remove account", "account", "removed");
+                    SuiteLog.Count("allowance", ProofOutcome.Changed);
                 }
 
                 if (victim != null && _musterPlans.Remove(victim))
                 {
-                    SuiteLog.Line("muster: removed plan of " + victim.Name);
+                    SuiteLog.Decision("muster", victim.Name.ToString(), "hero died", "remove plan", "plan", "removed");
+                    SuiteLog.Count("muster", ProofOutcome.Changed);
                 }
             }
             catch (System.Exception ex)
             {
                 SuiteLog.Error("allowance hero killed", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
         }
 
@@ -348,6 +359,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("allowance before settlement entered", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
         }
 
@@ -363,6 +375,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("allowance settlement left", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
         }
 
@@ -396,6 +409,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("allowance prune shopped-this-visit", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
         }
 
@@ -443,15 +457,24 @@ namespace CompanionSuite.Integration
                     SetAccount(leaders[i], accounts[i]);
                 }
 
-                SuiteLog.Line("party leaders found: " + leaders.Count);
-                SuiteLog.Kv("credited", result.TotalCredited);
-                SuiteLog.Kv("recipients", result.Recipients);
+                if (result.Recipients > 0)
+                {
+                    SuiteLog.Decision("allowance", "clan", leaders.Count + " party leader(s), cap " + settings.AllowanceCap,
+                        "payday", "balances unchanged", "credited " + result.TotalCredited + " to " + result.Recipients + " recipient(s)");
+                    SuiteLog.Count("allowance", ProofOutcome.Changed);
+                }
+                else
+                {
+                    SuiteLog.Skip("allowance", "clan", "payday: no recipients (" + leaders.Count + " party leader(s))");
+                }
+
                 PlayerMessages.AllowancePayday(result, settings.ShowMessages);
                 SuiteLog.EndSection();
             }
             catch (System.Exception ex)
             {
                 SuiteLog.Error("allowance payday", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
             }
         }
@@ -553,7 +576,8 @@ namespace CompanionSuite.Integration
 
             if (stale.Count > 0)
             {
-                SuiteLog.Line("muster: pruned " + stale.Count + " plan(s) of dead heroes");
+                SuiteLog.Decision("muster", "clan", "dead heroes", "prune plans", stale.Count + " plan(s)", "removed");
+                SuiteLog.Count("muster", ProofOutcome.Changed);
             }
         }
 
@@ -580,7 +604,8 @@ namespace CompanionSuite.Integration
 
             if (stale.Count > 0)
             {
-                SuiteLog.Line("allowance: pruned " + stale.Count + " account(s) of dead heroes");
+                SuiteLog.Decision("allowance", "clan", "dead heroes", "prune accounts", stale.Count + " account(s)", "removed");
+                SuiteLog.Count("allowance", ProofOutcome.Changed);
             }
         }
     }

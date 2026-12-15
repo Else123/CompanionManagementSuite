@@ -3,10 +3,29 @@ using System.Collections.Generic;
 
 namespace CompanionSuite.Diagnostics
 {
+    /// <summary>Result of closing a quiet section.</summary>
+    public enum QuietEnd
+    {
+        /// <summary>No section was open; nothing happened.</summary>
+        NotOpen,
+
+        /// <summary>An inner section closed; the outermost is still open.</summary>
+        Nested,
+
+        /// <summary>The outermost section closed and its lines went to the sink (or were never held back).</summary>
+        Emitted,
+
+        /// <summary>The outermost section closed with nothing worth keeping: its held lines were discarded.
+        /// The caller replaces them with a skip line, so an unchanged pass is never fully silent.</summary>
+        Dropped,
+    }
+
     /// <summary>
     /// Engine-free core of the quiet log sections: holds back the lines of an automatic pass and
-    /// only passes them to the sink when the pass changed something or hit a problem. Sections nest
-    /// (inner ones join the outermost), an unbalanced End is ignored. Not thread-safe; the caller locks.
+    /// only passes them to the sink when the pass changed something or hit a problem; otherwise End
+    /// reports <see cref="QuietEnd.Dropped"/> so the caller can write a deduplicated skip line instead.
+    /// Sections nest (inner ones join the outermost), an unbalanced End is ignored. Not thread-safe;
+    /// the caller locks.
     /// </summary>
     public sealed class QuietBuffer
     {
@@ -79,14 +98,15 @@ namespace CompanionSuite.Diagnostics
         }
 
         /// <summary>
-        /// Closes a section; returns false (and does nothing) when none is open. When the outermost one
-        /// closes, the held lines are emitted if <paramref name="changed"/> or kept, else dropped.
+        /// Closes a section; returns <see cref="QuietEnd.NotOpen"/> (and does nothing) when none is open.
+        /// When the outermost one closes, the held lines are emitted if <paramref name="changed"/> or kept,
+        /// else dropped (<see cref="QuietEnd.Dropped"/>).
         /// </summary>
-        public bool End(bool changed)
+        public QuietEnd End(bool changed)
         {
             if (_depth == 0)
             {
-                return false;
+                return QuietEnd.NotOpen;
             }
 
             if (changed)
@@ -95,19 +115,21 @@ namespace CompanionSuite.Diagnostics
             }
 
             _depth--;
-            if (_depth == 0)
+            if (_depth > 0)
             {
-                if (_buffering && _keep)
-                {
-                    Emit();
-                }
-
-                _held.Clear();
-                _buffering = false;
-                _keep = false;
+                return QuietEnd.Nested;
             }
 
-            return true;
+            QuietEnd result = _buffering && !_keep ? QuietEnd.Dropped : QuietEnd.Emitted;
+            if (_buffering && _keep)
+            {
+                Emit();
+            }
+
+            _held.Clear();
+            _buffering = false;
+            _keep = false;
+            return result;
         }
 
         /// <summary>Emits held lines and resets, for log shutdown while a section is still open.</summary>

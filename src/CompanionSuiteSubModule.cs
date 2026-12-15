@@ -33,7 +33,7 @@ namespace CompanionSuite
         protected override void OnSubModuleLoad()
         {
             base.OnSubModuleLoad();
-            SuiteLog.Start(ModuleVersion);
+            SuiteLog.Start(ModuleVersion, SuiteBuildInfo.Commit, ModuleList.LoadedIds());
 
             // Mixins must be registered before any screen is built, hence at module load.
             UiExtensionBridge.Register();
@@ -49,6 +49,8 @@ namespace CompanionSuite
         {
             base.OnGameInitializationFinished(game);
             SettingsBridge.ResetChangeTracking();
+            SuiteLog.DayProvider = () => (int)CampaignTime.Now.ToDays;
+            SuiteLog.ResetSkips();
             SuiteLog.Section("Game initialization finished");
             SuiteLog.Kv("game type", game?.GameType?.GetType().Name);
 

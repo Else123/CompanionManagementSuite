@@ -62,6 +62,7 @@ namespace CompanionSuite.Persistence
             catch (Exception ex)
             {
                 SuiteLog.Error("session launch", ex);
+                SuiteLog.Count("profiles", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
             }
         }
@@ -312,7 +313,8 @@ namespace CompanionSuite.Persistence
 
             if (stale.Count > 0)
             {
-                SuiteLog.Line("pruned " + stale.Count + " profile(s) of departed heroes");
+                SuiteLog.Decision("profiles", "clan", "departed heroes", "prune profiles", stale.Count + " profile(s)", "removed");
+                SuiteLog.Count("profiles", ProofOutcome.Changed);
             }
         }
 

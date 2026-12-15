@@ -53,7 +53,7 @@ namespace CompanionSuite.Integration
             string skip = CheckEligibility(leader, settlement, out account);
             if (skip != null)
             {
-                SuiteLog.Trace("shopping skipped for " + (leader != null ? leader.Name.ToString() : "(null hero)") + ": " + skip);
+                SuiteLog.Skip("shopping", leader != null ? leader.Name.ToString() : "(null hero)", skip);
                 return ShoppingResult.Skipped(skip);
             }
 
@@ -68,104 +68,135 @@ namespace CompanionSuite.Integration
             CombatArchetype archetype = ResolveArchetype(leader);
             if (archetype == CombatArchetype.Undefined)
             {
-                SuiteLog.Trace("shopping skipped for " + leader.Name + ": no archetype");
+                SuiteLog.Skip("shopping", leader.Name.ToString(), "no archetype");
                 return ShoppingResult.Skipped("no archetype");
             }
 
-            SuiteLog.Section("Shopping: " + leader.Name + " in " + settlement.Name);
-            int leaderStart = leader.Gold;
-            ShoppingResult result = ShoppingResult.Executed();
-
-            // Items that sit in the leader's party roster on the way to the town; sold back after a fault.
-            var inFlight = new List<EquipmentElement>();
-
-            // Slots this visit emptied (slot + old item), so a fault before the new item is worn can put the old one back.
-            var emptiedSlots = new List<KeyValuePair<EquipmentIndex, EquipmentElement>>();
-            bool failed = false;
-            bool reserveStop = false;
+            ShoppingResult result;
+            bool failed;
+            bool reserveStop;
+            int netCost;
+            PassScope scope = SuiteLog.Pass("Shopping: " + leader.Name + " in " + settlement.Name, true);
             try
             {
-                SuiteLog.Kv("archetype", archetype);
-                SuiteLog.Kv("budget", budget + " (balance " + (account.Unlimited ? "unlimited" : account.Balance.ToString())
-                    + ", player gold " + playerStart + ", reserve " + reserve + ")");
-                if (budget <= 0)
-                {
-                    // No gold to spend, but the planner may still equip free loot (budget 0 buys nothing else).
-                    SuiteLog.Line("no budget - only own loot can be equipped");
-                }
+                int leaderStart = leader.Gold;
+                result = ShoppingResult.Executed();
 
-                MarketSnapshot snapshot = _gateway.Read(settlement, leader);
-                SuiteLog.Kv("offers", snapshot.Offers.Count + " (town gold " + snapshot.TownGold + ")");
-                var request = new ShoppingRequest(
-                    archetype,
-                    new HeroStatsAdapter(leader),
-                    snapshot.WornArmor,
-                    snapshot.WornWeapons,
-                    snapshot.Offers,
-                    Math.Max(0, budget),
-                    Settings,
-                    snapshot.TownGold);
-                ShoppingPlan plan = _planner.Plan(request);
-                SuiteLog.Kv("planned steps", plan.Purchases.Count + " (net " + plan.TotalNetCost + ")");
+                // Items that sit in the leader's party roster on the way to the town; sold back after a fault.
+                var inFlight = new List<EquipmentElement>();
 
-                foreach (Purchase purchase in plan.Purchases)
+                // Slots this visit emptied (slot + old item), so a fault before the new item is worn can put the old one back.
+                var emptiedSlots = new List<KeyValuePair<EquipmentIndex, EquipmentElement>>();
+                failed = false;
+                reserveStop = false;
+                int offerCount = 0;
+                try
                 {
-                    int spentSoFar = playerStart - Hero.MainHero.Gold;
-                    string detail;
-                    StopKind stop = ExecuteStep(
-                        leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, result, inFlight, emptiedSlots, out detail);
-                    if (stop != StopKind.None)
+                    SuiteLog.Trace("archetype: " + archetype);
+                    SuiteLog.Trace("budget: " + budget + " (balance " + (account.Unlimited ? "unlimited" : account.Balance.ToString())
+                        + ", player gold " + playerStart + ", reserve " + reserve + ")");
+                    if (budget <= 0)
                     {
-                        result.StopReason = detail;
-                        SuiteLog.Line("stopped: " + detail);
-                        reserveStop = stop == StopKind.Funds || (stop == StopKind.Budget && reserveBound);
-                        break;
+                        // No gold to spend, but the planner may still equip free loot (budget 0 buys nothing else).
+                        SuiteLog.Trace("no budget - only own loot can be equipped");
+                    }
+
+                    MarketSnapshot snapshot = _gateway.Read(settlement, leader);
+                    SuiteLog.Trace("offers: " + snapshot.Offers.Count + " (town gold " + snapshot.TownGold + ")");
+                    offerCount = snapshot.Offers.Count;
+                    var request = new ShoppingRequest(
+                        archetype,
+                        new HeroStatsAdapter(leader),
+                        snapshot.WornArmor,
+                        snapshot.WornWeapons,
+                        snapshot.Offers,
+                        Math.Max(0, budget),
+                        Settings,
+                        snapshot.TownGold);
+                    ShoppingPlan plan = _planner.Plan(request);
+                    SuiteLog.Trace("planned steps: " + plan.Purchases.Count + " (net " + plan.TotalNetCost + ")");
+
+                    foreach (Purchase purchase in plan.Purchases)
+                    {
+                        int spentSoFar = playerStart - Hero.MainHero.Gold;
+                        string detail;
+                        StopKind stop = ExecuteStep(
+                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, result, inFlight, emptiedSlots, out detail);
+                        if (stop != StopKind.None)
+                        {
+                            result.StopReason = detail;
+                            SuiteLog.Trace("stopped: " + detail);
+                            reserveStop = stop == StopKind.Funds || (stop == StopKind.Budget && reserveBound);
+                            break;
+                        }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                failed = true;
-                SuiteLog.Error("shopping " + leader.Name, ex);
-                result.StopReason = "error: " + ex.GetType().Name;
-            }
+                catch (Exception ex)
+                {
+                    failed = true;
+                    SuiteLog.Error("shopping " + leader.Name, ex);
+                    SuiteLog.Count("shopping", ProofOutcome.Failed);
+                    result.StopReason = "error: " + ex.GetType().Name;
+                }
 
-            if (failed)
-            {
-                Recover(leader, settlement, inFlight, emptiedSlots);
-            }
+                if (failed)
+                {
+                    Recover(leader, settlement, inFlight, emptiedSlots);
+                }
 
-            // Whatever gold the leader still holds goes back to the player BEFORE the cost is measured, so the
-            // ledger books what the player really lost and nothing stays stranded with the leader.
-            try
-            {
-                MarketGateway.RestoreLeaderGold(leader, leaderStart, reserve);
-            }
-            catch (Exception ex)
-            {
-                SuiteLog.Error("shopping gold restore " + leader.Name, ex);
-            }
+                // Whatever gold the leader still holds goes back to the player BEFORE the cost is measured, so the
+                // ledger books what the player really lost and nothing stays stranded with the leader.
+                try
+                {
+                    MarketGateway.RestoreLeaderGold(leader, leaderStart, reserve);
+                }
+                catch (Exception ex)
+                {
+                    SuiteLog.Error("shopping gold restore " + leader.Name, ex);
+                    SuiteLog.Count("shopping", ProofOutcome.Failed);
+                }
 
-            // Book whatever actually moved, also after an error, so the ledger never drifts from the purse.
-            int netCost = playerStart - Hero.MainHero.Gold;
-            if (!account.Unlimited && netCost > account.Balance)
-            {
-                SuiteLog.Warn("net cost " + netCost + " exceeds the allowance balance " + account.Balance + " - balance drops to 0");
+                // Book whatever actually moved, also after an error, so the ledger never drifts from the purse.
+                netCost = playerStart - Hero.MainHero.Gold;
+                if (!account.Unlimited && netCost > account.Balance)
+                {
+                    SuiteLog.Warn("net cost " + netCost + " exceeds the allowance balance " + account.Balance + " - balance drops to 0");
+                }
+
+                account.Spend(netCost);
+                _allowance.Save(leader, account);
+                result.NetCost = netCost;
+                result.RemainingBudget = account.AvailableBudget(Hero.MainHero.Gold, reserve);
+
+                if (leader.Gold != leaderStart)
+                {
+                    SuiteLog.Warn("leader gold " + leaderStart + " -> " + leader.Gold + " after shopping, expected unchanged");
+                }
+
+                if (result.BoughtItemIds.Count > 0 || result.SoldItemIds.Count > 0)
+                {
+                    SuiteLog.Decision("shopping", leader.Name.ToString(),
+                        archetype + ", budget " + budget + ", " + offerCount + " offer(s) in " + settlement.Name
+                            + (result.StopReason != null ? ", stopped: " + result.StopReason : string.Empty),
+                        "bought [" + string.Join(", ", result.BoughtItemIds) + "] sold [" + string.Join(", ", result.SoldItemIds) + "]",
+                        "gold " + playerStart + " budget " + budget,
+                        "gold " + Hero.MainHero.Gold + " budget " + result.RemainingBudget + " (net cost " + netCost + ")");
+                    SuiteLog.Count("shopping", ProofOutcome.Changed);
+                }
+                else if (!failed)
+                {
+                    SuiteLog.Skip("shopping", leader.Name.ToString(),
+                        result.StopReason != null ? "stopped: " + result.StopReason : "nothing worth buying");
+                    SuiteLog.Trace("shopping skip detail: budget " + budget + ", " + offerCount + " offer(s) in " + settlement.Name);
+                }
+
+                scope.Complete(result.BoughtItemIds.Count > 0 || result.SoldItemIds.Count > 0 || failed,
+                "net cost " + netCost + ", remaining budget " + result.RemainingBudget);
             }
-
-            account.Spend(netCost);
-            _allowance.Save(leader, account);
-            result.NetCost = netCost;
-            result.RemainingBudget = account.AvailableBudget(Hero.MainHero.Gold, reserve);
-
-            if (leader.Gold != leaderStart)
+            finally
             {
-                SuiteLog.Warn("leader gold " + leaderStart + " -> " + leader.Gold + " after shopping, expected unchanged");
+                scope.Dispose();
             }
-
-            SuiteLog.Kv("bought", string.Join(", ", result.BoughtItemIds));
-            SuiteLog.Kv("sold", string.Join(", ", result.SoldItemIds));
-            SuiteLog.EndSection("net cost " + netCost + ", remaining budget " + result.RemainingBudget);
 
             if (result.BoughtItemIds.Count > 0)
             {
@@ -224,13 +255,14 @@ namespace CompanionSuite.Integration
                         if (_applier.TryEquip(leader, emptied.Key, emptied.Value, out ignored))
                         {
                             inFlight.Remove(emptied.Value);
-                            SuiteLog.Line("recovery: put " + MarketGateway.Describe(emptied.Value) + " back into " + emptied.Key);
+                            SuiteLog.Notice("shopping recovery: put " + MarketGateway.Describe(emptied.Value) + " back into " + emptied.Key);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
                     SuiteLog.Error("shopping recovery restore " + MarketGateway.Describe(emptied.Value), ex);
+                    SuiteLog.Count("shopping", ProofOutcome.Failed);
                 }
             }
 
@@ -241,7 +273,7 @@ namespace CompanionSuite.Integration
                     int received;
                     if (_gateway.TrySellUnit(settlement, leader, element, out received))
                     {
-                        SuiteLog.Line("recovery: sold " + MarketGateway.Describe(element) + " back (" + received + " gold)");
+                        SuiteLog.Notice("shopping recovery: sold " + MarketGateway.Describe(element) + " back (" + received + " gold)");
                     }
                     else
                     {
@@ -251,6 +283,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error("shopping recovery " + MarketGateway.Describe(element), ex);
+                    SuiteLog.Count("shopping", ProofOutcome.Failed);
                 }
             }
         }
@@ -355,7 +388,7 @@ namespace CompanionSuite.Integration
             out string detail)
         {
             detail = null;
-            SuiteLog.Line(purchase.Step + ": planned net " + purchase.NetCost);
+            SuiteLog.Trace(purchase.Step + ": planned net " + purchase.NetCost);
 
             // The mount may be gone since planning (e.g. its step was skipped): a harness needs a horse.
             if (purchase.Step == ShoppingStep.Harness

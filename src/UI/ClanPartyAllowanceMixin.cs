@@ -1,6 +1,7 @@
 using Bannerlord.UIExtenderEx.Attributes;
 using Bannerlord.UIExtenderEx.ViewModels;
 using CompanionSuite.Allowance;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.Trips;
 using TaleWorlds.CampaignSystem;
@@ -47,8 +48,17 @@ namespace CompanionSuite.UI
             LeaderSetupService.Register(this);
         }
 
+        /// <summary>Weekly amount before the first slider move of this panel session; the slider fires per step, so only the net change is logged (on close).</summary>
+        private int? _sliderFromAmount;
+
+        // Last slider write and its leader, remembered per write so the close line does not read the (possibly
+        // already torn down) view model.
+        private int _sliderLastAmount;
+        private string _sliderLeaderName;
+
         public override void OnFinalize()
         {
+            LogSliderResult();
             LeaderSetupService.Unregister(this);
             base.OnFinalize();
         }
@@ -73,7 +83,8 @@ namespace CompanionSuite.UI
             }
             catch (System.Exception ex)
             {
-                Diagnostics.SuiteLog.Error("clan panel: refresh after a setup change", ex);
+                SuiteLog.Error("clan panel: refresh after a setup change", ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
             }
         }
 
@@ -119,6 +130,7 @@ namespace CompanionSuite.UI
         [DataSourceMethod]
         public void ExecuteCmsOpenMuster()
         {
+            SuiteLog.UiClick("clan panel", "Muster plan button of " + LeaderName());
             Gauntlet.MusterGauntletScreen.Open(ViewModel?.Leader);
         }
 
@@ -195,12 +207,17 @@ namespace CompanionSuite.UI
         {
             Hero leader = ViewModel?.Leader;
             TripService trips = SuiteServices.TripService;
+            SuiteLog.UiClick("clan panel", "Send to market button of " + LeaderName());
             if (trips == null || leader == null)
             {
+                SuiteLog.UiResult("clan panel", "send to market " + LeaderName(), "trip service unavailable");
                 return;
             }
 
             TripResult result = trips.SendToMarket(leader);
+            SuiteLog.UiResult("clan panel", "send to market " + LeaderName(),
+                result.Started ? (result.ArrivedAtOnce ? "already in " + result.TownName + ", shopping now" : "started, travelling to " + result.TownName)
+                    : "refused: " + result.Refusal);
             if (result.Started)
             {
                 if (result.ArrivedAtOnce)
@@ -267,7 +284,14 @@ namespace CompanionSuite.UI
                     return;
                 }
 
+                if (_sliderFromAmount == null)
+                {
+                    _sliderFromAmount = CmsAllowanceStep * GoldPerStep;
+                }
+
                 Change(account => account.SetWeeklyAmount(step * GoldPerStep));
+                _sliderLastAmount = step * GoldPerStep;
+                _sliderLeaderName = ViewModel?.Leader != null ? ViewModel.Leader.Name.ToString() : _sliderLeaderName;
                 OnPropertyChangedWithValue(CmsAllowanceStep, nameof(CmsAllowanceStep));
                 OnPropertyChangedWithValue(CmsAllowanceAmountText, nameof(CmsAllowanceAmountText));
                 RefreshAutonomous();
@@ -285,6 +309,7 @@ namespace CompanionSuite.UI
                     return;
                 }
 
+                SuiteLog.UiClick("clan panel", "Draw from the treasury checkbox of " + LeaderName() + " -> " + (value ? "on" : "off"));
                 Change(account => account.SetUnlimited(value));
                 OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
                 OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
@@ -303,6 +328,7 @@ namespace CompanionSuite.UI
                     return;
                 }
 
+                SuiteLog.UiClick("clan panel", "Shops on their own checkbox of " + LeaderName() + " -> " + (value ? "on" : "off"));
                 Change(account => account.SetShopsOnOwn(value));
                 OnPropertyChangedWithValue(CmsAllowanceShopsOnOwn, nameof(CmsAllowanceShopsOnOwn));
                 RefreshAutonomous();
@@ -369,6 +395,30 @@ namespace CompanionSuite.UI
                 _autonomousHint.HintText = new TextObject(
                     "{=CMS_Setup_HintAutonomous}One step: sets a weekly allowance (an amount you already set is kept), development to Auto and shopping on their own. Turning it off sets development to Off and stops the shopping; the allowance balance stays. Changes apply at once.");
                 return _autonomousHint;
+            }
+        }
+
+        private string LeaderName()
+        {
+            Hero leader = ViewModel?.Leader;
+            return leader != null ? leader.Name.ToString() : "(no leader)";
+        }
+
+        private void LogSliderResult()
+        {
+            try
+            {
+                if (_sliderFromAmount.HasValue && _sliderLeaderName != null && _sliderFromAmount.Value != _sliderLastAmount)
+                {
+                    SuiteLog.UiResult("clan panel", "weekly amount of " + _sliderLeaderName,
+                        _sliderFromAmount.Value + " -> " + _sliderLastAmount);
+                }
+
+                _sliderFromAmount = null;
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("clan panel: slider result", ex);
             }
         }
 

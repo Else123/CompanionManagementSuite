@@ -71,6 +71,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("troop tree cultures", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 return;
             }
 
@@ -83,6 +84,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error("troop tree culture " + (culture != null ? culture.StringId : "null"), ex);
+                    SuiteLog.Count("muster", ProofOutcome.Failed);
                 }
             }
         }

@@ -30,6 +30,23 @@ namespace CompanionSuite.Muster
 
         public bool IsEmpty => _targets.Count == 0;
 
+        /// <summary>Short text for logs: "none" or "culture empire: 3 troop type(s), 40 troop(s)".</summary>
+        public static string Describe(MusterPlan plan)
+        {
+            if (plan == null || plan.IsEmpty)
+            {
+                return "none";
+            }
+
+            int total = 0;
+            foreach (int count in plan._targets.Values)
+            {
+                total += count;
+            }
+
+            return "culture " + plan.CultureId + ": " + plan._targets.Count + " troop type(s), " + total + " troop(s)";
+        }
+
         /// <summary>Target for a troop id; 0 when the troop is not planned.</summary>
         public int GetTarget(string troopId)
         {

@@ -84,6 +84,7 @@ namespace CompanionSuite.Integration
                     AutomationLevel level = _behavior.GetProfile(hero).DevelopmentAutomation;
                     if (level == AutomationLevel.Off)
                     {
+                        SuiteLog.Skip("develop", hero.Name.ToString(), "development automation is Off");
                         continue;
                     }
 
@@ -95,8 +96,8 @@ namespace CompanionSuite.Integration
 
                     if (!AllowIrreversibleAutomation)
                     {
-                        SuiteLog.Trace("skipped " + hero.Name
-                            + " - set to Auto but irreversible automation is disabled globally");
+                        SuiteLog.Skip("develop", hero.Name.ToString(),
+                            "set to Auto but irreversible automation is disabled globally");
                         continue;
                     }
 
@@ -151,6 +152,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error(what, ex);
+                    SuiteLog.Count("develop", ProofOutcome.Failed);
                     scope.Fail("aborted after error");
                     return 0;
                 }

@@ -139,6 +139,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster: initial setup row", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
             }
 
             LoadStoredPlan();
@@ -339,21 +340,25 @@ namespace CompanionSuite.UI.Gauntlet
 
         public void ExecutePreviousArchetype()
         {
+            SuiteLog.UiClick(Surface(), "archetype previous");
             StepArchetype(-1);
         }
 
         public void ExecuteNextArchetype()
         {
+            SuiteLog.UiClick(Surface(), "archetype next");
             StepArchetype(1);
         }
 
         public void ExecutePreviousDevelopment()
         {
+            SuiteLog.UiClick(Surface(), "development previous");
             StepDevelopment(-1);
         }
 
         public void ExecuteNextDevelopment()
         {
+            SuiteLog.UiClick(Surface(), "development next");
             StepDevelopment(1);
         }
 
@@ -517,21 +522,25 @@ namespace CompanionSuite.UI.Gauntlet
 
         public void ExecuteNextCulture()
         {
+            SuiteLog.UiClick(Surface(), "culture next");
             StepCulture(1);
         }
 
         public void ExecutePreviousCulture()
         {
+            SuiteLog.UiClick(Surface(), "culture previous");
             StepCulture(-1);
         }
 
         public void ExecuteNextPreset()
         {
+            SuiteLog.UiClick(Surface(), "preset next");
             StepPreset(1);
         }
 
         public void ExecutePreviousPreset()
         {
+            SuiteLog.UiClick(Surface(), "preset previous");
             StepPreset(-1);
         }
 
@@ -541,6 +550,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// </summary>
         public void ExecuteLoadPreset()
         {
+            SuiteLog.UiClick(Surface(), "load preset");
             if (_presetIndex < 0 || _presetIndex >= _presets.Count)
             {
                 return;
@@ -550,6 +560,7 @@ namespace CompanionSuite.UI.Gauntlet
             int index = IndexOfCulture(plan.CultureId);
             if (index < 0)
             {
+                SuiteLog.UiResult(Surface(), "load preset " + _presets[_presetIndex].Name, "refused: culture " + plan.CultureId + " not available");
                 ShowFailure(new TextObject("{=CMS_Muster_MsgPresetCultureMissing}This preset belongs to a culture that is not available. Nothing was loaded.").ToString());
                 return;
             }
@@ -563,16 +574,20 @@ namespace CompanionSuite.UI.Gauntlet
             _cultureIndex = index;
             _dirty = true;
             RebuildRows();
+            SuiteLog.UiResult(Surface(), "load preset " + _presets[_presetIndex].Name, "working plan now " + MusterPlan.Describe(plan));
         }
 
         /// <summary>Asks for a name through the vanilla text inquiry, then stores the current plan as a preset.</summary>
         public void ExecuteSavePresetAs()
         {
+            SuiteLog.UiClick(Surface(), "save preset as");
             if (!CanSavePreset)
             {
+                SuiteLog.UiResult(Surface(), "save preset as", "refused: nothing to save");
                 return;
             }
 
+            SuiteLog.UiWindow("muster save-preset name inquiry", true);
             InformationManager.ShowTextInquiry(new TextInquiryData(
                 new TextObject("{=CMS_Muster_InquirySaveTitle}Save preset").ToString(),
                 new TextObject("{=CMS_Muster_InquirySaveText}Name for the new preset:").ToString(),
@@ -595,6 +610,8 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             string name = _presets[_presetIndex].Name;
+            SuiteLog.UiClick(Surface(), "delete preset " + name);
+            SuiteLog.UiWindow("muster delete-preset inquiry", true);
             InformationManager.ShowInquiry(new InquiryData(
                 new TextObject("{=CMS_Muster_InquiryDeleteTitle}Delete preset").ToString(),
                 new TextObject("{=CMS_Muster_InquiryDeleteText}Delete the preset {NAME}? This cannot be undone.")
@@ -616,9 +633,11 @@ namespace CompanionSuite.UI.Gauntlet
         /// </summary>
         public void ExecuteDone()
         {
+            SuiteLog.UiClick(Surface(), "Done");
             if (!_dirty || !HasRows)
             {
-                ExecuteCancel();
+                SuiteLog.UiResult(Surface(), "done", "no edit, nothing stored");
+                _onClose?.Invoke();
                 return;
             }
 
@@ -636,6 +655,19 @@ namespace CompanionSuite.UI.Gauntlet
                 }
             }
 
+            if (stored)
+            {
+                SuiteLog.Decision("muster", LeaderName(), "player edit in muster window", plan.IsEmpty ? "remove plan" : "store plan",
+                    MusterPlan.Describe(_storedPlan), MusterPlan.Describe(plan));
+                SuiteLog.Count("muster", ProofOutcome.Changed);
+            }
+            else
+            {
+                SuiteLog.Warn("muster plan of " + LeaderName() + " not stored: "
+                    + (_service.IsEligible(_leader) ? "the plan was refused" : "leader no longer leads a party of the clan"));
+                SuiteLog.Count("muster", ProofOutcome.Failed);
+            }
+
             if (!stored)
             {
                 ShowFailure(new TextObject("{=CMS_Muster_MsgPlanNotStored}The muster plan was not stored: {LEADER} no longer leads a party of your clan.")
@@ -648,6 +680,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         public void ExecuteCancel()
         {
+            SuiteLog.UiClick(Surface(), "Cancel");
             _onClose?.Invoke();
         }
 
@@ -731,6 +764,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster: archetype stepper", ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
             }
         }
 
@@ -760,6 +794,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster: development stepper", ex);
+                SuiteLog.Count("setup", ProofOutcome.Failed);
             }
         }
 
@@ -924,6 +959,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster presets load", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 _presets = new List<MusterPreset>();
             }
 
@@ -944,6 +980,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         private void SavePresetNamed(string name)
         {
+            SuiteLog.UiClick("muster save-preset name inquiry", "Save " + name);
             if (string.IsNullOrWhiteSpace(name))
             {
                 return;
@@ -971,7 +1008,11 @@ namespace CompanionSuite.UI.Gauntlet
                 true,
                 new TextObject("{=CMS_Muster_InquiryOverwriteConfirm}Replace").ToString(),
                 CancelText,
-                () => StorePreset(stored, plan),
+                () =>
+                {
+                    SuiteLog.UiClick("muster overwrite-preset inquiry", "Replace " + stored);
+                    StorePreset(stored, plan);
+                },
                 null));
         }
 
@@ -992,25 +1033,42 @@ namespace CompanionSuite.UI.Gauntlet
         {
             if (!_service.SavePreset(name, plan))
             {
+                SuiteLog.UiResult(Surface(), "save preset " + name, "failed");
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 ShowFailure(new TextObject("{=CMS_Muster_MsgPresetSaveFailed}The preset {NAME} could not be saved.")
                     .SetTextVariable("NAME", name)
                     .ToString());
                 return;
             }
 
+            SuiteLog.UiResult(Surface(), "save preset " + name, "stored, " + MusterPlan.Describe(plan));
+            SuiteLog.Count("muster", ProofOutcome.Changed);
             ReloadPresets(name);
         }
 
         private void DeletePresetNamed(string name)
         {
+            SuiteLog.UiClick("muster delete-preset inquiry", "Delete " + name);
             if (!_service.DeletePreset(name))
             {
+                SuiteLog.UiResult(Surface(), "delete preset " + name, "failed");
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 ShowFailure(new TextObject("{=CMS_Muster_MsgPresetDeleteFailed}The preset {NAME} could not be deleted.")
                     .SetTextVariable("NAME", name)
                     .ToString());
             }
+            else
+            {
+                SuiteLog.UiResult(Surface(), "delete preset " + name, "deleted");
+                SuiteLog.Count("muster", ProofOutcome.Changed);
+            }
 
             ReloadPresets(null);
+        }
+
+        private string Surface()
+        {
+            return "muster window";
         }
 
         private string LeaderName()
@@ -1126,6 +1184,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster culture name", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
             }
 
             return cultureId ?? string.Empty;
@@ -1154,6 +1213,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster portrait " + troopId, ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
             }
 
             return new CharacterImageIdentifierVM(CharacterCode.CreateEmpty());
@@ -1168,6 +1228,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (Exception ex)
             {
                 SuiteLog.Error("muster troop lookup " + troopId, ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 return null;
             }
         }

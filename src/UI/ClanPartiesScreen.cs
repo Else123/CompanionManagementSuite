@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CompanionSuite.Assignments;
+using CompanionSuite.Diagnostics;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -32,6 +33,7 @@ namespace CompanionSuite.UI
                 return;
             }
 
+            SuiteLog.UiWindow("clan parties inquiry", true);
             int free = SuiteServices.ClanPartyService.FreeSlots();
             IReadOnlyList<HeroScore> suggestions = SuiteServices.ClanPartyService.Suggestions();
 
@@ -91,6 +93,7 @@ namespace CompanionSuite.UI
                 return;
             }
 
+            SuiteLog.UiClick("clan parties inquiry", "select " + hero.Name);
             InformationManager.ShowInquiry(new InquiryData(
                 "Send " + hero.Name + " to lead a party?",
                 hero.Name + " leaves your party and takes command of their own.\n\n"
@@ -102,7 +105,9 @@ namespace CompanionSuite.UI
                 "Cancel",
                 () =>
                 {
+                    SuiteLog.UiClick("clan party confirmation", hero.Name + " -> Send");
                     bool created = SuiteServices.ClanPartyService.CreatePartyFor(hero);
+                    SuiteLog.UiResult("clan party confirmation", "send " + hero.Name, created ? "party created" : "no party created");
                     InformationManager.DisplayMessage(new InformationMessage(
                         created
                             ? "Companion Suite: " + hero.Name + " now leads their own party."
@@ -110,7 +115,11 @@ namespace CompanionSuite.UI
                         created ? Colors.Green : Colors.Red));
                     RosterScreen.Open();
                 },
-                () => OpenClanParties()));
+                () =>
+                {
+                    SuiteLog.UiClick("clan party confirmation", hero.Name + " -> Cancel");
+                    OpenClanParties();
+                }));
         }
     }
 }

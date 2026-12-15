@@ -93,9 +93,21 @@ namespace CompanionSuite.Integration
             SuiteLog.Section("Create clan party for " + hero.Name);
             try
             {
-                SuiteLog.Kv("parties before", ActivePartyCount() + " / " + PartyLimit());
+                string partiesBefore = ActivePartyCount() + " / " + PartyLimit();
                 MobileParty party = MobilePartyHelper.CreateNewClanMobileParty(hero, Clan.PlayerClan);
                 bool created = party != null;
+                if (created)
+                {
+                    SuiteLog.Decision("clan-party", hero.Name.ToString(), "player choice", "create party",
+                        "parties " + partiesBefore, "parties " + ActivePartyCount() + " / " + PartyLimit());
+                    SuiteLog.Count("clan-party", ProofOutcome.Changed);
+                }
+                else
+                {
+                    SuiteLog.Warn("clan party for " + hero.Name + ": vanilla declined to create the party");
+                    SuiteLog.Count("clan-party", ProofOutcome.Failed);
+                }
+
                 SuiteLog.EndSection(created
                     ? "created; parties now " + ActivePartyCount() + " / " + PartyLimit()
                     : "vanilla declined to create the party");
@@ -104,6 +116,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("create clan party for " + hero.Name, ex);
+                SuiteLog.Count("clan-party", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
                 return false;
             }

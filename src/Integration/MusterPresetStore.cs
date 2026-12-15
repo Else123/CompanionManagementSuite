@@ -53,6 +53,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("muster presets load", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 return new List<MusterPreset>();
             }
         }
@@ -97,6 +98,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("muster presets read", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 return false;
             }
         }
@@ -124,6 +126,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("muster presets save", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 TryDelete(temp);
                 return false;
             }

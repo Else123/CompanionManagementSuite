@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CompanionSuite.Assignments;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Settlements;
@@ -25,6 +26,7 @@ namespace CompanionSuite.UI
                 return;
             }
 
+            SuiteLog.UiWindow("governors inquiry", true);
             var recommended = new Dictionary<string, GovernorAssignment>();
             foreach (GovernorAssignment assignment in SuiteServices.GovernorService.Recommend())
             {
@@ -84,7 +86,9 @@ namespace CompanionSuite.UI
         {
             if (selected != null && selected.Count > 0 && Equals(selected[0].Identifier, ApplyGovernorsId))
             {
+                SuiteLog.UiClick("governors inquiry", "assign best-suited governors now");
                 int changed = SuiteServices.GovernorService != null ? SuiteServices.GovernorService.ApplyRecommendation() : 0;
+                SuiteLog.UiResult("governors inquiry", "assign best-suited governors now", changed + " governor(s) changed");
                 InformationManager.DisplayMessage(new InformationMessage(
                     changed > 0
                         ? "Companion Suite: reassigned " + changed + " governor(s)."

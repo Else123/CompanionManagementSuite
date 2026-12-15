@@ -45,6 +45,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("inventory-open pass", ex);
+                SuiteLog.Count("equip", ProofOutcome.Failed);
             }
         }
 
@@ -117,6 +118,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("inventory-close pass", ex);
+                SuiteLog.Count("equip", ProofOutcome.Failed);
             }
         }
 
@@ -161,6 +163,7 @@ namespace CompanionSuite.Integration
             catch (System.Exception ex)
             {
                 SuiteLog.Error("inventory-reset pass", ex);
+                SuiteLog.Count("equip", ProofOutcome.Failed);
             }
         }
 

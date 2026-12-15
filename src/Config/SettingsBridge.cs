@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -29,7 +30,9 @@ namespace CompanionSuite.Config
             {
                 if (ApplyCore())
                 {
-                    SuiteLog.Line("MCM settings applied (verbose log: " + (SuiteLog.Verbose ? "on" : "off") + ")");
+                    // Notice, not Line: the change line is written whichever way proof logging is set.
+                    SuiteLog.Notice("MCM settings applied (proof logging: " + (SuiteLog.ProofLogging ? "on" : "off")
+                        + ", debug trace: " + (SuiteLog.DebugTrace ? "on" : "off") + ")");
                 }
             }
             catch (Exception ex)
@@ -49,20 +52,35 @@ namespace CompanionSuite.Config
             }
 
             settings.Apply();
-            return LastApplied.Update(Snapshot(settings));
+            List<KeyValuePair<string, string>> values = Values(settings);
+            SuiteLog.WriteSettingsBlock(values); // once per session: the header's "all MCM values" block
+            return LastApplied.Update(Joined(values));
         }
 
-        /// <summary>All settings values of the class as one string, to detect whether anything changed since the last apply.</summary>
-        private static string Snapshot(CompanionSuiteMcmSettings settings)
+        /// <summary>All settings values of the class as name/value pairs (culture-invariant).</summary>
+        private static List<KeyValuePair<string, string>> Values(CompanionSuiteMcmSettings settings)
         {
-            var text = new StringBuilder();
+            var values = new List<KeyValuePair<string, string>>();
             foreach (PropertyInfo property in typeof(CompanionSuiteMcmSettings)
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
                 if (property.GetIndexParameters().Length == 0 && property.CanRead)
                 {
-                    text.Append(property.Name).Append('=').Append(property.GetValue(settings, null)).Append(';');
+                    values.Add(new KeyValuePair<string, string>(
+                        property.Name, ProofFormat.ValueText(property.GetValue(settings, null))));
                 }
+            }
+
+            return values;
+        }
+
+        /// <summary>The values as one string, to detect whether anything changed since the last apply.</summary>
+        private static string Joined(List<KeyValuePair<string, string>> values)
+        {
+            var text = new StringBuilder();
+            foreach (KeyValuePair<string, string> value in values)
+            {
+                text.Append(value.Key).Append('=').Append(value.Value).Append(';');
             }
 
             return text.ToString();

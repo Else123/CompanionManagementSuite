@@ -161,7 +161,7 @@ namespace CompanionSuite.Integration
             }
 
             paid = playerBefore - player.Gold;
-            SuiteLog.Detail("bought " + Describe(element) + " for " + price + " (player paid " + paid + ")");
+            SuiteLog.Trace("bought " + Describe(element) + " for " + price + " (player paid " + paid + ")");
             return true;
         }
 
@@ -204,7 +204,7 @@ namespace CompanionSuite.Integration
             }
 
             received = player.Gold - playerBefore;
-            SuiteLog.Detail("sold " + Describe(element) + " to the town (player received " + received + ")");
+            SuiteLog.Trace("sold " + Describe(element) + " to the town (player received " + received + ")");
             return true;
         }
 

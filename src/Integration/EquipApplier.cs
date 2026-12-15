@@ -43,24 +43,25 @@ namespace CompanionSuite.Integration
             ItemRoster roster = MobileParty.MainParty?.ItemRoster;
             if (hero == null || roster == null || archetype == CombatArchetype.Undefined)
             {
-                SuiteLog.Line("skip equip: " + (hero != null ? hero.Name.ToString() : "(null hero)")
-                    + " - " + (roster == null ? "no party inventory" : "archetype undefined"));
+                SuiteLog.Skip("equip", hero != null ? hero.Name.ToString() : "(null hero)",
+                    roster == null ? "no party inventory" : "archetype undefined");
                 return 0;
             }
 
             SuiteLog.Section("Equip " + hero.Name + " as " + archetype);
-            SuiteLog.Kv("inventory rows", roster.Count);
+            SuiteLog.Trace("inventory rows: " + roster.Count);
 
             Equipment equipment = hero.BattleEquipment;
             if (equipment == null)
             {
+                SuiteLog.Skip("equip", hero.Name.ToString(), "no battle equipment");
                 SuiteLog.EndSection("hero has no battle equipment - no changes");
                 return 0;
             }
 
             var stats = new HeroStatsAdapter(hero);
             HashSet<string> locked = LockedItemIds();
-            SuiteLog.Kv("locked item ids", locked.Count);
+            SuiteLog.Trace("locked item ids: " + locked.Count);
             LogHeroSkills(stats);
             LogCurrentEquipment(hero);
 
@@ -86,7 +87,7 @@ namespace CompanionSuite.Integration
                 if (locked.Contains(item.StringId))
                 {
                     skippedLocked++;
-                    SuiteLog.Detail("locked, ignored: " + Describe(element) + " x" + rosterElement.Amount);
+                    SuiteLog.Trace("locked, ignored: " + Describe(element) + " x" + rosterElement.Amount);
                     continue;
                 }
 
@@ -106,7 +107,7 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
-                    SuiteLog.Detail("better variant of " + item.StringId + ": " + Describe(element)
+                    SuiteLog.Trace("better variant of " + item.StringId + ": " + Describe(element)
                         + " replaces " + Describe(known) + " as candidate");
                     elementsById[item.StringId] = element;
                     continue;
@@ -121,13 +122,14 @@ namespace CompanionSuite.Integration
             // and because the displaced item lands back in the roster, repeated passes never settle.
             int wornAdded = AddWornAsCandidates(equipment, elementsById, candidates);
 
-            SuiteLog.Kv("usable candidates", candidates.Count
+            SuiteLog.Trace("usable candidates: " + candidates.Count
                 + " (" + wornAdded + " currently worn, skipped: " + skippedLocked + " locked, "
                 + skippedIrrelevant + " not equippable)");
             LogCandidates(candidates, stats);
 
             if (candidates.Count == 0)
             {
+                SuiteLog.Skip("equip", hero.Name.ToString(), "nothing usable in the inventory");
                 SuiteLog.EndSection("nothing usable in the inventory - no changes");
                 return 0;
             }
@@ -135,13 +137,13 @@ namespace CompanionSuite.Integration
             int changed = 0;
 
             IReadOnlyDictionary<EquipSlot, ItemView> armor = _armorSelector.SelectArmor(archetype, candidates, stats);
-            SuiteLog.Line("armor picks: " + armor.Count);
+            SuiteLog.Trace("armor picks: " + armor.Count);
             foreach (KeyValuePair<EquipSlot, ItemView> pick in armor)
             {
                 EquipmentIndex index = ItemViewMapper.ToEquipmentIndex(pick.Key);
                 if (index == EquipmentIndex.None)
                 {
-                    SuiteLog.Detail(pick.Key + ": no vanilla slot mapping - skipped");
+                    SuiteLog.Trace(pick.Key + ": no vanilla slot mapping - skipped");
                     continue;
                 }
 
@@ -152,7 +154,7 @@ namespace CompanionSuite.Integration
             }
 
             IReadOnlyList<ItemView> weapons = _weaponSelector.SelectWeapons(archetype, candidates, stats);
-            SuiteLog.Line("weapon picks: " + weapons.Count);
+            SuiteLog.Trace("weapon picks: " + weapons.Count);
             for (int slot = 0; slot < weapons.Count && slot < MaxWeaponSlots; slot++)
             {
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
@@ -160,6 +162,11 @@ namespace CompanionSuite.Integration
                 {
                     changed++;
                 }
+            }
+
+            if (changed == 0)
+            {
+                SuiteLog.Skip("equip", hero.Name.ToString(), "already wearing the best available (" + archetype + ")");
             }
 
             SuiteLog.EndSection(changed + " slot(s) changed for " + hero.Name);
@@ -171,6 +178,8 @@ namespace CompanionSuite.Integration
         /// No-op when the slot already holds that item, so re-running is idempotent.
         /// </summary>
         private static bool TrySwapSlot(
+            Hero hero,
+            CombatArchetype archetype,
             Equipment equipment,
             EquipmentIndex index,
             ItemView chosen,
@@ -183,14 +192,14 @@ namespace CompanionSuite.Integration
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
-                SuiteLog.Detail(slotLabel + ": chosen item " + chosen.ItemId + " no longer in candidate map - skipped");
+                SuiteLog.Trace(slotLabel + ": chosen item " + chosen.ItemId + " no longer in candidate map - skipped");
                 return false;
             }
 
             EquipmentElement current = equipment.GetEquipmentFromSlot(index);
             if (current.IsEqualTo(element))
             {
-                SuiteLog.Detail(slotLabel + ": already wearing " + Describe(element) + " - no change");
+                SuiteLog.Trace(slotLabel + ": already wearing " + Describe(element) + " - no change");
                 return false;
             }
 
@@ -212,7 +221,7 @@ namespace CompanionSuite.Integration
             {
                 // Either another slot took the last one this pass, or the pick is a piece the hero
                 // already wears in a different slot - in both cases there is nothing to take.
-                SuiteLog.Detail(slotLabel + ": " + Describe(element)
+                SuiteLog.Trace(slotLabel + ": " + Describe(element)
                     + " not available in the inventory (already worn or taken earlier this pass) - skipped");
                 return false;
             }
@@ -233,10 +242,13 @@ namespace CompanionSuite.Integration
             int stockAfter = CountOf(roster, element);
             int displacedAfter = current.Item != null ? CountOf(roster, current) : 0;
 
-            SuiteLog.Detail(slotLabel + ": " + (current.Item != null ? Describe(current) : "(empty)")
-                + "  ->  " + Describe(element)
-                + "   [eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
-                + ", tier " + chosen.Tier + "]");
+            SuiteLog.Decision("equip", hero.Name.ToString(),
+                archetype + ", eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
+                    + ", tier " + chosen.Tier,
+                "swap " + slotLabel,
+                current.Item != null ? Describe(current) : "(empty)",
+                Describe(element));
+            SuiteLog.Count("equip", ProofOutcome.Changed);
 
             // One plain, greppable line per change: who, slot, old -> new, why.
             SuiteLog.Line("equip " + hero.Name + " | " + slotLabel + " | "
@@ -247,7 +259,7 @@ namespace CompanionSuite.Integration
 
             // Inventory bookkeeping, spelled out so a dupe or a vanished item is obvious in review:
             // the equipped item must drop by exactly one, the displaced one must rise by exactly one.
-            SuiteLog.Detail("    inventory: " + element.Item.StringId + " " + stockBefore + " -> " + stockAfter
+            SuiteLog.Trace("    inventory: " + element.Item.StringId + " " + stockBefore + " -> " + stockAfter
                 + (current.Item != null
                     ? " | " + current.Item.StringId + " " + displacedBefore + " -> " + displacedAfter
                     : " | nothing displaced"));
@@ -256,12 +268,14 @@ namespace CompanionSuite.Integration
             {
                 SuiteLog.Warn("    equipped item count changed by " + (stockAfter - stockBefore)
                     + ", expected -1 - possible duplication");
+                SuiteLog.Count("equip", ProofOutcome.Failed);
             }
 
             if (current.Item != null && displacedAfter != displacedBefore + 1)
             {
                 SuiteLog.Warn("    displaced item count changed by " + (displacedAfter - displacedBefore)
                     + ", expected +1 - possible item loss");
+                SuiteLog.Count("equip", ProofOutcome.Failed);
             }
 
             return true;
@@ -324,7 +338,7 @@ namespace CompanionSuite.Integration
         /// </summary>
         private static void LogCandidates(List<ItemView> candidates, HeroStatsAdapter stats)
         {
-            if (!SuiteLog.Verbose)
+            if (!SuiteLog.DebugTrace)
             {
                 return;
             }
@@ -362,7 +376,7 @@ namespace CompanionSuite.Integration
 
         private static void LogHeroSkills(HeroStatsAdapter stats)
         {
-            SuiteLog.Detail("skills: "
+            SuiteLog.Trace("skills: "
                 + "1H " + stats.GetSkill(Suitability.Skills.OneHanded)
                 + ", 2H " + stats.GetSkill(Suitability.Skills.TwoHanded)
                 + ", Pole " + stats.GetSkill(Suitability.Skills.Polearm)
@@ -391,7 +405,7 @@ namespace CompanionSuite.Integration
                 }
             }
 
-            SuiteLog.Detail(sb.ToString());
+            SuiteLog.Trace(sb.ToString());
         }
 
         private static IEnumerable<EquipmentIndex> LoggedSlots()

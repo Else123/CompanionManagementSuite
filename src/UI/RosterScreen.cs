@@ -32,6 +32,7 @@ namespace CompanionSuite.UI
                 return;
             }
 
+            SuiteLog.UiWindow("companion roles inquiry", true);
             var elements = new List<InquiryElement>
             {
                 new InquiryElement(EquipAllId, "> Equip everyone now", null, true,
@@ -83,28 +84,36 @@ namespace CompanionSuite.UI
             object identifier = selected[0].Identifier;
             if (identifier is Hero hero)
             {
+                // The role editor logs its own open line (HeroScreen).
+                SuiteLog.UiClick("companion roles inquiry", "hero " + hero.Name + " -> role editor");
                 HeroScreen.OpenRoleEditor(hero);
             }
             else if (Equals(identifier, PartyRolesId))
             {
+                SuiteLog.UiClick("companion roles inquiry", "party roles");
                 PartyRolesScreen.OpenPartyRoles();
             }
             else if (Equals(identifier, GovernorsId))
             {
+                SuiteLog.UiClick("companion roles inquiry", "governors");
                 GovernorsScreen.OpenGovernors();
             }
             else if (Equals(identifier, ClanPartiesId))
             {
+                SuiteLog.UiClick("companion roles inquiry", "clan parties");
                 ClanPartiesScreen.OpenClanParties();
             }
             else if (Equals(identifier, BulkAutoEquipId))
             {
+                SuiteLog.UiClick("companion roles inquiry", "auto-equip for the whole party");
                 ToggleAutoEquipForParty();
                 Open();
             }
             else if (Equals(identifier, EquipAllId))
             {
+                SuiteLog.UiClick("companion roles inquiry", "equip everyone now");
                 int changed = SuiteServices.EquipService != null ? SuiteServices.EquipService.EquipAllNow() : 0;
+                SuiteLog.UiResult("companion roles inquiry", "equip everyone now", changed + " slot(s) changed");
                 InformationManager.DisplayMessage(new InformationMessage(
                     changed > 0
                         ? "Companion Suite: updated " + changed + " equipment slots."
@@ -176,8 +185,8 @@ namespace CompanionSuite.UI
                 behavior.SetProfile(hero, profile);
             }
 
-            SuiteLog.Line("player set auto-equip to " + target + " for " + reachable.Count
-                + " hero(es) travelling with the party");
+            SuiteLog.UiResult("companion roles inquiry", "auto-equip for the whole party",
+                target + " for " + reachable.Count + " hero(es) travelling with the party");
             InformationManager.DisplayMessage(new InformationMessage(
                 "Companion Suite: auto-equip " + (target == AutomationLevel.Auto ? "on" : "off")
                 + " for " + reachable.Count + " companion(s).", Colors.Green));

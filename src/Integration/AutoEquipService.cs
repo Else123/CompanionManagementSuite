@@ -53,7 +53,7 @@ namespace CompanionSuite.Integration
 
                     if (!HeroEligibility.IsInMainParty(hero))
                     {
-                        SuiteLog.Trace("skipped " + hero.Name + " - not travelling with the party");
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "not travelling with the party");
                         continue;
                     }
 
@@ -61,15 +61,14 @@ namespace CompanionSuite.Integration
                     if (profile.EquipAutomation != AutomationLevel.Auto)
                     {
                         skippedNotAuto++;
-                        SuiteLog.Trace("skipped " + hero.Name + " - auto-equip is "
-                            + profile.EquipAutomation + ", not Auto");
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "auto-equip is " + profile.EquipAutomation + ", not Auto");
                         continue;
                     }
 
                     changed += EquipWithProfile(hero, profile, "inventory");
                 }
 
-                SuiteLog.Line("heroes not opted into auto-equip: " + skippedNotAuto
+                SuiteLog.Trace("heroes not opted into auto-equip: " + skippedNotAuto
                     + (skippedNotAuto > 0
                         ? " (turn it on per hero via Alt+A -> hero -> Auto-equip)"
                         : string.Empty));
@@ -141,7 +140,7 @@ namespace CompanionSuite.Integration
 
             if (!CanEquip(hero))
             {
-                SuiteLog.Line("cannot equip " + hero.Name + " - not travelling with the party");
+                SuiteLog.Skip("equip", hero.Name.ToString(), "manual equip refused: not travelling with the party");
                 return 0;
             }
 
@@ -163,7 +162,7 @@ namespace CompanionSuite.Integration
                     if (!CanEquip(hero))
                     {
                         skippedAway++;
-                        SuiteLog.Trace("skipped " + hero.Name + " - not travelling with the party");
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "not travelling with the party");
                         continue;
                     }
 
@@ -172,7 +171,7 @@ namespace CompanionSuite.Integration
 
                 if (skippedAway > 0)
                 {
-                    SuiteLog.Line("heroes away from the party (governors, own parties): " + skippedAway);
+                    SuiteLog.Trace("heroes away from the party (governors, own parties): " + skippedAway);
                 }
 
                 return changed;
@@ -196,6 +195,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     SuiteLog.Error(what, ex);
+                    SuiteLog.Count("equip", ProofOutcome.Failed);
                     scope.Fail("aborted after error");
                     return 0;
                 }
@@ -216,7 +216,7 @@ namespace CompanionSuite.Integration
                 source = "live suggestion (" + suggestion.Reason + ")";
             }
 
-            SuiteLog.Line(hero.Name + ": archetype " + archetype + " from " + source
+            SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source
                 + ", equip automation " + profile.EquipAutomation);
 
             return _applier.EquipHero(hero, archetype, trigger);

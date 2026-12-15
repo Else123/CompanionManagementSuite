@@ -95,7 +95,8 @@ namespace CompanionSuite.Integration
                 displaced = current;
             }
 
-            SuiteLog.Detail("    " + index + ": " + MarketGateway.Describe(current) + "  ->  " + MarketGateway.Describe(element));
+            SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + index, "equip bought/looted item",
+                MarketGateway.Describe(current), MarketGateway.Describe(element));
             return true;
         }
 
@@ -112,7 +113,7 @@ namespace CompanionSuite.Integration
             // Clear the slot before the roster gets the item, so a fault cannot duplicate it.
             equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
             leader.PartyBelongedTo.ItemRoster.AddToCounts(current, 1);
-            SuiteLog.Detail("    " + index + ": " + MarketGateway.Describe(current) + "  ->  (empty)");
+            SuiteLog.Trace("    " + index + ": " + MarketGateway.Describe(current) + "  ->  (empty)");
             return current;
         }
     }

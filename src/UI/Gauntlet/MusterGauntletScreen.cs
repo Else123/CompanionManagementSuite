@@ -62,7 +62,8 @@ namespace CompanionSuite.UI.Gauntlet
                 MusterState state = states.CreateState<MusterState>(leader);
                 if (state.GetListenerOfType<MusterGauntletScreen>() == null)
                 {
-                    SuiteLog.Line("muster window open: no screen registered for the muster state");
+                    SuiteLog.Warn("muster window open: no screen registered for the muster state");
+                    SuiteLog.Count("muster", ProofOutcome.Failed);
                     ReportOpenFailure();
                     return;
                 }
@@ -74,12 +75,13 @@ namespace CompanionSuite.UI.Gauntlet
                     ReturnClanPanelToParty(clanState, leader.PartyBelongedTo?.Party);
                 }
 
-                SuiteLog.Line("opening muster window for " + leader.Name);
+                SuiteLog.UiWindow("muster window (" + leader.Name + ")", true);
                 states.PushState(state);
             }
             catch (System.Exception ex)
             {
                 SuiteLog.Error("muster window open", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 ReportOpenFailure();
                 try
                 {
@@ -91,6 +93,7 @@ namespace CompanionSuite.UI.Gauntlet
                 catch (System.Exception popEx)
                 {
                     SuiteLog.Error("muster window open cleanup", popEx);
+                    SuiteLog.Count("muster", ProofOutcome.Failed);
                 }
             }
         }
@@ -132,6 +135,7 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 // Popping from inside the push is not safe: the first frame tick closes the window, OnFinalize cleans up.
                 SuiteLog.Error("muster window init", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
                 _failed = true;
                 ReportOpenFailure();
             }
@@ -156,6 +160,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         protected override void OnFinalize()
         {
+            SuiteLog.UiWindow("muster window (" + (_state?.Leader != null ? _state.Leader.Name.ToString() : "no leader") + ")", false);
             if (_layer != null)
             {
                 if (_layerAdded)
@@ -219,7 +224,7 @@ namespace CompanionSuite.UI.Gauntlet
                 MethodInfo setParty = typeof(ClanState).GetProperty("InitialSelectedParty")?.GetSetMethod(true);
                 if (setHero == null || setParty == null)
                 {
-                    SuiteLog.Line("clan panel return selection not available");
+                    SuiteLog.Trace("clan panel return selection not available");
                     return;
                 }
 
@@ -230,6 +235,7 @@ namespace CompanionSuite.UI.Gauntlet
             catch (System.Exception ex)
             {
                 SuiteLog.Error("clan panel return selection", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
             }
         }
 

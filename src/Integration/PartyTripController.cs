@@ -130,12 +130,13 @@ namespace CompanionSuite.Integration
             if (!TryGetRoute(party, town, out navType, out distance, out fromPort))
             {
                 SuiteLog.Warn("trip: no route for " + party.Name + " to " + town.Name);
+                SuiteLog.Count("trip", ProofOutcome.Failed);
                 return false;
             }
 
             party.SetMoveGoToSettlement(town, navType, false);
             party.Ai.RethinkAtNextHourlyTick = true;
-            SuiteLog.Line("trip: " + party.Name + " -> " + town.Name + " (" + navType + ", distance " + distance + ")");
+            SuiteLog.Trace("trip: " + party.Name + " -> " + town.Name + " (" + navType + ", distance " + distance + ")");
             return true;
         }
 

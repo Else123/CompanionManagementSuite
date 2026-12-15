@@ -101,11 +101,19 @@ namespace CompanionSuite.Config
 
         // --- 4. Diagnostics --------------------------------------------------
 
-        [SettingPropertyBool("Verbose log", Order = 0, RequireRestart = false,
-            HintText = "Writes the full candidate tables and skipped alternatives to the session log. Off by "
-                       + "default to keep the log short; turn on when you need to trace a decision.")]
+        // The property keeps its old name (saved MCM files stay valid); the label is the new meaning.
+        [SettingPropertyBool("{=CMS_Diag_McmProofLog}Proof logging", Order = 0, RequireRestart = false,
+            HintText = "{=CMS_Diag_McmProofLogHint}Writes what proves a feature works to the session log: decisions, "
+                       + "results (before -> after), clicks, skip reasons. One line per real event. Off keeps only "
+                       + "the header, warnings, errors and the daily summaries.")]
         [SettingPropertyGroup(DiagnosticsGroup, GroupOrder = 4)]
-        public bool VerboseLog { get; set; }
+        public bool VerboseLog { get; set; } = true;
+
+        [SettingPropertyBool("{=CMS_Diag_McmDebugTrace}Debug trace", Order = 1, RequireRestart = false,
+            HintText = "{=CMS_Diag_McmDebugTraceHint}Adds the full candidate tables, rejected alternatives and every "
+                       + "unchanged pass to the session log. Long output; turn on only to trace a decision.")]
+        [SettingPropertyGroup(DiagnosticsGroup, GroupOrder = 4)]
+        public bool DebugTrace { get; set; }
 
         // --- 6. Allowance ----------------------------------------------------
 
@@ -247,7 +255,8 @@ namespace CompanionSuite.Config
             AutoBuildBehavior.Enabled = AutoBuild;
             RoleAwareEquipmentSelectionModel.Enabled = RoleAwareLordEquipment;
             UI.ClanLordRoleBadgeMixin.Enabled = RoleBadgesInClanScreen;
-            SuiteLog.Verbose = VerboseLog;
+            SuiteLog.ProofLogging = VerboseLog;
+            SuiteLog.DebugTrace = DebugTrace;
         }
     }
 }

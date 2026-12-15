@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
@@ -34,6 +35,7 @@ namespace CompanionSuite.UI
                 recommended[assignment.Role] = assignment;
             }
 
+            SuiteLog.UiWindow("party roles inquiry", true);
             bool autoOn = AnyRoleAutomationOn(behavior);
             var elements = new List<InquiryElement>
             {
@@ -95,7 +97,9 @@ namespace CompanionSuite.UI
             object identifier = selected[0].Identifier;
             if (Equals(identifier, ApplyPartyRolesId))
             {
+                SuiteLog.UiClick("party roles inquiry", "assign best-suited heroes now");
                 int changed = SuiteServices.RoleService != null ? SuiteServices.RoleService.ApplyRecommendation() : 0;
+                SuiteLog.UiResult("party roles inquiry", "assign best-suited heroes now", changed + " role(s) reassigned");
                 InformationManager.DisplayMessage(new InformationMessage(
                     changed > 0
                         ? "Companion Suite: reassigned " + changed + " party role(s)."
@@ -104,6 +108,7 @@ namespace CompanionSuite.UI
             }
             else if (Equals(identifier, ToggleAutoRolesId))
             {
+                SuiteLog.UiClick("party roles inquiry", "automatic role assignment toggle");
                 ToggleRoleAutomation();
             }
 
@@ -123,12 +128,17 @@ namespace CompanionSuite.UI
             }
 
             bool turnOn = !AnyRoleAutomationOn(behavior);
+            int heroes = 0;
             foreach (Hero hero in behavior.ManagedHeroes())
             {
                 CompanionProfile profile = behavior.GetProfile(hero);
                 profile.PartyRoleAutomation = turnOn ? AutomationLevel.Auto : AutomationLevel.Off;
                 behavior.SetProfile(hero, profile);
+                heroes++;
             }
+
+            SuiteLog.UiResult("party roles inquiry", "automatic role assignment toggle",
+                (turnOn ? "Auto" : "Off") + " for " + heroes + " hero(es)");
         }
 
         private static bool AnyRoleAutomationOn(CompanionSuiteBehavior behavior)

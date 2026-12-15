@@ -63,6 +63,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("auto-build for " + settlement.Name, ex);
+                SuiteLog.Count("build", ProofOutcome.Failed);
             }
         }
 
@@ -74,8 +75,9 @@ namespace CompanionSuite.Integration
             {
                 // Traced so the log distinguishes "nothing to do" from "never ran" - silence alone
                 // cannot tell those apart.
-                SuiteLog.Trace("auto-build " + town.Settlement.Name + ": queue busy ("
-                    + (town.CurrentBuilding?.BuildingType?.Name?.ToString() ?? "unknown") + ") - left alone");
+                SuiteLog.Skip("build", town.Settlement.Name.ToString(), "queue busy - left alone");
+                SuiteLog.Trace("auto-build " + town.Settlement.Name + ": queued building is "
+                    + (town.CurrentBuilding?.BuildingType?.Name?.ToString() ?? "unknown"));
                 return;
             }
 
@@ -85,14 +87,16 @@ namespace CompanionSuite.Integration
             {
                 // Spell out the levels rather than just asserting the settlement is finished: the
                 // claim is only worth anything if it can be checked against the town screen.
-                SuiteLog.Trace("auto-build " + town.Settlement.Name
-                    + ": queue empty and nothing buildable - levels: " + LevelSummary(candidates));
+                SuiteLog.Skip("build", town.Settlement.Name.ToString(), "queue empty and nothing buildable");
+                SuiteLog.Trace("auto-build " + town.Settlement.Name + ": levels: " + LevelSummary(candidates));
                 return;
             }
 
             VanillaBuilding building = FindBuilding(town, choice.Candidate.BuildingId);
             if (building == null)
             {
+                SuiteLog.Warn("auto-build " + town.Settlement.Name + ": building " + choice.Candidate.BuildingId + " not found");
+                SuiteLog.Count("build", ProofOutcome.Failed);
                 return;
             }
 
@@ -100,7 +104,9 @@ namespace CompanionSuite.Integration
 
             string message = town.Settlement.Name + ": started " + choice.Candidate.DisplayName
                 + " (" + choice.Reason + ")";
-            SuiteLog.Line("auto-build - " + message);
+            SuiteLog.Decision("build", town.Settlement.Name.ToString(), choice.Reason,
+                "queue " + choice.Candidate.DisplayName, "queue empty", "queued");
+            SuiteLog.Count("build", ProofOutcome.Changed);
             InformationManager.DisplayMessage(new InformationMessage(
                 "Companion Suite: " + message, Colors.Green));
         }

@@ -122,6 +122,7 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("muster party counts", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
             }
 
             return counts;
