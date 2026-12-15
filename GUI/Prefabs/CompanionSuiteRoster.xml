@@ -42,7 +42,7 @@
                     <!--"Your character": the player is no companion, so he gets his own row above the list; opens the vanilla character screen-->
                     <ButtonWidget Id="PlayerRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="!Clan.Item.Tuple.Height" MarginRight="26" IsVisible="@ShowPlayerRow" Brush="Clan.Item.Tuple" Command.Click="ExecuteSelectPlayer" UpdateChildrenStates="true">
                       <Children>
-                        <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                        <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
                           <Children>
                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="180" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerLabelText" />
                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="260" MarginLeft="14" Brush="Clan.Tuple.Name.Text" Brush.TextVerticalAlignment="Center" Text="@PlayerNameText" />
@@ -96,7 +96,7 @@
                                     <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="!Clan.Item.Tuple.Height" MarginBottom="6" Brush="Clan.Item.Tuple" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
                                       <Children>
 
-                                        <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                        <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                           <Children>
                                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="260" Brush="Clan.Tuple.Name.Text" Brush.TextVerticalAlignment="Center" Text="@NameText" />
                                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="230" MarginLeft="14" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@RoleText" />
