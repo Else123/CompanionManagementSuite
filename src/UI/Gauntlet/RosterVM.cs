@@ -313,7 +313,6 @@ namespace CompanionSuite.UI.Gauntlet
             get { return !_isPlayerDetailOpen && !_isHeroDetailOpen; }
         }
 
-        /// <summary>The tile grid: it has tiles (the player's own counts) and no detail view is covering the grid area.</summary>
         /// <summary>
         /// Top margin of the empty text: one tile row (the player tile is the only tile then) plus a small gap, so
         /// the text sits below the grid at every tile size.
@@ -324,6 +323,7 @@ namespace CompanionSuite.UI.Gauntlet
             get { return Layout.CellHeight + 12; }
         }
 
+        /// <summary>The tile grid: it has tiles (the player's own counts) and no detail view is covering the grid area.</summary>
         [DataSourceProperty]
         public bool ShowRows
         {
