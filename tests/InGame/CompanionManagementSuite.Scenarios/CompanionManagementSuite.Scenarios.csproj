@@ -45,6 +45,7 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Xml" />
     <!-- Staged by the runner's earlier build steps (same BannerlordModulesPath). -->
     <Reference Include="CompanionSuite">
       <HintPath>$(BannerlordModulesPath)\CompanionManagementSuite\bin\Win64_Shipping_Client\CompanionSuite.dll</HintPath>
@@ -143,6 +144,7 @@
     <Compile Include="MusterWindowScenario.cs" />
     <Compile Include="AutonomousSetupScenario.cs" />
     <Compile Include="RosterWindowScenario.cs" />
+    <Compile Include="DetailDeScenario.cs" />
     <Compile Include="PlayerArmorScenario.cs" />
   </ItemGroup>
   <ItemGroup>

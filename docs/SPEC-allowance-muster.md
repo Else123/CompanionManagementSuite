@@ -609,6 +609,9 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
   follow the available width and the tiles scale with the companion count (big busts for few, down to a minimum tile
   width for many); only then the panel scrolls. Sizing is engine-free in `src/Core/TileGridLayout.cs` (unit tests
   `TileGridLayoutTests`); the screen feeds the live scroll-area size into it every frame it changes.
+- T-0670 R1: toggle state colour, localized suggestion and preview, Review/Apply labels (hero detail view: On/Off buttons use
+  `ButtonBrush2` + `IsSelected`; `ArchetypeSuggestion` carries structured fields, the English `Reason` is log-only; development
+  preview lines are localized, the perk reason stays in the log; "Review N change(s)..." arms, "Apply N change(s) - cannot be undone" applies).
 - Welle 4: [ ] #17 [ ] #18 [ ] #19 [ ] #20
 - AC: see above
 - Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`

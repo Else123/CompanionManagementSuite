@@ -248,18 +248,25 @@
     <string id="CMS_Detail_RolePinned" text="Kampfrolle: {ROLE} (von dir festgelegt)" />
     <string id="CMS_Detail_RoleAuto" text="Kampfrolle: {ROLE} (automatisch)" />
     <string id="CMS_Detail_RoleReset" text="Automatisch" />
-    <string id="CMS_Detail_Suggestion" text="Vorschlag: {REASON}" />
+    <string id="CMS_Detail_Suggested" text="Vorschlag: {ROLE} - beste Fertigkeit {SKILL} {VALUE}" />
+    <string id="CMS_Detail_SuggestedMounted" text="Vorschlag: {ROLE} - beste Fertigkeit {SKILL} {VALUE}, guter Reiter" />
+    <string id="CMS_Detail_SuggestedKept" text="Vorschlag: {ROLE} - beibehalten, weil keine andere Rolle klar besser ist" />
+    <string id="CMS_Detail_SuggestedNone" text="Vorschlag: noch keiner - keine Waffenfertigkeiten" />
     <string id="CMS_Detail_EquipNow" text="Jetzt ausrüsten" />
     <string id="CMS_Detail_EquipReady" text="Füllt die Kampfausrüstung aus dem Gruppeninventar. Die Auto-Ausrüstung wiederholt das, sobald du das Inventar öffnest." />
     <string id="CMS_Detail_EquipNotInParty" text="Reist nicht mit deiner Gruppe: das Gruppeninventar erreicht diesen Helden nicht." />
     <string id="CMS_Detail_AutoEquipOn" text="Auto-Ausrüstung: An" />
     <string id="CMS_Detail_AutoEquipOff" text="Auto-Ausrüstung: Aus" />
-    <string id="CMS_Detail_DevNow" text="Jetzt entwickeln" />
+    <string id="CMS_Detail_DevReview" text="{COUNT} Änderung(en) prüfen..." />
+    <string id="CMS_Detail_DevReviewNone" text="Änderungen prüfen..." />
+    <string id="CMS_Detail_PrevFocus" text="{COUNT} Fokuspunkt(e) -> {SKILL}" />
+    <string id="CMS_Detail_PrevAttr" text="{COUNT} Attributspunkt(e) -> {ATTRIBUTE}" />
+    <string id="CMS_Detail_PrevPerk" text="Vorteil: {PERK}" />
     <string id="CMS_Detail_DevReady" text="{COUNT} Änderung(en) bereit: Punkte zum Verteilen und fällige Vorteile." />
     <string id="CMS_Detail_DevNothing" text="Nichts zu tun: keine freien Punkte und keine fälligen Vorteile." />
     <string id="CMS_Detail_DevPlayer" text="Dein eigener Held wird von der Suite nie entwickelt - deinen Charakter baust du selbst." />
     <string id="CMS_Detail_DevWarning" text="Das lässt sich in einem Spielstand nicht rückgängig machen. Die Suite wendet an:" />
-    <string id="CMS_Detail_DevConfirm" text="Bestätigen: jetzt anwenden" />
+    <string id="CMS_Detail_DevApply" text="{COUNT} Änderung(en) anwenden - endgültig" />
     <string id="CMS_Detail_DevCancel" text="Abbrechen" />
     <string id="CMS_Detail_DevCycle" text="Entwicklungs-Automatik: {LEVEL}" />
     <string id="CMS_Detail_DevCycleHint" text="Aus: nie. Vorschlag: Vorschläge nur im Protokoll. Auto: gibt Punkte aus, nicht rückgängig zu machen." />

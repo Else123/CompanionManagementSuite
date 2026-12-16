@@ -52,7 +52,7 @@ namespace CompanionSuite.UI
                     "Off - never touched. Suggest - proposals are written to the log only. Auto - points are "
                     + "spent automatically, which cannot be undone in a save."),
                 new InquiryElement(ResetToAutoId, "Role: Automatic (use suggestion)", null, true,
-                    "Suggested: " + behavior.SuggestArchetype(hero).Reason),
+                    SuggestionDisplay.Text(behavior.SuggestArchetype(hero))),
             };
             foreach (CombatArchetype archetype in AssignableArchetypes())
             {

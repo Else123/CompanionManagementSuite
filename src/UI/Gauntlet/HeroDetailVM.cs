@@ -46,6 +46,11 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _isDevelopArmed;
         private string _partyAutoText = string.Empty;
         private bool _canMuster;
+        private string _developText = string.Empty;
+        private string _developConfirmText = string.Empty;
+        private bool _isAutoEquipOn;
+        private bool _isDevelopmentAutomationOn;
+        private bool _isPartyRoleAutomationOn;
         private CharacterImageIdentifierVM _visual;
         private MBBindingList<HeroRoleOptionVM> _roleOptions = new MBBindingList<HeroRoleOptionVM>();
 
@@ -58,9 +63,7 @@ namespace CompanionSuite.UI.Gauntlet
             SectionDevText = new TextObject("{=CMS_Detail_SectionDev}Development").ToString();
             SectionPartyText = new TextObject("{=CMS_Detail_SectionParty}Party job").ToString();
             EquipNowText = new TextObject("{=CMS_Detail_EquipNow}Equip now").ToString();
-            DevelopText = new TextObject("{=CMS_Detail_DevNow}Develop now").ToString();
             DevelopWarningText = new TextObject("{=CMS_Detail_DevWarning}This cannot be undone in a save. The suite will apply:").ToString();
-            DevelopConfirmText = new TextObject("{=CMS_Detail_DevConfirm}Confirm: apply now").ToString();
             DevelopCancelText = new TextObject("{=CMS_Detail_DevCancel}Cancel").ToString();
             CycleHintText = new TextObject("{=CMS_Detail_DevCycleHint}Off: never. Suggest: proposals go to the log only. Auto: spends points, cannot be undone.").ToString();
             PartyAutoHintText = new TextObject("{=CMS_Detail_PartyAutoHint}Auto: the daily pass may give this hero a free party role. Off: this hero's party roles are left untouched.").ToString();
@@ -83,9 +86,7 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string SectionDevText { get; }
         [DataSourceProperty] public string SectionPartyText { get; }
         [DataSourceProperty] public string EquipNowText { get; }
-        [DataSourceProperty] public string DevelopText { get; }
         [DataSourceProperty] public string DevelopWarningText { get; }
-        [DataSourceProperty] public string DevelopConfirmText { get; }
         [DataSourceProperty] public string DevelopCancelText { get; }
         [DataSourceProperty] public string CycleHintText { get; }
         [DataSourceProperty] public string PartyAutoHintText { get; }
@@ -133,6 +134,13 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string PreviewText { get { return _previewText; } private set { SetText(ref _previewText, value, "PreviewText"); } }
         [DataSourceProperty] public string PartyAutoText { get { return _partyAutoText; } private set { SetText(ref _partyAutoText, value, "PartyAutoText"); } }
 
+        [DataSourceProperty] public string DevelopText { get { return _developText; } private set { SetText(ref _developText, value, "DevelopText"); } }
+        [DataSourceProperty] public string DevelopConfirmText { get { return _developConfirmText; } private set { SetText(ref _developConfirmText, value, "DevelopConfirmText"); } }
+
+        /// <summary>Toggle state for the button brush: selected = On (highlighted), unselected = Off (dark).</summary>
+        [DataSourceProperty] public bool IsAutoEquipOn { get { return _isAutoEquipOn; } private set { SetFlag(ref _isAutoEquipOn, value, "IsAutoEquipOn"); } }
+        [DataSourceProperty] public bool IsDevelopmentAutomationOn { get { return _isDevelopmentAutomationOn; } private set { SetFlag(ref _isDevelopmentAutomationOn, value, "IsDevelopmentAutomationOn"); } }
+        [DataSourceProperty] public bool IsPartyRoleAutomationOn { get { return _isPartyRoleAutomationOn; } private set { SetFlag(ref _isPartyRoleAutomationOn, value, "IsPartyRoleAutomationOn"); } }
         [DataSourceProperty] public bool EquipNowEnabled { get { return _equipNowEnabled; } private set { SetFlag(ref _equipNowEnabled, value, "EquipNowEnabled"); } }
         [DataSourceProperty] public bool DevelopEnabled { get { return _developEnabled; } private set { SetFlag(ref _developEnabled, value, "DevelopEnabled"); } }
         [DataSourceProperty] public bool CycleEnabled { get { return _cycleEnabled; } private set { SetFlag(ref _cycleEnabled, value, "CycleEnabled"); } }
@@ -279,8 +287,7 @@ namespace CompanionSuite.UI.Gauntlet
             RoleText = pinned
                 ? new TextObject("{=CMS_Detail_RolePinned}Combat role: {ROLE} (pinned by you)").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString()
                 : new TextObject("{=CMS_Detail_RoleAuto}Combat role: {ROLE} (automatic)").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString();
-            SuggestionText = new TextObject("{=CMS_Detail_Suggestion}Suggestion: {REASON}")
-                .SetTextVariable("REASON", behavior.SuggestArchetype(_hero).Reason ?? string.Empty).ToString();
+            SuggestionText = SuggestionDisplay.Text(behavior.SuggestArchetype(_hero));
             foreach (HeroRoleOptionVM option in RoleOptions)
             {
                 option.IsSelected = option.IsReset ? !pinned : pinned && option.Archetype == profile.Archetype;
@@ -292,6 +299,7 @@ namespace CompanionSuite.UI.Gauntlet
             EquipNote = equip == EquipAvailability.Ready
                 ? new TextObject("{=CMS_Detail_EquipReady}Fills battle gear from the party inventory. Auto-equip repeats it whenever you open the inventory.").ToString()
                 : new TextObject("{=CMS_Detail_EquipNotInParty}Not travelling with your party: the party inventory cannot reach this hero.").ToString();
+            IsAutoEquipOn = profile.EquipAutomation == AutomationLevel.Auto;
             AutoEquipText = profile.EquipAutomation == AutomationLevel.Auto
                 ? new TextObject("{=CMS_Detail_AutoEquipOn}Auto-equip: On").ToString()
                 : new TextObject("{=CMS_Detail_AutoEquipOff}Auto-equip: Off").ToString();
@@ -303,6 +311,11 @@ namespace CompanionSuite.UI.Gauntlet
             DevelopAvailability dev = HeroDetailRules.DevelopOf(DevelopmentService.CanDevelop(_hero), _preview.Count);
             DevelopEnabled = HeroDetailRules.CanArm(dev);
             CycleEnabled = DevelopmentService.CanDevelop(_hero);
+            DevelopText = DevelopEnabled
+                ? new TextObject("{=CMS_Detail_DevReview}Review {COUNT} change(s)...").SetTextVariable("COUNT", _preview.Count).ToString()
+                : new TextObject("{=CMS_Detail_DevReviewNone}Review changes...").ToString();
+            DevelopConfirmText = new TextObject("{=CMS_Detail_DevApply}Apply {COUNT} change(s) - cannot be undone")
+                .SetTextVariable("COUNT", _preview.Count).ToString();
             switch (dev)
             {
                 case DevelopAvailability.NotManageable:
@@ -319,6 +332,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             IsDevelopArmed = _confirm.IsArmed;
             PreviewText = _confirm.IsArmed ? string.Join("\n", _preview.Select(line => "- " + line).ToArray()) : string.Empty;
+            IsDevelopmentAutomationOn = profile.DevelopmentAutomation != AutomationLevel.Off;
             CycleText = new TextObject("{=CMS_Detail_DevCycle}Development automation: {LEVEL}")
                 .SetTextVariable("LEVEL", LevelLabel(profile.DevelopmentAutomation)).ToString();
             AutoNoteText = HeroDetailRules.NoteFor(profile.DevelopmentAutomation, DevelopmentService.AllowIrreversibleAutomation) == DevelopmentAutoNote.AutoDisabledGlobally
@@ -331,6 +345,7 @@ namespace CompanionSuite.UI.Gauntlet
                 ? new TextObject("{=CMS_Detail_PartyJobNone}Party role: none").ToString()
                 : new TextObject("{=CMS_Detail_PartyJobs}Party role: {JOBS}")
                     .SetTextVariable("JOBS", string.Join(", ", jobs.Select(RosterItemVM.JobLabel).ToArray())).ToString();
+            IsPartyRoleAutomationOn = profile.PartyRoleAutomation != AutomationLevel.Off;
             PartyAutoText = profile.PartyRoleAutomation == AutomationLevel.Auto
                 ? new TextObject("{=CMS_Detail_PartyAutoOn}Party-role automation: On").ToString()
                 : profile.PartyRoleAutomation == AutomationLevel.Suggest
@@ -355,6 +370,11 @@ namespace CompanionSuite.UI.Gauntlet
             AutoNoteText = string.Empty;
             PreviewText = string.Empty;
             PartyAutoText = string.Empty;
+            DevelopText = string.Empty;
+            DevelopConfirmText = string.Empty;
+            IsAutoEquipOn = false;
+            IsDevelopmentAutomationOn = false;
+            IsPartyRoleAutomationOn = false;
             _preview = new List<string>();
             EquipNowEnabled = false;
             DevelopEnabled = false;

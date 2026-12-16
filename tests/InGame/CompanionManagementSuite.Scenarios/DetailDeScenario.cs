@@ -1,0 +1,368 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Xml;
+using CompanionSuite.Persistence;
+using CompanionSuite.UI.Gauntlet;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.GauntletUI.BaseTypes;
+using TaleWorlds.Localization;
+using TaleWorlds.MountAndBlade.GauntletUI.Widgets;
+using TaleWorlds.ScreenSystem;
+using TestRig.Harness.Fixtures;
+using TestRig.Harness.Logic;
+
+namespace CompanionManagementSuite.Scenarios
+{
+    /// <summary>
+    /// The hero detail view of the Alt+A roster window in German (T-0670). Runs in its own rig suite (CSDE) because the main
+    /// CS suite is near the rig's screenshot cap. The text language is switched to "Deutsch" BEFORE the window is opened (the
+    /// VM resolves its texts when it is built). Hires one companion, opens the detail view through a real tile click, takes a
+    /// screenshot with auto-equip Off and one with On (the toggle is a real hit-test click), checks the button texts against
+    /// the German strings read from the mod's own ModuleData/Languages/DE file at runtime, checks the suggestion text holds
+    /// no raw skill StringId and restores the toggle. The language and the hired companion are put back in the finally.
+    /// </summary>
+    public sealed class DetailDeScenario : IScenario
+    {
+        private const string GermanId = "Deutsch";
+        private const double MapReadySeconds = 120;
+
+        // Stable ids of ModuleData/Languages/DE/CompanionSuite_strings_de.xml (the English literals are the fallback of the keys).
+        private const string KeyAutoEquipOn = "CMS_Detail_AutoEquipOn";
+        private const string KeyAutoEquipOff = "CMS_Detail_AutoEquipOff";
+        private static readonly string[] SuggestionKeys =
+            { "CMS_Detail_Suggested", "CMS_Detail_SuggestedMounted", "CMS_Detail_SuggestedKept", "CMS_Detail_SuggestedNone" };
+
+        public string Id => "companion.detail-de";
+
+        public IEnumerable<ScenarioStep> Run(IScenarioContext ctx)
+        {
+            if (!CompanionFixture.CommonSetup(ctx))
+            {
+                yield break;
+            }
+
+            CompanionSuiteBehavior behavior = Campaign.Current.GetCampaignBehavior<CompanionSuiteBehavior>();
+            Stopwatch mapWait = Stopwatch.StartNew();
+            yield return ScenarioStep.Until(() => RosterWindowScenario.IsMapReady() || mapWait.Elapsed.TotalSeconds >= MapReadySeconds,
+                MapReadySeconds + 5, "map screen ready, no loading window");
+            yield return ScenarioStep.Ticks(1);
+            bool mapReady = RosterWindowScenario.IsMapReady();
+            ctx.Check("setup.map-ready", mapReady, "map screen on top and ready, no loading window", mapReady ? "ok" : "top " + ScreenManager.TopScreen);
+            if (!mapReady)
+            {
+                yield break;
+            }
+
+            bool exists = MBTextManager.LanguageExistsInCurrentConfiguration(GermanId, true);
+            ctx.Check("setup.german-installed", exists, "language '" + GermanId + "' registered in this game", exists ? "ok" : "missing");
+            Dictionary<string, string> german = exists ? ReadGermanXml(ctx) : null;
+            string onText = Lookup(german, KeyAutoEquipOn);
+            string offText = Lookup(german, KeyAutoEquipOff);
+            var suggestionPrefixes = new List<string>();
+            foreach (string key in SuggestionKeys)
+            {
+                string template = Lookup(german, key);
+                if (template != null)
+                {
+                    int brace = template.IndexOf('{');
+                    suggestionPrefixes.Add(brace < 0 ? template : template.Substring(0, brace));
+                }
+            }
+
+            ctx.Check("setup.german-xml", onText != null && offText != null && suggestionPrefixes.Count == SuggestionKeys.Length,
+                "the German file holds " + KeyAutoEquipOn + ", " + KeyAutoEquipOff + " and " + string.Join(", ", SuggestionKeys),
+                german == null ? "file not read" : "On '" + onText + "', Off '" + offText + "', suggestion prefixes " + suggestionPrefixes.Count + "/" + SuggestionKeys.Length);
+            if (onText == null || offText == null || suggestionPrefixes.Count != SuggestionKeys.Length)
+            {
+                yield break;
+            }
+
+            string original = MBTextManager.ActiveTextLanguage;
+            Hero hero = null;
+            try
+            {
+                hero = CompanionFixture.Hire(ctx, "DE1");
+                if (!CompanionFixture.CheckJoined(ctx, hero, "DE1"))
+                {
+                    yield break;
+                }
+
+                CompanionFixture.GivePoints(hero, 3, 1);
+                bool switched = MBTextManager.ChangeLanguage(GermanId);
+                ctx.Check("setup.switch-to-german", switched && MBTextManager.ActiveTextLanguage == GermanId,
+                    "ChangeLanguage(Deutsch) true, active = Deutsch", switched + ", active = " + MBTextManager.ActiveTextLanguage);
+                if (!switched)
+                {
+                    yield break;
+                }
+
+                // The expected strings come from the XML; the engine must resolve the same keys to them.
+                string engineOn = new TextObject("{=" + KeyAutoEquipOn + "}Auto-equip: On").ToString();
+                ctx.Check("de.engine-resolves-xml", engineOn == onText, "the engine resolves " + KeyAutoEquipOn + " to the XML text '" + onText + "'", "'" + engineOn + "'");
+
+                var o = new RosterWindowScenario.Opened();
+                foreach (ScenarioStep step in RosterWindowScenario.OpenWindow(o))
+                {
+                    yield return step;
+                }
+
+                if (o.Vm == null)
+                {
+                    ctx.Check("detail.opened", false, "the roster window opens", "not opened: " + ScreenManager.TopScreen);
+                    yield break;
+                }
+
+                yield return ScenarioStep.Ticks(3);
+                RosterItemVM item = o.Vm.Heroes.FirstOrDefault(t => t.Hero == hero);
+                int index = item == null ? -1 : o.Vm.Heroes.IndexOf(item);
+                Widget grid = o.Root.FindChild("HeroList", true);
+                ButtonWidget tile = grid == null || index < 0 || index >= grid.ChildCount ? null : grid.GetChild(index) as ButtonWidget;
+                ctx.Check("detail.tile", tile != null, "the companion has a tile button in HeroList", tile == null ? "missing (index " + index + ")" : "index " + index);
+                if (tile == null)
+                {
+                    yield break;
+                }
+
+                foreach (ScenarioStep step in RosterWindowScenario.ScrollIntoView(ctx, "detail", o, tile))
+                {
+                    yield return step;
+                }
+
+                UiClickResult open = UiClick.Click(tile);
+                ctx.Check("detail.tile-click", open.HitTarget && open.Clicked, "a real click on the tile hits it", open.Describe() + " (tile " + UiClick.Describe(tile) + ")");
+                yield return ScenarioStep.Ticks(8);
+                bool shown = o.Vm.IsHeroDetailOpen && o.Vm.HeroDetail.Hero == hero && ScreenManager.TopScreen is RosterGauntletScreen;
+                ctx.Check("detail.shown", shown, "the detail view of the companion is open", "open " + o.Vm.IsHeroDetailOpen + ", top " + ScreenManager.TopScreen);
+                if (!shown)
+                {
+                    yield break;
+                }
+
+                HeroDetailVM vm = o.Vm.HeroDetail;
+                Widget detail = o.Root.FindChild("HeroDetail", true);
+
+                // ---- Suggestion: German frame, no raw skill StringId.
+                string suggestion = vm.SuggestionText ?? string.Empty;
+                string rawIds = CompanionFixture.RawSkillIdsIn(suggestion);
+                ctx.Check("de.suggestion-no-raw-skill-id", rawIds.Length == 0, "SuggestionText has no raw skill StringId as a whole word",
+                    rawIds.Length == 0 ? "'" + suggestion + "'" : "raw id(s) " + rawIds + " in '" + suggestion + "'");
+                if (suggestion.Length > 0)
+                {
+                    string matched = suggestionPrefixes.FirstOrDefault(pre => pre.Length > 0 && suggestion.StartsWith(pre, StringComparison.Ordinal));
+                    ctx.Check("de.suggestion-german", matched != null,
+                        "SuggestionText starts with the German literal of one of " + string.Join(", ", SuggestionKeys),
+                        "'" + suggestion + "'" + (matched == null ? " (prefixes: " + string.Join(" | ", suggestionPrefixes) + ")" : string.Empty));
+                }
+                else
+                {
+                    ctx.Log("de.suggestion-german skipped: SuggestionText is empty");
+                }
+
+                // ---- Auto-equip: capture the current state, click, capture the other state, click back (restores the start state).
+                bool startOn = vm.IsAutoEquipOn;
+                for (int click = 0; click <= 2; click++)
+                {
+                    if (click < 2)
+                    {
+                        bool on = vm.IsAutoEquipOn;
+                        string expected = on ? onText : offText;
+                        string shotName = "roster-detail-de-autoequip" + (on ? "-on" : "-off");
+                        ButtonWidget button = detail == null ? null : detail.FindChild("DetailAutoEquipButton", true) as ButtonWidget;
+                        string widgetText = button == null ? null : VisibleText(button);
+                        ctx.Check("de.autoequip." + (on ? "on" : "off") + ".vm-text", vm.AutoEquipText == expected,
+                            "AutoEquipText is the German '" + expected + "'", "'" + vm.AutoEquipText + "'");
+                        ctx.Check("de.autoequip." + (on ? "on" : "off") + ".widget-text", widgetText == expected,
+                            "the button shows the German '" + expected + "'", "'" + widgetText + "'");
+                        ctx.Check("de.autoequip." + (on ? "on" : "off") + ".is-selected", button != null && button.IsSelected == on,
+                            "the button's IsSelected is " + on, button == null ? "button missing" : "IsSelected " + button.IsSelected);
+                        foreach (ScenarioStep step in ctx.Screenshot(shotName))
+                        {
+                            yield return step;
+                        }
+                    }
+
+                    if (click == 2)
+                    {
+                        break;
+                    }
+
+                    ButtonWidget target = detail == null ? null : detail.FindChild("DetailAutoEquipButton", true) as ButtonWidget;
+                    bool usable = target != null && target.IsRecursivelyVisible() && target.IsEnabled;
+                    ctx.Check("de.autoequip.click" + (click + 1) + ".usable", usable, "the auto-equip button is visible and enabled", target == null ? "missing" : "visible " + target.IsRecursivelyVisible() + ", enabled " + target.IsEnabled);
+                    if (!usable)
+                    {
+                        break;
+                    }
+
+                    bool before = vm.IsAutoEquipOn;
+                    UiClickResult toggle = UiClick.Click(target);
+                    yield return ScenarioStep.Ticks(3);
+                    ctx.Check("de.autoequip.click" + (click + 1) + ".hit", toggle.HitTarget && toggle.Clicked && vm.IsAutoEquipOn != before,
+                        "a real click hits the button and flips the flag", toggle.Describe() + "; flag " + before + " -> " + vm.IsAutoEquipOn);
+                }
+
+                ctx.Check("de.autoequip.restored", vm.IsAutoEquipOn == startOn, "the auto-equip flag is back to " + startOn, "flag " + vm.IsAutoEquipOn);
+
+                // ---- Develop (German): arm with a real click, screenshot, the Apply text must fit its button, Cancel applies nothing.
+                if (!vm.DevelopEnabled)
+                {
+                    ctx.Log("de.develop.* skipped: no pending development for the hired companion (DevelopEnabled false)");
+                }
+                else
+                {
+                    string stateBefore = vm.Hero.HeroDeveloper.UnspentFocusPoints + "/" + vm.Hero.HeroDeveloper.UnspentAttributePoints;
+                    Widget develop = detail == null ? null : detail.FindChild("DetailDevelopButton", true);
+                    bool usable = develop != null && develop.IsRecursivelyVisible() && develop.IsEnabled;
+                    ctx.Check("de.develop.arm.usable", usable, "the Review button is visible and enabled", develop == null ? "missing" : "visible " + develop.IsRecursivelyVisible() + ", enabled " + develop.IsEnabled);
+                    if (usable)
+                    {
+                        UiClickResult arm = UiClick.Click(develop);
+                        yield return ScenarioStep.Ticks(4);
+                        ctx.Check("de.develop.arm.hit", arm.HitTarget && arm.Clicked && vm.IsArmed, "a real click hits the button and arms the preview",
+                            arm.Describe() + "; armed " + vm.IsArmed);
+                        string rawPreview = CompanionFixture.RawSkillIdsIn(vm.PreviewText);
+                        ctx.Check("de.develop.preview-no-raw-skill-id", rawPreview.Length == 0, "the armed PreviewText has no raw skill StringId",
+                            rawPreview.Length == 0 ? "ok" : "raw id(s) " + rawPreview);
+                        foreach (ScenarioStep step in ctx.Screenshot("roster-detail-de-develop-armed"))
+                        {
+                            yield return step;
+                        }
+
+                        Widget confirm = detail.FindChild("DetailDevelopConfirmButton", true);
+                        TextWidget confirmText = confirm == null ? null : confirm.GetAllChildrenOfTypeRecursive<TextWidget>().FirstOrDefault();
+                        string fit = confirmText == null ? "confirm text widget missing" : TextFitProblem(confirmText);
+                        ctx.Check("de.develop.confirm-text-fits", fit == null, "the Apply text '" + vm.DevelopConfirmText + "' is one line and not wider than its widget",
+                            fit ?? "ok");
+
+                        Widget cancel = detail.FindChild("DetailDevelopCancelButton", true);
+                        bool cancelUsable = cancel != null && cancel.IsRecursivelyVisible() && cancel.IsEnabled;
+                        ctx.Check("de.develop.cancel.usable", cancelUsable, "the Cancel button is visible and enabled", cancel == null ? "missing" : "visible " + cancel.IsRecursivelyVisible());
+                        if (cancelUsable)
+                        {
+                            UiClickResult cancelClick = UiClick.Click(cancel);
+                            yield return ScenarioStep.Ticks(4);
+                            string stateAfter = vm.Hero.HeroDeveloper.UnspentFocusPoints + "/" + vm.Hero.HeroDeveloper.UnspentAttributePoints;
+                            ctx.Check("de.develop.cancel", cancelClick.HitTarget && cancelClick.Clicked && !vm.IsArmed && stateAfter == stateBefore,
+                                "a real click on Cancel disarms and applies nothing (unspent focus/attribute points unchanged)",
+                                cancelClick.Describe() + "; armed " + vm.IsArmed + ", points " + stateBefore + " -> " + stateAfter);
+                        }
+                    }
+                }
+
+                vm.ExecuteBack();
+                yield return ScenarioStep.Ticks(3);
+                o.Vm.ExecuteClose();
+                bool closed = false;
+                foreach (ScenarioStep step in RosterWindowScenario.WaitClosed(r => closed = r))
+                {
+                    yield return step;
+                }
+
+                ctx.Check("de.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+            }
+            finally
+            {
+                for (int guard = 0; guard < 4 && ScreenManager.TopScreen is RosterGauntletScreen; guard++)
+                {
+                    ScreenManager.PopScreen();
+                }
+
+                if (hero != null)
+                {
+                    if (hero.Clan == Clan.PlayerClan)
+                    {
+                        RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, hero);
+                    }
+                }
+
+                // Restored last and checked, so a failure above cannot leave the next scenarios in German.
+                bool restored = MBTextManager.ChangeLanguage(original);
+                ctx.Check("restore.language", restored && MBTextManager.ActiveTextLanguage == original,
+                    "active language back to " + original, restored + ", active = " + MBTextManager.ActiveTextLanguage);
+            }
+
+            bool noWindow = !(ScreenManager.TopScreen is RosterGauntletScreen);
+            ctx.Check("cleanup.no-window", noWindow, "no roster window left on top", noWindow ? "ok" : "still " + ScreenManager.TopScreen);
+            if (hero != null)
+            {
+                bool gone = hero.Clan != Clan.PlayerClan && !behavior.ManagedHeroes().Contains(hero);
+                ctx.Check("cleanup.companion-removed", gone, "the hired companion is no longer in the clan or managed", gone ? "ok" : "still there");
+            }
+        }
+
+        private static string Lookup(Dictionary<string, string> map, string key)
+        {
+            string value;
+            return map != null && map.TryGetValue(key, out value) ? value : null;
+        }
+
+        /// <summary>
+        /// Null when the text renders on one line within the widget's width, else what was seen. Reads the widget's internal Text
+        /// (LineCount, Width) by reflection; unreadable = a problem, so a changed engine cannot pass silently.
+        /// </summary>
+        private static string TextFitProblem(TextWidget widget)
+        {
+            FieldInfo field = typeof(TextWidget).GetField("_text", BindingFlags.Instance | BindingFlags.NonPublic);
+            object text = field == null ? null : field.GetValue(widget);
+            if (text == null)
+            {
+                return "TextWidget._text not readable";
+            }
+
+            PropertyInfo lines = text.GetType().GetProperty("LineCount");
+            PropertyInfo width = text.GetType().GetProperty("Width");
+            if (lines == null || width == null)
+            {
+                return "Text.LineCount/Width not readable";
+            }
+
+            int lineCount = Convert.ToInt32(lines.GetValue(text, null));
+            float textWidth = Convert.ToSingle(width.GetValue(text, null));
+            return lineCount <= 1 && textWidth <= widget.Size.X + 0.5f
+                ? null : "lines " + lineCount + ", text width " + textWidth + ", widget width " + widget.Size.X;
+        }
+
+        /// <summary>The text of the first TextWidget below the button, or null.</summary>
+        private static string VisibleText(Widget button)
+        {
+            TextWidget text = button.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.IsRecursivelyVisible()).FirstOrDefault();
+            return text == null ? null : text.Text;
+        }
+
+        // Module folder = two levels above CompanionSuite.dll (<module>\bin\Win64_Shipping_Client\CompanionSuite.dll).
+        private static Dictionary<string, string> ReadGermanXml(IScenarioContext ctx)
+        {
+            try
+            {
+                string dll = typeof(CompanionSuiteBehavior).Assembly.Location;
+                DirectoryInfo module = new FileInfo(dll).Directory.Parent.Parent;
+                string path = Path.Combine(module.FullName, "ModuleData", "Languages", "DE", "CompanionSuite_strings_de.xml");
+                ctx.Log("German XML: " + path);
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+
+                var doc = new XmlDocument();
+                doc.Load(path);
+                var result = new Dictionary<string, string>();
+                foreach (XmlNode node in doc.SelectNodes("//strings/string"))
+                {
+                    result[node.Attributes["id"].Value] = node.Attributes["text"].Value;
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                ctx.Log("reading the German XML failed: " + ex.Message);
+                return null;
+            }
+        }
+    }
+}

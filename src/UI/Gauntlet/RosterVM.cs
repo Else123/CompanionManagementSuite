@@ -642,7 +642,7 @@ namespace CompanionSuite.UI.Gauntlet
                 }
 
                 CompanionProfile profile = behavior.GetProfile(hero);
-                string reason = behavior.SuggestArchetype(hero).Reason;
+                string reason = SuggestionDisplay.Text(behavior.SuggestArchetype(hero));
                 Heroes.Add(new RosterItemVM(hero, profile, reason, OpenHeroDetail));
                 count++;
             }

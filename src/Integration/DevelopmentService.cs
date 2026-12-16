@@ -113,7 +113,7 @@ namespace CompanionSuite.Integration
 
         private void LogSuggestion(Hero hero)
         {
-            IReadOnlyList<string> preview = _applier.Preview(hero, ArchetypeOf(hero));
+            IReadOnlyList<string> preview = _applier.Preview(hero, ArchetypeOf(hero), true);
             if (!_previews.ShouldLog(hero.StringId, preview))
             {
                 return;

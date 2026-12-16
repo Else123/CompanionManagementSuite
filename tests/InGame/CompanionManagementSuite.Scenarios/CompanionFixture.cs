@@ -3,11 +3,13 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.Extensions;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
@@ -80,6 +82,35 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("setup.joined." + tag, inParty && managed,
                 "PartyBelongedTo == MainParty and in ManagedHeroes", "inParty " + inParty + ", managed " + managed);
             return inParty && managed;
+        }
+
+        /// <summary>
+        /// The StringIds of skills whose StringId differs from the localized name and that appear as a whole word in
+        /// <paramref name="text"/> (a raw "OneHanded 96" instead of "One Handed 96"). Empty when the text is clean.
+        /// </summary>
+        public static string RawSkillIdsIn(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            var found = new StringBuilder();
+            foreach (SkillObject skill in Skills.All)
+            {
+                string id = skill.StringId;
+                if (string.IsNullOrEmpty(id) || id == skill.Name.ToString())
+                {
+                    continue;
+                }
+
+                if (Regex.IsMatch(text, "(?<![A-Za-z0-9_])" + Regex.Escape(id) + "(?![A-Za-z0-9_])"))
+                {
+                    found.Append(found.Length > 0 ? ", " : string.Empty).Append(id);
+                }
+            }
+
+            return found.ToString();
         }
 
         public static void SetSkill(Hero hero, SkillObject skill, int value)

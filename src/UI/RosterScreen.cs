@@ -55,7 +55,7 @@ namespace CompanionSuite.UI
                 string source = profile.ArchetypeSource == ValueSource.ManualOverride ? "manual" : "auto";
                 string equip = profile.EquipAutomation == AutomationLevel.Auto ? ", auto-equip" : string.Empty;
                 string title = hero.Name + "  -  " + ArchetypeDisplay.Label(profile.Archetype) + "  (" + source + equip + ")";
-                string hint = "Suggested: " + behavior.SuggestArchetype(hero).Reason;
+                string hint = SuggestionDisplay.Text(behavior.SuggestArchetype(hero));
                 elements.Add(new InquiryElement(hero, title, null, true, hint));
             }
 

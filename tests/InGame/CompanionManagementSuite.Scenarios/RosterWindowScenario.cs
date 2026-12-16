@@ -379,7 +379,7 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
-        private sealed class Opened
+        internal sealed class Opened
         {
             public RosterVM Vm;
             public Widget Root;
@@ -867,6 +867,12 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
+                // ---- Suggestion text: the skill is named in the game language, never by its raw StringId (T-0670).
+                string rawInSuggestion = CompanionFixture.RawSkillIdsIn(r.Vm.SuggestionText);
+                ctx.Check(r.Id("suggestion.no-raw-skill-id"), rawInSuggestion.Length == 0,
+                    "SuggestionText contains no raw skill StringId as a whole word", rawInSuggestion.Length == 0 ? "'" + r.Vm.SuggestionText + "'"
+                    : "raw id(s) " + rawInSuggestion + " in '" + r.Vm.SuggestionText + "'");
+
                 // ---- Role: a role other than the current one pins it, Automatic drops the pin again.
                 Widget roleGrid = r.Find("DetailRoleGrid");
                 bool sevenRoles = roleGrid != null && roleGrid.ChildCount == 7 && r.Vm.RoleOptions.Count == 7;
@@ -909,7 +915,8 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 // ---- Auto-equip: flips, then is restored.
-                foreach (ScenarioStep step in CheckToggle(r, behavior, "auto-equip", "DetailAutoEquipButton", "auto-equip", p => p.EquipAutomation))
+                foreach (ScenarioStep step in CheckToggle(r, behavior, "auto-equip", "DetailAutoEquipButton", "auto-equip", p => p.EquipAutomation,
+                    vm => vm.IsAutoEquipOn, l => l == AutomationLevel.Auto, "roster-detail-autoequip"))
                 {
                     yield return step;
                 }
@@ -949,6 +956,7 @@ namespace CompanionManagementSuite.Scenarios
                 string developBefore = DevelopState(hero);
                 if (!r.Vm.DevelopEnabled)
                 {
+                    ctx.Log("develop.preview-no-raw-skill-id skipped for " + name + ": no pending development, nothing to arm");
                     ctx.Check(r.Id("develop.disabled-when-nothing"), develop != null && !develop.IsEnabled,
                         "nothing to apply: the Develop now button is disabled", develop == null ? "button missing" : "enabled " + develop.IsEnabled);
                     if (develop != null)
@@ -969,6 +977,12 @@ namespace CompanionManagementSuite.Scenarios
                     {
                         yield return step;
                     }
+
+                    string rawInPreview = CompanionFixture.RawSkillIdsIn(r.Vm.PreviewText);
+                    string previewFlat = r.Vm.PreviewText.Replace("\n", " | ");
+                    ctx.Check(r.Id("develop.preview-no-raw-skill-id"), r.Vm.PreviewText.Length > 0 && rawInPreview.Length == 0,
+                        "the armed PreviewText is not empty and has no raw skill StringId as a whole word",
+                        rawInPreview.Length == 0 ? "'" + previewFlat + "'" : "raw id(s) " + rawInPreview + " in '" + previewFlat + "'");
 
                     foreach (ScenarioStep step in ClickInDetail(r, "develop-cancel", r.Find("DetailDevelopCancelButton"),
                         () => !r.Vm.IsArmed && !r.Vm.IsDevelopArmed && DevelopState(hero) == developBefore
@@ -1015,13 +1029,17 @@ namespace CompanionManagementSuite.Scenarios
                     {
                         yield return step;
                     }
+
+                    CheckFlagButton(r, "cycle-dev.click" + click, "DetailCycleDevelopmentButton", r.Vm.IsDevelopmentAutomationOn, expected != AutomationLevel.Off,
+                        "Suggest and Auto count as on");
                 }
 
                 ctx.Check(r.Id("cycle-dev.back-to-start"), behavior.GetProfile(hero).DevelopmentAutomation == start3,
                     "three clicks lead back to " + start3, "level " + behavior.GetProfile(hero).DevelopmentAutomation);
 
                 // ---- Party automation: toggles, then is restored.
-                foreach (ScenarioStep step in CheckToggle(r, behavior, "party-auto", "DetailPartyAutoButton", "party-role automation", p => p.PartyRoleAutomation))
+                foreach (ScenarioStep step in CheckToggle(r, behavior, "party-auto", "DetailPartyAutoButton", "party-role automation", p => p.PartyRoleAutomation,
+                    vm => vm.IsPartyRoleAutomationOn, l => l != AutomationLevel.Off, null))
                 {
                     yield return step;
                 }
@@ -1264,15 +1282,32 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
-        /// <summary>An automation toggle: each click moves the level as HeroDetailRules.Toggle does and logs before -> after (Suggest -> Auto -> Off, Off -> Auto -> Off).</summary>
+        /// <summary>
+        /// An automation toggle: each click moves the level as HeroDetailRules.Toggle does and logs before -> after (Suggest -> Auto -> Off, Off -> Auto -> Off).
+        /// <paramref name="flag"/> reads the VM's On flag the button's IsSelected is bound to; it must follow the level via <paramref name="isOn"/> and the widget must match it.
+        /// With a <paramref name="shotPrefix"/> (first companion only) the detail view is screenshotted in the Off and in the On state, as "prefix-off"/"prefix-on".
+        /// </summary>
         private static IEnumerable<ScenarioStep> CheckToggle(DetailRun r, CompanionSuiteBehavior behavior, string element, string buttonId, string logName,
-            Func<CompanionProfile, AutomationLevel> read)
+            Func<CompanionProfile, AutomationLevel> read, Func<HeroDetailVM, bool> flag, Func<AutomationLevel, bool> isOn, string shotPrefix)
         {
             AutomationLevel start = read(behavior.GetProfile(r.Hero));
             AutomationLevel level = start;
+            bool shoot = shotPrefix != null && r.Tag == "first";
+            string shotsTaken = string.Empty;
+            if (shoot)
+            {
+                string name = shotPrefix + (flag(r.Vm) ? "-on" : "-off");
+                shotsTaken += name;
+                foreach (ScenarioStep step in r.Ctx.Screenshot(name))
+                {
+                    yield return step;
+                }
+            }
+
             for (int click = 1; click <= 2; click++)
             {
                 AutomationLevel previous = level;
+                bool flagBefore = flag(r.Vm);
                 level = HeroDetailRules.Toggle(previous);
                 AutomationLevel expected = level;
                 foreach (ScenarioStep step in ClickInDetail(r, element + ".click" + click, r.Find(buttonId),
@@ -1283,11 +1318,41 @@ namespace CompanionManagementSuite.Scenarios
                 {
                     yield return step;
                 }
+
+                CheckFlagButton(r, element + ".click" + click, buttonId, flag(r.Vm), isOn(expected), "the level decides the flag (auto-equip: only Auto; party roles: Suggest and Auto)");
+                if (previous != AutomationLevel.Suggest)
+                {
+                    r.Ctx.Check(r.Id(element + ".click" + click + ".flag-flipped"), flag(r.Vm) != flagBefore,
+                        "the On flag flips with the click (" + previous + " -> " + expected + ")", "before " + flagBefore + ", after " + flag(r.Vm));
+                }
+
+                if (shoot)
+                {
+                    string name = shotPrefix + (flag(r.Vm) ? "-on" : "-off");
+                    if (!shotsTaken.Contains(name))
+                    {
+                        shotsTaken += name;
+                        foreach (ScenarioStep step in r.Ctx.Screenshot(name))
+                        {
+                            yield return step;
+                        }
+                    }
+                }
             }
 
             AutomationLevel end = read(behavior.GetProfile(r.Hero));
             AutomationLevel twice = HeroDetailRules.Toggle(HeroDetailRules.Toggle(start));
             r.Ctx.Check(r.Id(element + ".restored"), end == twice, "two clicks from " + start + " end on " + twice + " (the real toggle sequence)", "level " + end);
+        }
+
+        /// <summary>The On flag matches the level just reached, and the button widget's IsSelected shows exactly that flag (T-0670: Off dark, On highlighted).</summary>
+        private static void CheckFlagButton(DetailRun r, string element, string buttonId, bool vmFlag, bool expectedFlag, string rule)
+        {
+            ButtonWidget button = r.Find(buttonId) as ButtonWidget;
+            r.Ctx.Check(r.Id(element + ".flag"), vmFlag == expectedFlag, "the VM On flag is " + expectedFlag + " (" + rule + ")", "flag " + vmFlag);
+            r.Ctx.Check(r.Id(element + ".is-selected"), button != null && button.IsSelected == vmFlag,
+                "the button widget's IsSelected equals the VM flag (" + vmFlag + ")",
+                button == null ? "button missing or not a ButtonWidget" : "IsSelected " + button.IsSelected);
         }
 
         /// <summary>Null when the armed block (warning, preview, Confirm and Cancel) is shown or hidden as expected, else what was seen.</summary>
@@ -1402,7 +1467,7 @@ namespace CompanionManagementSuite.Scenarios
         }
 
         /// <summary>Scrolls the tile into the visible scroll area when it is not, then asserts it is inside.</summary>
-        private static IEnumerable<ScenarioStep> ScrollIntoView(IScenarioContext ctx, string id, Opened o, Widget tile)
+        internal static IEnumerable<ScenarioStep> ScrollIntoView(IScenarioContext ctx, string id, Opened o, Widget tile)
         {
             Widget clip = o.Root.FindChild("ClipRect", true);
             ScrollablePanel panel = o.Root.FindChild("HeroScroll", true) as ScrollablePanel;
@@ -1618,7 +1683,7 @@ namespace CompanionManagementSuite.Scenarios
         }
 
         /// <summary>True when no loading window is up and the top screen is the map screen reporting IsReady.</summary>
-        private static bool IsMapReady()
+        internal static bool IsMapReady()
         {
             if (Campaign.Current == null || LoadingWindow.IsLoadingWindowActive)
             {
@@ -1648,12 +1713,12 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
-        private static float Width(Widget w)
+        internal static float Width(Widget w)
         {
             return w.Right - w.Left;
         }
 
-        private static float Height(Widget w)
+        internal static float Height(Widget w)
         {
             return w.Bottom - w.Top;
         }
@@ -1679,13 +1744,13 @@ namespace CompanionManagementSuite.Scenarios
             return null;
         }
 
-        private static Widget FindVisible(Widget root, string id)
+        internal static Widget FindVisible(Widget root, string id)
         {
             Widget widget = root == null ? null : root.FindChild(id, true);
             return widget != null && widget.IsVisible ? widget : null;
         }
 
-        private static IEnumerable<ScenarioStep> OpenWindow(Opened result)
+        internal static IEnumerable<ScenarioStep> OpenWindow(Opened result)
         {
             RosterGauntletScreen.Open();
             for (int tick = 0; tick < ScreenWaitTicks; tick++)
@@ -1719,7 +1784,7 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
-        private static IEnumerable<ScenarioStep> WaitClosed(Action<bool> report)
+        internal static IEnumerable<ScenarioStep> WaitClosed(Action<bool> report)
         {
             for (int tick = 0; tick < CloseWaitTicks; tick++)
             {

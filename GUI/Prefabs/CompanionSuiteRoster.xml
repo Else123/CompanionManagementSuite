@@ -226,7 +226,7 @@
                                         <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@EquipNowText" />
                                       </Children>
                                     </ButtonWidget>
-                                    <ButtonWidget Id="DetailAutoEquipButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush1" Command.Click="ExecuteToggleAutoEquip" UpdateChildrenStates="true">
+                                    <ButtonWidget Id="DetailAutoEquipButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush2" IsSelected="@IsAutoEquipOn" Command.Click="ExecuteToggleAutoEquip" UpdateChildrenStates="true">
                                       <Children>
                                         <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@AutoEquipText" />
                                       </Children>
@@ -246,7 +246,7 @@
                                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@DevelopText" />
                                           </Children>
                                         </ButtonWidget>
-                                        <ButtonWidget Id="DetailCycleDevelopmentButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush1" IsEnabled="@CycleEnabled" Command.Click="ExecuteCycleDevelopment" UpdateChildrenStates="true">
+                                        <ButtonWidget Id="DetailCycleDevelopmentButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush2" IsSelected="@IsDevelopmentAutomationOn" IsEnabled="@CycleEnabled" Command.Click="ExecuteCycleDevelopment" UpdateChildrenStates="true">
                                           <Children>
                                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@CycleText" />
                                           </Children>
@@ -264,7 +264,7 @@
                                     <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" MarginLeft="14" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PreviewText" />
                                     <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="8" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                       <Children>
-                                        <ButtonWidget Id="DetailDevelopConfirmButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" Brush="ButtonBrush1" Command.Click="ExecuteDevelopConfirm" UpdateChildrenStates="true">
+                                        <ButtonWidget Id="DetailDevelopConfirmButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="440" SuggestedHeight="42" Brush="ButtonBrush1" Command.Click="ExecuteDevelopConfirm" UpdateChildrenStates="true">
                                           <Children>
                                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@DevelopConfirmText" />
                                           </Children>
@@ -281,7 +281,7 @@
 
                                 <!--Party job: the role held, and whether the suite may assign roles to this hero on its own-->
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="10" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionPartyText" />
-                                <ButtonWidget Id="DetailPartyAutoButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" HorizontalAlignment="Left" Brush="ButtonBrush1" Command.Click="ExecuteTogglePartyRole" UpdateChildrenStates="true">
+                                <ButtonWidget Id="DetailPartyAutoButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" HorizontalAlignment="Left" Brush="ButtonBrush2" IsSelected="@IsPartyRoleAutomationOn" Command.Click="ExecuteTogglePartyRole" UpdateChildrenStates="true">
                                   <Children>
                                     <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@PartyAutoText" />
                                   </Children>

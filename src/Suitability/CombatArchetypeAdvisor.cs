@@ -92,9 +92,15 @@ namespace CompanionSuite.Suitability
                 : riding >= MinimumRidingForMounted + SwitchMargin && riding > athletics + SwitchMargin;
 
             ArchetypeSuggestion result = Resolve(dominant, dominantValue, mounted, riding, athletics);
-            return result.Archetype == plain.Archetype
+            return result.Archetype != current || result.Archetype == plain.Archetype
                 ? result
-                : new ArchetypeSuggestion(result.Archetype, result.Reason + " (kept " + current + ", no clear change)");
+                : new ArchetypeSuggestion(
+                    result.Archetype,
+                    result.Reason + " (kept " + current + ", no clear change)",
+                    result.SkillId,
+                    result.SkillValue,
+                    result.Mounted,
+                    true);
         }
 
         private static ArchetypeSuggestion Resolve(string dominant, int dominantValue, bool mounted, int riding, int athletics)
@@ -155,14 +161,14 @@ namespace CompanionSuite.Suitability
 
         private static ArchetypeSuggestion Suggestion(CombatArchetype archetype, string skill, int value)
         {
-            return new ArchetypeSuggestion(archetype, skill + " " + value);
+            return new ArchetypeSuggestion(archetype, skill + " " + value, skill, value, false, false);
         }
 
         private static ArchetypeSuggestion Suggestion(
             CombatArchetype archetype, string skill, int value, int riding, int athletics)
         {
             string reason = skill + " " + value + ", mounted (Riding " + riding + " > Athletics " + athletics + ")";
-            return new ArchetypeSuggestion(archetype, reason);
+            return new ArchetypeSuggestion(archetype, reason, skill, value, true, false);
         }
     }
 }

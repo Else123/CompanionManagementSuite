@@ -87,5 +87,83 @@ namespace CompanionSuite.Tests
             var stats = new FakeHeroStats().With(Skills.Bow, 180);
             Assert.Contains("Bow 180", _advisor.Suggest(stats).Reason);
         }
+
+        [Fact]
+        public void Suggestion_Plain_CarriesStructuredFields()
+        {
+            var stats = new FakeHeroStats().With(Skills.OneHanded, 96).With(Skills.Riding, 10).With(Skills.Athletics, 40);
+
+            ArchetypeSuggestion result = _advisor.Suggest(stats);
+
+            Assert.Equal(Skills.OneHanded, result.SkillId);
+            Assert.Equal(96, result.SkillValue);
+            Assert.False(result.Mounted);
+            Assert.False(result.Kept);
+        }
+
+        [Fact]
+        public void Suggestion_Mounted_CarriesStructuredFields()
+        {
+            var stats = new FakeHeroStats().With(Skills.Bow, 180).With(Skills.Riding, 150).With(Skills.Athletics, 80);
+
+            ArchetypeSuggestion result = _advisor.Suggest(stats);
+
+            Assert.Equal(CombatArchetype.HorseArcher, result.Archetype);
+            Assert.Equal(Skills.Bow, result.SkillId);
+            Assert.Equal(180, result.SkillValue);
+            Assert.True(result.Mounted);
+            Assert.False(result.Kept);
+        }
+
+        [Fact]
+        public void Suggestion_KeptByHysteresis_IsFlagged()
+        {
+            var stats = new FakeHeroStats().With(Skills.Bow, 100).With(Skills.OneHanded, 101);
+
+            ArchetypeSuggestion result = _advisor.Suggest(stats, CombatArchetype.Bow);
+
+            Assert.Equal(CombatArchetype.Bow, result.Archetype);
+            Assert.True(result.Kept);
+            Assert.Equal(Skills.Bow, result.SkillId);
+            Assert.Equal(100, result.SkillValue);
+        }
+
+        [Fact]
+        public void Suggestion_SwitchingWithoutHysteresis_IsNotKept()
+        {
+            var stats = new FakeHeroStats().With(Skills.Bow, 100).With(Skills.OneHanded, 101);
+
+            Assert.False(_advisor.Suggest(stats, CombatArchetype.Infantry).Kept);
+        }
+
+        [Fact]
+        public void Suggestion_RoleChangedDespiteHysteresis_IsNotKept()
+        {
+            // Current Infantry, plain HorseArcher (Bow, mounted); the margin check drops Riding, so the result is Bow:
+            // neither the plain suggestion nor the current role.
+            int margin = CombatArchetypeAdvisor.SwitchMargin;
+            var stats = new FakeHeroStats().With(Skills.Bow, 120).With(Skills.OneHanded, 100)
+                .With(Skills.Riding, CombatArchetypeAdvisor.MinimumRidingForMounted + margin - 1).With(Skills.Athletics, 0);
+
+            ArchetypeSuggestion plain = _advisor.Suggest(stats);
+            ArchetypeSuggestion result = _advisor.Suggest(stats, CombatArchetype.Infantry);
+
+            Assert.Equal(CombatArchetype.HorseArcher, plain.Archetype);
+            Assert.NotEqual(CombatArchetype.Infantry, result.Archetype);
+            Assert.NotEqual(plain.Archetype, result.Archetype);
+            Assert.False(result.Kept);
+        }
+
+        [Fact]
+        public void Suggestion_NoWeaponSkills_HasNoSkill()
+        {
+            ArchetypeSuggestion result = _advisor.Suggest(new FakeHeroStats());
+
+            Assert.Equal(CombatArchetype.Undefined, result.Archetype);
+            Assert.Null(result.SkillId);
+            Assert.Equal(0, result.SkillValue);
+            Assert.False(result.Mounted);
+            Assert.False(result.Kept);
+        }
     }
 }

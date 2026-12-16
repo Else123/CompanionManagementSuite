@@ -6,6 +6,7 @@ using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.Core;
+using TaleWorlds.Localization;
 
 namespace CompanionSuite.Integration
 {
@@ -26,6 +27,15 @@ namespace CompanionSuite.Integration
         /// </summary>
         public IReadOnlyList<string> Preview(Hero hero, CombatArchetype archetype)
         {
+            return Preview(hero, archetype, false);
+        }
+
+        /// <summary>
+        /// Same lines as the player preview; <paramref name="withReason"/> appends the perk rule's reason, for the log
+        /// only: that variant stays English with raw skill ids, so the proof log is stable across languages.
+        /// </summary>
+        public IReadOnlyList<string> Preview(Hero hero, CombatArchetype archetype, bool withReason)
+        {
             var lines = new List<string>();
             if (hero?.HeroDeveloper == null)
             {
@@ -40,7 +50,11 @@ namespace CompanionSuite.Integration
                 string skill = _advisor.NextFocusSkill(archetype, CurrentFocus(hero), settings.FocusCapPerSkill);
                 if (skill != null)
                 {
-                    lines.Add(developer.UnspentFocusPoints + " focus point(s) -> " + skill);
+                    lines.Add(withReason
+                        ? developer.UnspentFocusPoints + " focus point(s) -> " + skill
+                        : new TextObject("{=CMS_Detail_PrevFocus}{COUNT} focus point(s) -> {SKILL}")
+                            .SetTextVariable("COUNT", developer.UnspentFocusPoints)
+                            .SetTextVariable("SKILL", SkillNames.Localized(skill)).ToString());
                 }
             }
 
@@ -49,13 +63,20 @@ namespace CompanionSuite.Integration
                 CharacterAttribute attribute = AttributeFor(_advisor.PrimarySkill(archetype));
                 if (attribute != null)
                 {
-                    lines.Add(developer.UnspentAttributePoints + " attribute point(s) -> " + attribute.Name);
+                    lines.Add(withReason
+                        ? developer.UnspentAttributePoints + " attribute point(s) -> " + attribute.Name
+                        : new TextObject("{=CMS_Detail_PrevAttr}{COUNT} attribute point(s) -> {ATTRIBUTE}")
+                            .SetTextVariable("COUNT", developer.UnspentAttributePoints)
+                            .SetTextVariable("ATTRIBUTE", attribute.Name).ToString());
                 }
             }
 
             foreach (PerkGrant grant in DuePerks(hero))
             {
-                lines.Add("perk: " + grant.PerkName + "  (" + grant.Reason + ")");
+                lines.Add(withReason
+                    ? "perk: " + grant.PerkName + "  (" + grant.Reason + ")"
+                    : new TextObject("{=CMS_Detail_PrevPerk}Perk: {PERK}")
+                        .SetTextVariable("PERK", grant.PerkName).ToString());
             }
 
             return lines;
