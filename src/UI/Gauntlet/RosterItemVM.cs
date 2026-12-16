@@ -247,7 +247,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// The party jobs the hero explicitly holds in the party he travels with. The explicit holder is used on
         /// purpose: vanilla's "effective" holder falls back to the party leader, which would tag every leader.
         /// </summary>
-        private static List<PartySupportRole> PartyJobs(Hero hero)
+        internal static List<PartySupportRole> PartyJobs(Hero hero)
         {
             var jobs = new List<PartySupportRole>();
             MobileParty party = hero.PartyBelongedTo;
@@ -267,7 +267,7 @@ namespace CompanionSuite.UI.Gauntlet
             return jobs;
         }
 
-        private static string JobLabel(PartySupportRole role)
+        internal static string JobLabel(PartySupportRole role)
         {
             switch (role)
             {

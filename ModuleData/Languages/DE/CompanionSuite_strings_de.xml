@@ -223,5 +223,42 @@
     <string id="CMS_Roster_HintMode" text="Modus: {VALUE}" />
     <string id="CMS_Roster_LegendColor" text="Namensfarbe:" />
     <string id="CMS_Roster_LegendIcons" text="Symbole: Kampfrolle links, Gruppenrolle rechts" />
+    <!-- Hero detail view (T-0638) -->
+    <string id="CMS_Detail_SectionRole" text="Kampfrolle" />
+    <string id="CMS_Detail_SectionEquip" text="Ausrüstung" />
+    <string id="CMS_Detail_SectionDev" text="Entwicklung" />
+    <string id="CMS_Detail_SectionParty" text="Gruppenaufgabe" />
+    <string id="CMS_Detail_RolePinned" text="Kampfrolle: {ROLE} (von dir festgelegt)" />
+    <string id="CMS_Detail_RoleAuto" text="Kampfrolle: {ROLE} (automatisch)" />
+    <string id="CMS_Detail_RoleReset" text="Automatisch" />
+    <string id="CMS_Detail_Suggestion" text="Vorschlag: {REASON}" />
+    <string id="CMS_Detail_EquipNow" text="Jetzt ausrüsten" />
+    <string id="CMS_Detail_EquipReady" text="Füllt die Kampfausrüstung aus dem Gruppeninventar. Die Auto-Ausrüstung wiederholt das, sobald du das Inventar öffnest." />
+    <string id="CMS_Detail_EquipNotInParty" text="Reist nicht mit deiner Gruppe: das Gruppeninventar erreicht diesen Helden nicht." />
+    <string id="CMS_Detail_AutoEquipOn" text="Auto-Ausrüstung: An" />
+    <string id="CMS_Detail_AutoEquipOff" text="Auto-Ausrüstung: Aus" />
+    <string id="CMS_Detail_DevNow" text="Jetzt entwickeln" />
+    <string id="CMS_Detail_DevReady" text="{COUNT} Änderung(en) bereit: Punkte zum Verteilen und fällige Vorteile." />
+    <string id="CMS_Detail_DevNothing" text="Nichts zu tun: keine freien Punkte und keine fälligen Vorteile." />
+    <string id="CMS_Detail_DevPlayer" text="Dein eigener Held wird von der Suite nie entwickelt - deinen Charakter baust du selbst." />
+    <string id="CMS_Detail_DevWarning" text="Das lässt sich in einem Spielstand nicht rückgängig machen. Die Suite wendet an:" />
+    <string id="CMS_Detail_DevConfirm" text="Bestätigen: jetzt anwenden" />
+    <string id="CMS_Detail_DevCancel" text="Abbrechen" />
+    <string id="CMS_Detail_DevCycle" text="Entwicklungs-Automatik: {LEVEL}" />
+    <string id="CMS_Detail_DevCycleHint" text="Aus: nie. Vorschlag: Vorschläge nur im Protokoll. Auto: gibt Punkte aus, nicht rückgängig zu machen." />
+    <string id="CMS_Detail_DevAutoBlocked" text="Auto gibt nichts aus, solange die unumkehrbare Automatik in den Mod-Einstellungen aus ist." />
+    <string id="CMS_Detail_LevelOff" text="Aus" />
+    <string id="CMS_Detail_LevelSuggest" text="Vorschlag" />
+    <string id="CMS_Detail_LevelAuto" text="Auto" />
+    <string id="CMS_Detail_PartyJobNone" text="Gruppenrolle: keine" />
+    <string id="CMS_Detail_PartyJobs" text="Gruppenrolle: {JOBS}" />
+    <string id="CMS_Detail_PartyAutoOn" text="Gruppenrollen-Automatik: An" />
+    <string id="CMS_Detail_PartyAutoOff" text="Gruppenrollen-Automatik: Aus" />
+    <string id="CMS_Detail_PartyAutoHint" text="Wenn an, darf die Suite diesem Helden selbst eine Gruppenrolle geben." />
+    <string id="CMS_Detail_ResEquipped" text="{COUNT} Ausrüstungsplatz/-plätze aktualisiert." />
+    <string id="CMS_Detail_ResEquipNothing" text="Im Gruppeninventar wurde nichts Besseres gefunden." />
+    <string id="CMS_Detail_ResDeveloped" text="{COUNT} Entwicklungsänderung(en) angewendet." />
+    <string id="CMS_Detail_ResRole" text="Kampfrolle gesetzt: {ROLE}." />
+    <string id="CMS_Detail_ResRoleAuto" text="Kampfrolle folgt wieder dem Vorschlag: {ROLE}." />
   </strings>
 </base>

@@ -15,7 +15,9 @@ namespace CompanionSuite.UI.Gauntlet
     public sealed class RosterVM : ViewModel
     {
         private readonly Action _onClose;
-        private readonly Action<Hero> _onHeroSelected;
+        private readonly HeroDetailVM _heroDetail;
+        private bool _isHeroDetailOpen;
+        private string _openDetailName = string.Empty;
         private MBBindingList<RosterItemVM> _heroes;
         private string _titleText;
         private string _subtitleText;
@@ -41,10 +43,10 @@ namespace CompanionSuite.UI.Gauntlet
         private string _legendManualText;
         private string _legendIconsText;
 
-        public RosterVM(Action onClose, Action<Hero> onHeroSelected, Action onOpenCharacterScreen)
+        public RosterVM(Action onClose, Action<Hero> onOpenMuster, Action onOpenCharacterScreen)
         {
             _onClose = onClose;
-            _onHeroSelected = onHeroSelected;
+            _heroDetail = new HeroDetailVM(onOpenMuster, CloseHeroDetail);
             _onOpenCharacterScreen = onOpenCharacterScreen;
             _playerOpenScreenText = new TextObject("{=CMS_Roster_PlayerOpenScreen}Open character screen").ToString();
             _playerBackText = new TextObject("{=CMS_Roster_PlayerBack}Back").ToString();
@@ -277,25 +279,50 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
-        /// <summary>The one-line context under the title: hidden while the player detail block is open (it does not apply there).</summary>
+        /// <summary>The per-hero detail view (view C); bound as the DataSource of its prefab block.</summary>
+        [DataSourceProperty]
+        public HeroDetailVM HeroDetail
+        {
+            get { return _heroDetail; }
+        }
+
+        /// <summary>True while a companion's detail view replaces the tile grid.</summary>
+        [DataSourceProperty]
+        public bool IsHeroDetailOpen
+        {
+            get { return _isHeroDetailOpen; }
+            private set
+            {
+                if (value != _isHeroDetailOpen)
+                {
+                    _isHeroDetailOpen = value;
+                    OnPropertyChangedWithValue(value, "IsHeroDetailOpen");
+                    OnPropertyChanged("ShowSubtitle");
+                    OnPropertyChanged("ShowRows");
+                    OnPropertyChanged("ShowEmpty");
+                }
+            }
+        }
+
+        /// <summary>The one-line context under the title: hidden in every detail view (it does not apply there).</summary>
         [DataSourceProperty]
         public bool ShowSubtitle
         {
-            get { return !_isPlayerDetailOpen; }
+            get { return !_isPlayerDetailOpen && !_isHeroDetailOpen; }
         }
 
-        /// <summary>The tile grid: it has tiles (the player's own counts) and the detail block is not covering the grid area.</summary>
+        /// <summary>The tile grid: it has tiles (the player's own counts) and no detail view is covering the grid area.</summary>
         [DataSourceProperty]
         public bool ShowRows
         {
-            get { return _heroes.Count > 0 && !_isPlayerDetailOpen; }
+            get { return _heroes.Count > 0 && !_isPlayerDetailOpen && !_isHeroDetailOpen; }
         }
 
-        /// <summary>The empty text: no companions and the detail block is not covering the list area.</summary>
+        /// <summary>The empty text: no companions and no detail view is covering the list area.</summary>
         [DataSourceProperty]
         public bool ShowEmpty
         {
-            get { return !_hasRows && !_isPlayerDetailOpen; }
+            get { return !_hasRows && !_isPlayerDetailOpen && !_isHeroDetailOpen; }
         }
 
         /// <summary>Bound to the close button.</summary>
@@ -317,6 +344,48 @@ namespace CompanionSuite.UI.Gauntlet
         {
             SuiteLog.UiClick("roster", "player detail Back -> list");
             IsPlayerDetailOpen = false;
+        }
+
+        /// <summary>A companion tile was clicked: show that hero's detail view in place of the grid.</summary>
+        public void OpenHeroDetail(Hero hero)
+        {
+            if (hero == null)
+            {
+                return;
+            }
+
+            string name = hero.Name?.ToString() ?? string.Empty;
+            SuiteLog.UiClick("roster", "tile " + name + " -> hero detail");
+            _openDetailName = name;
+            _heroDetail.Load(hero);
+            IsHeroDetailOpen = true;
+            SuiteLog.UiWindow("hero detail " + name, true);
+        }
+
+        /// <summary>
+        /// Back (button or Esc) from the hero detail to the tile grid. The tiles are rebuilt so role icons and the
+        /// mode colour show what the detail view changed.
+        /// </summary>
+        public void CloseHeroDetail()
+        {
+            if (!_isHeroDetailOpen)
+            {
+                return;
+            }
+
+            SuiteLog.UiWindow("hero detail " + _openDetailName, false);
+            IsHeroDetailOpen = false;
+            _heroDetail.Unload();
+            Refresh();
+        }
+
+        /// <summary>The window is about to close: log the end of a hero detail view that is still showing.</summary>
+        public void OnWindowClosing()
+        {
+            if (_isHeroDetailOpen)
+            {
+                SuiteLog.UiWindow("hero detail " + _openDetailName, false);
+            }
         }
 
         /// <summary>Bound to "Open character screen": the screen closes itself and opens the vanilla character screen.</summary>
@@ -378,7 +447,7 @@ namespace CompanionSuite.UI.Gauntlet
 
                 CompanionProfile profile = behavior.GetProfile(hero);
                 string reason = behavior.SuggestArchetype(hero).Reason;
-                Heroes.Add(new RosterItemVM(hero, profile, reason, _onHeroSelected));
+                Heroes.Add(new RosterItemVM(hero, profile, reason, OpenHeroDetail));
                 count++;
             }
 
@@ -395,6 +464,7 @@ namespace CompanionSuite.UI.Gauntlet
         public override void OnFinalize()
         {
             base.OnFinalize();
+            _heroDetail.OnFinalize();
             foreach (RosterItemVM item in Heroes)
             {
                 item.OnFinalize();

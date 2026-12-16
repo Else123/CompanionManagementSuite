@@ -34,7 +34,7 @@ namespace CompanionManagementSuite.Scenarios
     /// raw "Undefined" and had no buttons. Proven through the live screen: VM state, widget lookup (container,
     /// canvas/frame sprites resolved, close button, one tile widget per hero with a real vanilla portrait), a
     /// screenshot per state (1, 6, 16 and 30 hired companions) and the click paths (player tile -> detail, companion
-    /// tile -> hero inquiry); plus the hotkey toggle of Open(). The empty state needs a clan without companions and
+    /// tile -> hero detail view C, plus a screenshot of view C); plus the hotkey toggle of Open(). The empty state needs a clan without companions and
     /// is skipped (logged, not failed) when the campaign has some; nothing is saved. Every hired hero, its party and
     /// any screen are removed again in the finally.
     /// </summary>
@@ -192,6 +192,13 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 CheckTileSizesShrink(ctx, tileWidths);
+
+                // ---- detail-c.*: view C of the party leader (hired[0]): the tile click shows it inside the window in place of the
+                // grid, the subtitle is hidden, the screenshot is the proof; Back returns to the grid. No per-element clicks here.
+                foreach (ScenarioStep step in CheckHeroDetailView(ctx, leader))
+                {
+                    yield return step;
+                }
 
                 // ---- player.*: the "Your character" row shows a detail block inside the roster; Back returns to the list;
                 // "Open character screen" closes the roster and pushes the vanilla CharacterDeveloperState.
@@ -505,8 +512,8 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             string musterText = new TextObject("{=CMS_Muster_ButtonOpen}Muster plan...").ToString();
-            bool noMuster = !o.Root.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == musterText).Any();
-            ctx.Check(tag + ".no-muster-button", noMuster, "no Muster plan button on the tiles", noMuster ? "ok" : "found");
+            bool noMuster = !o.Root.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == musterText && t.IsRecursivelyVisible()).Any();
+            ctx.Check(tag + ".no-muster-button", noMuster, "no Muster plan button on the tiles or in the grid view", noMuster ? "ok" : "found");
 
             foreach (ScenarioStep step in ctx.Screenshot(tag))
             {
@@ -576,8 +583,8 @@ namespace CompanionManagementSuite.Scenarios
         /// <summary>
         /// click.*: real mouse clicks through the engine's hit test (TestRig UiClick) on the first (the player), the first companion,
         /// a middle and the last tile, then on the combat and party corner icons. Each click must land on that tile's button,
-        /// open what that tile opens (companion: the role editor inquiry for exactly that hero; player: the detail block) and write
-        /// its line to the mod log. A tile below the visible area is scrolled into view first.
+        /// open what that tile opens (companion: view C, the hero detail, for exactly that hero, the roster staying on top, no inquiry;
+        /// player: the detail block) and write its line to the mod log. A tile below the visible area is scrolled into view first.
         /// </summary>
         private static IEnumerable<ScenarioStep> CheckTileClicks(IScenarioContext ctx, string tag, int tileCount, bool rolesGiven)
         {
@@ -689,6 +696,63 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
+        /// <summary>View C for one hero: shown through the tile, grid and subtitle hidden, screenshot, Back to the grid, then Close.</summary>
+        private static IEnumerable<ScenarioStep> CheckHeroDetailView(IScenarioContext ctx, Hero hero)
+        {
+            Opened o = new Opened();
+            foreach (ScenarioStep step in OpenWindow(o))
+            {
+                yield return step;
+            }
+
+            if (o.Vm == null)
+            {
+                ctx.Check("detail-c.opened", false, "the window opens", "not opened: " + ScreenManager.TopScreen);
+                yield break;
+            }
+
+            yield return ScenarioStep.Ticks(8);
+            RosterItemVM tile = o.Vm.Heroes.FirstOrDefault(t => t.Hero == hero);
+            ctx.Check("detail-c.tile", tile != null, "the party leader has a tile", tile == null ? "missing" : "ok");
+            if (tile == null)
+            {
+                yield break;
+            }
+
+            tile.ExecuteSelect();
+            yield return ScenarioStep.Ticks(8);
+            Widget detail = FindVisible(o.Root, "HeroDetail");
+            Widget grid = o.Root.FindChild("HeroList", true);
+            Widget subtitle = o.Root.FindChild("RosterSubtitle", true);
+            bool shown = o.Vm.IsHeroDetailOpen && o.Vm.HeroDetail.Hero == hero && detail != null && Width(detail) > 0f && Height(detail) > 0f
+                && (grid == null || !grid.IsRecursivelyVisible()) && ScreenManager.TopScreen is RosterGauntletScreen && !InformationManager.IsAnyInquiryActive();
+            ctx.Check("detail-c.shown", shown, "view C for the leader is visible, the grid is hidden, the roster is on top, no inquiry",
+                "open " + o.Vm.IsHeroDetailOpen + ", detail " + (detail == null ? "missing/hidden" : "visible") + ", grid visible " + (grid != null && grid.IsRecursivelyVisible()));
+            ctx.Check("detail-c.subtitle-hidden", subtitle != null && !subtitle.IsRecursivelyVisible() && !o.Vm.ShowSubtitle,
+                "the subtitle is hidden in view C", subtitle == null ? "subtitle widget not found" : "recursively visible " + subtitle.IsRecursivelyVisible());
+
+            foreach (ScenarioStep step in ctx.Screenshot("roster-detail-c"))
+            {
+                yield return step;
+            }
+
+            o.Vm.HeroDetail.ExecuteBack();
+            yield return ScenarioStep.Ticks(4);
+            Widget gridAgain = o.Root.FindChild("HeroList", true);
+            ctx.Check("detail-c.back-to-grid", !o.Vm.IsHeroDetailOpen && o.Vm.ShowRows && gridAgain != null && gridAgain.IsRecursivelyVisible()
+                && FindVisible(o.Root, "HeroDetail") == null && ScreenManager.TopScreen is RosterGauntletScreen,
+                "Back hides view C and shows the grid again, the window stays open", "open " + o.Vm.IsHeroDetailOpen + ", show rows " + o.Vm.ShowRows);
+
+            o.Vm.ExecuteClose();
+            bool closed = false;
+            foreach (ScenarioStep step in WaitClosed(r => closed = r))
+            {
+                yield return step;
+            }
+
+            ctx.Check("detail-c.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+        }
+
         /// <summary>Scrolls the tile into the visible scroll area when it is not, then asserts it is inside.</summary>
         private static IEnumerable<ScenarioStep> ScrollIntoView(IScenarioContext ctx, string id, Opened o, Widget tile)
         {
@@ -753,25 +817,31 @@ namespace CompanionManagementSuite.Scenarios
             }
             else
             {
-                ctx.Check(id + ".opens", inquiry && !rosterOnTop, "the click closes the window and opens the role editor",
-                    "inquiry " + inquiry + ", top " + ScreenManager.TopScreen);
-                bool onlyThis = log.Contains("UI click: roster tile " + name + " -> role editor")
-                    && log.Contains("UI window: role editor " + name + " opened")
-                    && CountOf(log, "-> role editor") == 1;
-                ctx.Check(id + ".logged", onlyThis, "the mod log records the click and the role editor of exactly " + name,
+                bool forThisHero = o.Vm.IsHeroDetailOpen && o.Vm.HeroDetail.Hero == vm.Hero;
+                ctx.Check(id + ".opens", forThisHero && rosterOnTop && !inquiry, "the click opens view C for exactly " + name + " inside the window, no inquiry",
+                    "hero detail open " + o.Vm.IsHeroDetailOpen + ", for this hero " + forThisHero + ", roster on top " + rosterOnTop + ", inquiry " + inquiry);
+                bool onlyThis = log.Contains("UI click: roster tile " + name + " -> hero detail")
+                    && log.Contains("UI window: hero detail " + name + " opened")
+                    && CountOf(log, "UI window: hero detail ") == 1;
+                ctx.Check(id + ".logged", onlyThis, "the mod log records the click and the hero detail window of exactly " + name,
                     log.Length == 0 ? "log empty or unreadable: " + SuiteLog.LogPath
-                        : "click " + log.Contains("UI click: roster tile " + name + " -> role editor")
-                        + ", editor " + log.Contains("UI window: role editor " + name + " opened")
-                        + ", role-editor click lines " + CountOf(log, "-> role editor"));
-                for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
+                        : "click " + log.Contains("UI click: roster tile " + name + " -> hero detail")
+                        + ", window " + log.Contains("UI window: hero detail " + name + " opened")
+                        + ", hero-detail window lines " + CountOf(log, "UI window: hero detail "));
+                if (rosterOnTop)
                 {
-                    InformationManager.HideInquiry();
-                    yield return ScenarioStep.Ticks(1);
-                }
+                    long closeStart = SuiteLogLength();
+                    o.Vm.ExecuteClose();
+                    foreach (ScenarioStep step in WaitClosed(r => { }))
+                    {
+                        yield return step;
+                    }
 
-                bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen);
-                ctx.Check(id + ".closed-clean", clear, "no inquiry and no roster window left",
-                    "inquiry " + InformationManager.IsAnyInquiryActive() + ", top " + ScreenManager.TopScreen);
+                    bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen);
+                    ctx.Check(id + ".closed-clean", clear && ReadSuiteLog(closeStart).Contains("UI window: hero detail " + name + " closed"),
+                        "Close shuts the window (no inquiry, no roster left) and the log records the end of the hero detail",
+                        "inquiry " + InformationManager.IsAnyInquiryActive() + ", top " + ScreenManager.TopScreen);
+                }
             }
         }
 

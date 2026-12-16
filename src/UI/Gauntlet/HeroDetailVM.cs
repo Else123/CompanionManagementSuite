@@ -1,0 +1,556 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CompanionSuite.Core;
+using CompanionSuite.Diagnostics;
+using CompanionSuite.Integration;
+using CompanionSuite.Persistence;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.ViewModelCollection;
+using TaleWorlds.Core.ViewModelCollection.ImageIdentifiers;
+using TaleWorlds.Library;
+using TaleWorlds.Localization;
+
+namespace CompanionSuite.UI.Gauntlet
+{
+    /// <summary>
+    /// The per-hero detail view ("view C") inside the Alt+A window: combat role, equipment, development (with a
+    /// two-step confirm for the irreversible part), party job and the Muster plan shortcut. It replaces the inquiry
+    /// editor. Decisions stay in the services and in <see cref="HeroDetailRules"/>; this class only reads state into
+    /// texts and flags and forwards clicks. Every click and result goes to the proof log.
+    /// </summary>
+    public sealed class HeroDetailVM : ViewModel
+    {
+        private const string Surface = "hero detail";
+
+        private readonly Action<Hero> _onOpenMuster;
+        private readonly Action _onBack;
+        private readonly TwoStepConfirm _confirm = new TwoStepConfirm();
+        private Hero _hero;
+        private List<string> _preview = new List<string>();
+
+        private string _titleText = string.Empty;
+        private string _roleText = string.Empty;
+        private string _suggestionText = string.Empty;
+        private string _partyJobText = string.Empty;
+        private string _resultText = string.Empty;
+        private string _autoEquipText = string.Empty;
+        private string _equipNote = string.Empty;
+        private bool _equipNowEnabled;
+        private string _developHint = string.Empty;
+        private bool _developEnabled;
+        private bool _cycleEnabled;
+        private string _cycleText = string.Empty;
+        private string _autoNoteText = string.Empty;
+        private string _previewText = string.Empty;
+        private bool _isDevelopArmed;
+        private string _partyAutoText = string.Empty;
+        private bool _canMuster;
+        private CharacterImageIdentifierVM _visual;
+        private MBBindingList<HeroRoleOptionVM> _roleOptions = new MBBindingList<HeroRoleOptionVM>();
+
+        public HeroDetailVM(Action<Hero> onOpenMuster, Action onBack)
+        {
+            _onOpenMuster = onOpenMuster;
+            _onBack = onBack;
+            SectionRoleText = new TextObject("{=CMS_Detail_SectionRole}Combat role").ToString();
+            SectionEquipText = new TextObject("{=CMS_Detail_SectionEquip}Equipment").ToString();
+            SectionDevText = new TextObject("{=CMS_Detail_SectionDev}Development").ToString();
+            SectionPartyText = new TextObject("{=CMS_Detail_SectionParty}Party job").ToString();
+            EquipNowText = new TextObject("{=CMS_Detail_EquipNow}Equip now").ToString();
+            DevelopText = new TextObject("{=CMS_Detail_DevNow}Develop now").ToString();
+            DevelopWarningText = new TextObject("{=CMS_Detail_DevWarning}This cannot be undone in a save. The suite will apply:").ToString();
+            DevelopConfirmText = new TextObject("{=CMS_Detail_DevConfirm}Confirm: apply now").ToString();
+            DevelopCancelText = new TextObject("{=CMS_Detail_DevCancel}Cancel").ToString();
+            CycleHintText = new TextObject("{=CMS_Detail_DevCycleHint}Off: never. Suggest: proposals go to the log only. Auto: spends points, cannot be undone.").ToString();
+            PartyAutoHintText = new TextObject("{=CMS_Detail_PartyAutoHint}When on, the suite may give this hero a party role on its own.").ToString();
+            MusterText = new TextObject("{=CMS_Muster_ButtonOpen}Muster plan...").ToString();
+            BackText = new TextObject("{=CMS_Roster_PlayerBack}Back").ToString();
+        }
+
+        public Hero Hero
+        {
+            get { return _hero; }
+        }
+
+        public bool IsArmed
+        {
+            get { return _confirm.IsArmed; }
+        }
+
+        [DataSourceProperty] public string SectionRoleText { get; }
+        [DataSourceProperty] public string SectionEquipText { get; }
+        [DataSourceProperty] public string SectionDevText { get; }
+        [DataSourceProperty] public string SectionPartyText { get; }
+        [DataSourceProperty] public string EquipNowText { get; }
+        [DataSourceProperty] public string DevelopText { get; }
+        [DataSourceProperty] public string DevelopWarningText { get; }
+        [DataSourceProperty] public string DevelopConfirmText { get; }
+        [DataSourceProperty] public string DevelopCancelText { get; }
+        [DataSourceProperty] public string CycleHintText { get; }
+        [DataSourceProperty] public string PartyAutoHintText { get; }
+        [DataSourceProperty] public string MusterText { get; }
+        [DataSourceProperty] public string BackText { get; }
+
+        [DataSourceProperty]
+        public CharacterImageIdentifierVM Visual
+        {
+            get { return _visual; }
+            private set
+            {
+                if (value != _visual)
+                {
+                    _visual = value;
+                    OnPropertyChangedWithValue(value, "Visual");
+                }
+            }
+        }
+
+        [DataSourceProperty]
+        public MBBindingList<HeroRoleOptionVM> RoleOptions
+        {
+            get { return _roleOptions; }
+            private set
+            {
+                if (value != _roleOptions)
+                {
+                    _roleOptions = value;
+                    OnPropertyChangedWithValue(value, "RoleOptions");
+                }
+            }
+        }
+
+        [DataSourceProperty] public string TitleText { get { return _titleText; } private set { SetText(ref _titleText, value, "TitleText"); } }
+        [DataSourceProperty] public string RoleText { get { return _roleText; } private set { SetText(ref _roleText, value, "RoleText"); } }
+        [DataSourceProperty] public string SuggestionText { get { return _suggestionText; } private set { SetText(ref _suggestionText, value, "SuggestionText"); } }
+        [DataSourceProperty] public string PartyJobText { get { return _partyJobText; } private set { SetText(ref _partyJobText, value, "PartyJobText"); } }
+        [DataSourceProperty] public string ResultText { get { return _resultText; } private set { SetText(ref _resultText, value, "ResultText"); } }
+        [DataSourceProperty] public string AutoEquipText { get { return _autoEquipText; } private set { SetText(ref _autoEquipText, value, "AutoEquipText"); } }
+        [DataSourceProperty] public string EquipNote { get { return _equipNote; } private set { SetText(ref _equipNote, value, "EquipNote"); } }
+        [DataSourceProperty] public string DevelopHint { get { return _developHint; } private set { SetText(ref _developHint, value, "DevelopHint"); } }
+        [DataSourceProperty] public string CycleText { get { return _cycleText; } private set { SetText(ref _cycleText, value, "CycleText"); } }
+        [DataSourceProperty] public string AutoNoteText { get { return _autoNoteText; } private set { SetText(ref _autoNoteText, value, "AutoNoteText"); } }
+        [DataSourceProperty] public string PreviewText { get { return _previewText; } private set { SetText(ref _previewText, value, "PreviewText"); } }
+        [DataSourceProperty] public string PartyAutoText { get { return _partyAutoText; } private set { SetText(ref _partyAutoText, value, "PartyAutoText"); } }
+
+        [DataSourceProperty] public bool EquipNowEnabled { get { return _equipNowEnabled; } private set { SetFlag(ref _equipNowEnabled, value, "EquipNowEnabled"); } }
+        [DataSourceProperty] public bool DevelopEnabled { get { return _developEnabled; } private set { SetFlag(ref _developEnabled, value, "DevelopEnabled"); } }
+        [DataSourceProperty] public bool CycleEnabled { get { return _cycleEnabled; } private set { SetFlag(ref _cycleEnabled, value, "CycleEnabled"); } }
+        [DataSourceProperty] public bool CanMuster { get { return _canMuster; } private set { SetFlag(ref _canMuster, value, "CanMuster"); } }
+
+        /// <summary>Armed: the preview, the warning and Confirm/Cancel replace the Develop now button.</summary>
+        [DataSourceProperty]
+        public bool IsDevelopArmed
+        {
+            get { return _isDevelopArmed; }
+            private set
+            {
+                if (value != _isDevelopArmed)
+                {
+                    _isDevelopArmed = value;
+                    OnPropertyChangedWithValue(value, "IsDevelopArmed");
+                    OnPropertyChanged("IsDevelopNotArmed");
+                }
+            }
+        }
+
+        [DataSourceProperty]
+        public bool IsDevelopNotArmed
+        {
+            get { return !_isDevelopArmed; }
+        }
+
+        [DataSourceProperty]
+        public bool HasAutoNote
+        {
+            get { return _autoNoteText.Length > 0; }
+        }
+
+        [DataSourceProperty]
+        public bool HasResult
+        {
+            get { return _resultText.Length > 0; }
+        }
+
+        private void SetText(ref string field, string value, string name)
+        {
+            value = value ?? string.Empty;
+            if (value != field)
+            {
+                field = value;
+                OnPropertyChangedWithValue(value, name);
+                if (name == "AutoNoteText")
+                {
+                    OnPropertyChanged("HasAutoNote");
+                }
+                else if (name == "ResultText")
+                {
+                    OnPropertyChanged("HasResult");
+                }
+            }
+        }
+
+        private void SetFlag(ref bool field, bool value, string name)
+        {
+            if (value != field)
+            {
+                field = value;
+                OnPropertyChangedWithValue(value, name);
+            }
+        }
+
+        private string HeroName
+        {
+            get { return _hero?.Name?.ToString() ?? string.Empty; }
+        }
+
+        /// <summary>Show this hero: fresh portrait, role grid and texts; nothing armed, no old result line.</summary>
+        public void Load(Hero hero)
+        {
+            _hero = hero;
+            _confirm.Disarm();
+            IsDevelopArmed = false;
+            ResultText = string.Empty;
+
+            Visual?.OnFinalize();
+            Visual = hero?.CharacterObject == null
+                ? null
+                : new CharacterImageIdentifierVM(CampaignUIHelper.GetCharacterCode(hero.CharacterObject, false));
+
+            foreach (HeroRoleOptionVM old in RoleOptions)
+            {
+                old.OnFinalize();
+            }
+
+            RoleOptions.Clear();
+            foreach (CombatArchetype archetype in HeroDetailRules.AssignableArchetypes)
+            {
+                RoleOptions.Add(new HeroRoleOptionVM(archetype, false, ArchetypeDisplay.Label(archetype), false, OnRolePicked));
+            }
+
+            RoleOptions.Add(new HeroRoleOptionVM(CombatArchetype.Undefined, true,
+                new TextObject("{=CMS_Detail_RoleReset}Automatic").ToString(), false, OnRolePicked));
+            Rebuild();
+        }
+
+        /// <summary>The window closes or leaves the detail: release the portrait and drop an armed confirm.</summary>
+        public void Unload()
+        {
+            _confirm.Disarm();
+            Visual?.OnFinalize();
+            Visual = null;
+            _hero = null;
+        }
+
+        public override void OnFinalize()
+        {
+            base.OnFinalize();
+            foreach (HeroRoleOptionVM option in RoleOptions)
+            {
+                option.OnFinalize();
+            }
+
+            Visual?.OnFinalize();
+        }
+
+        /// <summary>Re-read the profile and services into texts and flags (after every action).</summary>
+        private void Rebuild()
+        {
+            CompanionSuiteBehavior behavior = RosterContext.Behavior();
+            if (_hero == null || behavior == null)
+            {
+                return;
+            }
+
+            CompanionProfile profile = behavior.GetProfile(_hero);
+            TitleText = HeroName;
+
+            // Role.
+            bool pinned = profile.ArchetypeSource == ValueSource.ManualOverride;
+            RoleText = pinned
+                ? new TextObject("{=CMS_Detail_RolePinned}Combat role: {ROLE} (pinned by you)").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString()
+                : new TextObject("{=CMS_Detail_RoleAuto}Combat role: {ROLE} (automatic)").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString();
+            SuggestionText = new TextObject("{=CMS_Detail_Suggestion}Suggestion: {REASON}")
+                .SetTextVariable("REASON", behavior.SuggestArchetype(_hero).Reason ?? string.Empty).ToString();
+            foreach (HeroRoleOptionVM option in RoleOptions)
+            {
+                option.IsSelected = option.IsReset ? !pinned : pinned && option.Archetype == profile.Archetype;
+            }
+
+            // Equipment.
+            EquipAvailability equip = HeroDetailRules.EquipOf(AutoEquipService.CanEquip(_hero));
+            EquipNowEnabled = equip == EquipAvailability.Ready;
+            EquipNote = equip == EquipAvailability.Ready
+                ? new TextObject("{=CMS_Detail_EquipReady}Fills battle gear from the party inventory. Auto-equip repeats it whenever you open the inventory.").ToString()
+                : new TextObject("{=CMS_Detail_EquipNotInParty}Not travelling with your party: the party inventory cannot reach this hero.").ToString();
+            AutoEquipText = profile.EquipAutomation == AutomationLevel.Auto
+                ? new TextObject("{=CMS_Detail_AutoEquipOn}Auto-equip: On").ToString()
+                : new TextObject("{=CMS_Detail_AutoEquipOff}Auto-equip: Off").ToString();
+
+            // Development.
+            _preview = DevelopmentService.CanDevelop(_hero) && SuiteServices.DevelopmentService != null
+                ? SuiteServices.DevelopmentService.Preview(_hero).ToList()
+                : new List<string>();
+            DevelopAvailability dev = HeroDetailRules.DevelopOf(DevelopmentService.CanDevelop(_hero), _preview.Count);
+            DevelopEnabled = HeroDetailRules.CanArm(dev);
+            CycleEnabled = DevelopmentService.CanDevelop(_hero);
+            switch (dev)
+            {
+                case DevelopAvailability.NotManageable:
+                    DevelopHint = new TextObject("{=CMS_Detail_DevPlayer}Your own hero is never developed by the suite - building your character is your call.").ToString();
+                    break;
+                case DevelopAvailability.NothingToDo:
+                    DevelopHint = new TextObject("{=CMS_Detail_DevNothing}Nothing to do: no unspent points and no perks are due.").ToString();
+                    break;
+                default:
+                    DevelopHint = new TextObject("{=CMS_Detail_DevReady}{COUNT} change(s) ready: points to spend and perks that are due.")
+                        .SetTextVariable("COUNT", _preview.Count).ToString();
+                    break;
+            }
+
+            IsDevelopArmed = _confirm.IsArmed;
+            PreviewText = _confirm.IsArmed ? string.Join("\n", _preview.Select(line => "- " + line).ToArray()) : string.Empty;
+            CycleText = new TextObject("{=CMS_Detail_DevCycle}Development automation: {LEVEL}")
+                .SetTextVariable("LEVEL", LevelLabel(profile.DevelopmentAutomation)).ToString();
+            AutoNoteText = HeroDetailRules.NoteFor(profile.DevelopmentAutomation, DevelopmentService.AllowIrreversibleAutomation) == DevelopmentAutoNote.AutoDisabledGlobally
+                ? new TextObject("{=CMS_Detail_DevAutoBlocked}Auto spends nothing while irreversible automation is switched off in the mod settings.").ToString()
+                : string.Empty;
+
+            // Party job.
+            List<PartySupportRole> jobs = RosterItemVM.PartyJobs(_hero);
+            PartyJobText = jobs.Count == 0
+                ? new TextObject("{=CMS_Detail_PartyJobNone}Party role: none").ToString()
+                : new TextObject("{=CMS_Detail_PartyJobs}Party role: {JOBS}")
+                    .SetTextVariable("JOBS", string.Join(", ", jobs.Select(RosterItemVM.JobLabel).ToArray())).ToString();
+            PartyAutoText = profile.PartyRoleAutomation == AutomationLevel.Auto
+                ? new TextObject("{=CMS_Detail_PartyAutoOn}Party-role automation: On").ToString()
+                : new TextObject("{=CMS_Detail_PartyAutoOff}Party-role automation: Off").ToString();
+
+            CanMuster = SuiteServices.MusterService != null && SuiteServices.MusterService.IsEligible(_hero);
+        }
+
+        private static string LevelLabel(AutomationLevel level)
+        {
+            switch (level)
+            {
+                case AutomationLevel.Auto: return new TextObject("{=CMS_Detail_LevelAuto}Auto").ToString();
+                case AutomationLevel.Suggest: return new TextObject("{=CMS_Detail_LevelSuggest}Suggest").ToString();
+                default: return new TextObject("{=CMS_Detail_LevelOff}Off").ToString();
+            }
+        }
+
+        /// <summary>Logs the click and drops an armed confirm: any action other than Confirm leaves the irreversible step.</summary>
+        private bool Begin(string button)
+        {
+            if (_hero == null || RosterContext.Behavior() == null)
+            {
+                return false;
+            }
+
+            SuiteLog.UiClick(Surface, button + " " + HeroName);
+            _confirm.Disarm();
+            return true;
+        }
+
+        private void Result(string action, string result)
+        {
+            SuiteLog.UiResult(Surface, action + " " + HeroName, result);
+        }
+
+        /// <summary>Bound to "Equip now".</summary>
+        public void ExecuteEquipNow()
+        {
+            if (!Begin("equip now"))
+            {
+                return;
+            }
+
+            if (!EquipNowEnabled)
+            {
+                Result("equip now", "not available: hero is not in the main party");
+                Rebuild();
+                return;
+            }
+
+            int changed = SuiteServices.EquipService != null ? SuiteServices.EquipService.EquipNow(_hero) : 0;
+            Result("equip now", changed + " slot(s) changed");
+            Rebuild();
+            ResultText = changed > 0
+                ? new TextObject("{=CMS_Detail_ResEquipped}Updated {COUNT} equipment slot(s).").SetTextVariable("COUNT", changed).ToString()
+                : new TextObject("{=CMS_Detail_ResEquipNothing}Nothing better found in the party inventory.").ToString();
+        }
+
+        /// <summary>Bound to the auto-equip On/Off button.</summary>
+        public void ExecuteToggleAutoEquip()
+        {
+            if (!Begin("auto-equip"))
+            {
+                return;
+            }
+
+            CompanionSuiteBehavior behavior = RosterContext.Behavior();
+            CompanionProfile profile = behavior.GetProfile(_hero);
+            AutomationLevel before = profile.EquipAutomation;
+            profile.EquipAutomation = HeroDetailRules.Toggle(before);
+            behavior.SetProfile(_hero, profile);
+            SuiteLog.Line("player set auto-equip for " + HeroName + " to " + profile.EquipAutomation);
+            Result("auto-equip", before + " -> " + profile.EquipAutomation);
+            Rebuild();
+            ResultText = string.Empty;
+        }
+
+        /// <summary>Bound to "Develop now": the first click only arms (shows the preview and the warning).</summary>
+        public void ExecuteDevelop()
+        {
+            if (_hero == null)
+            {
+                return;
+            }
+
+            SuiteLog.UiClick(Surface, "develop now " + HeroName);
+            if (!DevelopEnabled || !_confirm.Arm())
+            {
+                Result("develop now", "not armed: " + (DevelopEnabled ? "already armed" : "nothing to apply"));
+                return;
+            }
+
+            Rebuild();
+            ResultText = string.Empty;
+            Result("develop now", "armed, " + _preview.Count + " change(s) previewed");
+        }
+
+        /// <summary>Bound to "Confirm: apply now": the second step; applies the development.</summary>
+        public void ExecuteDevelopConfirm()
+        {
+            if (_hero == null)
+            {
+                return;
+            }
+
+            SuiteLog.UiClick(Surface, "develop confirm " + HeroName);
+            if (!_confirm.Confirm() || SuiteServices.DevelopmentService == null)
+            {
+                Result("develop confirm", "nothing applied: not armed");
+                Rebuild();
+                return;
+            }
+
+            int changed = SuiteServices.DevelopmentService.DevelopNow(_hero);
+            Result("develop now", changed + " change(s)");
+            Rebuild();
+            ResultText = new TextObject("{=CMS_Detail_ResDeveloped}{COUNT} development change(s) applied.").SetTextVariable("COUNT", changed).ToString();
+        }
+
+        /// <summary>Bound to "Cancel" in the armed block.</summary>
+        public void ExecuteDevelopCancel()
+        {
+            if (_hero == null)
+            {
+                return;
+            }
+
+            SuiteLog.UiClick(Surface, "develop cancel " + HeroName);
+            _confirm.Disarm();
+            Result("develop now", "cancelled, nothing applied");
+            Rebuild();
+        }
+
+        /// <summary>Bound to the development automation button: Off -> Suggest -> Auto -> Off.</summary>
+        public void ExecuteCycleDevelopment()
+        {
+            if (!Begin("development automation"))
+            {
+                return;
+            }
+
+            CompanionSuiteBehavior behavior = RosterContext.Behavior();
+            CompanionProfile profile = behavior.GetProfile(_hero);
+            AutomationLevel before = profile.DevelopmentAutomation;
+            profile.DevelopmentAutomation = HeroDetailRules.NextDevelopmentLevel(before);
+            behavior.SetProfile(_hero, profile);
+            SuiteLog.Line("player set auto-development for " + HeroName + " to " + profile.DevelopmentAutomation);
+            Result("development automation", before + " -> " + profile.DevelopmentAutomation
+                + (HeroDetailRules.NoteFor(profile.DevelopmentAutomation, DevelopmentService.AllowIrreversibleAutomation) == DevelopmentAutoNote.AutoDisabledGlobally
+                    ? " (global irreversible switch is off: nothing is spent)" : string.Empty));
+            Rebuild();
+            ResultText = string.Empty;
+        }
+
+        /// <summary>Bound to the party-role automation On/Off button.</summary>
+        public void ExecuteTogglePartyRole()
+        {
+            if (!Begin("party-role automation"))
+            {
+                return;
+            }
+
+            CompanionSuiteBehavior behavior = RosterContext.Behavior();
+            CompanionProfile profile = behavior.GetProfile(_hero);
+            AutomationLevel before = profile.PartyRoleAutomation;
+            profile.PartyRoleAutomation = HeroDetailRules.Toggle(before);
+            behavior.SetProfile(_hero, profile);
+            SuiteLog.Line("player set party-role automation for " + HeroName + " to " + profile.PartyRoleAutomation);
+            Result("party-role automation", before + " -> " + profile.PartyRoleAutomation);
+            Rebuild();
+            ResultText = string.Empty;
+        }
+
+        /// <summary>A role button (pin a role, or Automatic = drop the pin and apply the suggestion).</summary>
+        private void OnRolePicked(HeroRoleOptionVM option)
+        {
+            if (!Begin(option.IsReset ? "role automatic" : "role " + option.Archetype))
+            {
+                return;
+            }
+
+            CompanionSuiteBehavior behavior = RosterContext.Behavior();
+            CompanionProfile profile = behavior.GetProfile(_hero);
+            CombatArchetype before = profile.Archetype;
+            ValueSource beforeSource = profile.ArchetypeSource;
+            if (option.IsReset)
+            {
+                // Drop the pin and re-apply the current suggestion immediately.
+                profile.ResetArchetypeToAuto();
+                profile.ApplySuggestedArchetype(behavior.SuggestArchetype(_hero).Archetype);
+                SuiteLog.Line("player reset " + HeroName + " archetype to automatic (was " + before + "/" + beforeSource + ")");
+            }
+            else
+            {
+                SuiteLog.Line("player set " + HeroName + " archetype to " + option.Archetype
+                    + " (was " + before + "/" + beforeSource + ") - pinned as manual override");
+                profile.SetManualArchetype(option.Archetype);
+            }
+
+            behavior.SetProfile(_hero, profile);
+            Result(option.IsReset ? "role automatic" : "role", before + " -> " + profile.Archetype + " (" + profile.ArchetypeSource + ")");
+            Rebuild();
+            ResultText = option.IsReset
+                ? new TextObject("{=CMS_Detail_ResRoleAuto}Combat role follows the suggestion again: {ROLE}.").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString()
+                : new TextObject("{=CMS_Detail_ResRole}Combat role set to {ROLE}.").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString();
+        }
+
+        /// <summary>Bound to "Muster plan...": the screen closes the roster, then opens the leader's Muster window.</summary>
+        public void ExecuteMuster()
+        {
+            if (!Begin("muster plan"))
+            {
+                return;
+            }
+
+            Result("muster plan", "opening the Muster window");
+            _onOpenMuster?.Invoke(_hero);
+        }
+
+        /// <summary>Bound to "Back".</summary>
+        public void ExecuteBack()
+        {
+            if (_hero == null)
+            {
+                return;
+            }
+
+            SuiteLog.UiClick(Surface, "back " + HeroName);
+            _onBack?.Invoke();
+        }
+    }
+}
