@@ -5,6 +5,7 @@ using System.Reflection;
 using CompanionSuite.Core;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
+using CompanionSuite.UI;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Party;
@@ -276,6 +277,8 @@ namespace CompanionManagementSuite.Scenarios
 
             if (hero != null)
             {
+                // D19: the daily round opens a default allowance account for a main-party companion with Equip Auto; drop it with the hero.
+                SuiteServices.AllowanceService?.RemoveAccount(hero);
                 CompanionFixture.ClearBattleEquipment(hero);
                 if (hero.Clan == Clan.PlayerClan)
                 {
