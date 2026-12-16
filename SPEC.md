@@ -39,7 +39,8 @@ across **separate axes** (never conflated into one enum):
 
 Confirmed product decisions (locked with user, not to be re-opened):
 
-- Targets: **companions + own clan family**. Player hero: equip yes, auto-development no.
+- Targets: **companions + own clan family**. Player hero: auto-development no; equip only as the
+  armor-only opt-in of section 8e (MCM switch, default off), plus on explicit command.
 - Troops: **out of scope**.
 - Auto-Equip source: **only `MainParty.ItemRoster`**, only `BattleEquipment`,
   respect item locks, skill-requirement check, displaced items returned to inventory.
@@ -156,7 +157,7 @@ facets default to `Suggest`.
 
 ### Domain 1 - Combat build
 
-**Auto-Equip** (companions + family + player hero):
+**Auto-Equip** (companions + family; player hero: armor only, opt-in, section 8e):
 - Anchors: source `MobileParty.MainParty.ItemRoster` [V-SRC]; target `Hero.BattleEquipment`
   (`get_BattleEquipment` [V-BIN]); slot manipulation `Equipment.GetEquipmentFromSlot` +
   `Equipment.AddEquipmentToSlotWithoutAgent` (Core) [V-BIN]; `EquipmentIndex`/`EquipmentElement`
@@ -169,7 +170,8 @@ facets default to `Suggest`.
   push on `GauntletInventoryScreen`; `InventoryState` via `InventoryScreenHelper.GetActiveInventoryState()` [V-SRC])
   + manual button.
 - Reversibility: **high** (displaced items return) -> may be `Auto` for companions/family.
-  **Player hero: manual/`Suggest` only** (never silent auto on own char).
+  **Player hero: armor only, behind an MCM switch (default off), per-slot hand lock, never a downgrade**
+  (section 8e, T-0630); weapons and mount stay manual.
 - Remainder: exact return/slot signatures [OPEN-light].
 
 **Auto-Development** (companions + family only, NOT player hero):
@@ -280,7 +282,7 @@ Principle: **vertical** (model -> engine -> persistence -> trigger -> UI per fac
   badge** (read-only suggestion). Pure data -> fully reversible. Immediate visible value.
 - **Slice 1 - Auto-Equip (companions + family):** suitability->archetype + equip engine from party
   inventory, inventory-open trigger + button, respects locks/skill/BattleEquipment, returns displaced
-  items. Reversible -> may `Auto`. (Player hero: button/`Suggest` only.)
+  items. Reversible -> may `Auto`. (Player hero: armor-only opt-in, section 8e.)
 - **Slice 2 - Party support roles:** Scout/Quartermaster/Engineer/Surgeon. Reversible -> `Auto`.
   *(Role setter decompiled; done.)*
 - **Slice 3 - Auto-Development:** focus/attribute/perk. Irreversible -> late, default `Suggest`,
@@ -347,7 +349,7 @@ Slice 1 decomposition (reversible-first, testable core):
 - **Slice 1b - Weapons:** role-driven weapon-class preferences per archetype, ammo pairing (bow+arrows,
   crossbow+bolts), shield/sidearm, filling `Weapon0..Weapon3`. More complex; built on 1a's applier.
 - Trigger (both): apply on inventory-screen open (patch-free listener) + manual button; companions/family
-  may run `Auto`, player hero stays `Suggest`/button-only.
+  may run `Auto`; the player hero only gets the armor-only opt-in of section 8e.
 
 ## 8c. Slice 3 (Development) - design
 
@@ -431,6 +433,30 @@ one line per real event, no repeats, no debug noise.
   `~`, and ` in <full path>:line N` frames are reduced to ` in <file name>:line N`.
 - **Code.** Engine-free in `src/Diagnostics` (`ProofFormat`, `ProofCounters`, `SkipDedupe`, `RollingLogFile`, `LogSanitizer`),
   covered by `tests/CompanionSuite.Tests/ProofLogTests.cs`.
+
+## 8e. Player armor auto-equip (T-0630, adopted per standing approval)
+
+Option A of the ticket: the player's own character puts on better armor by itself, but only on request.
+- **Switch:** MCM "Auto-equip armor for the player" (group "9. Your character"), default **off**. Every path checks
+  it first (`PlayerArmorSettings.Enabled`); off = the player's gear is never changed by an automatic pass.
+- **Slots:** Head, Body, Gloves, Leg, Cape only. Never weapons, horse or harness. Source: `MobileParty.MainParty.ItemRoster`
+  only, never gold, displaced armor goes back into that roster. Vanilla inventory locks are never taken.
+  Path: `EquipApplier.EquipHero(..., playerArmor)` (armor-only mode), driven by `AutoEquipService`.
+- **Never a downgrade:** a piece replaces the worn one only if strictly better (effectiveness, then tier; no id
+  tie-break; same item only as a better modifier) - `PlayerArmorRules.IsUpgrade`.
+- **Hand lock per slot** (`PlayerArmorLocks`, engine-free): the mod remembers per slot what it last put there
+  (item id + modifier id). If the slot holds something else at the next pass, the player changed it: the slot is
+  locked until it is empty again or released (slice b, Alt+A: `CompanionSuiteBehavior.ReleasePlayerArmorLock(slot)` /
+  `ReleaseAllPlayerArmorLocks()`). A slot the mod never touched is free. Vanilla Reset/Cancel of the inventory
+  restores the pre-open equipment, so the memory is restored with it (`RollBackPlayerArmorPass`).
+- **Triggers:** inventory open, the daily round and the session-start round (same passes as the companions).
+- **Save:** one additive string key `CompanionManagementSuite_PlayerArmorLocks` in the behavior's `SyncData`
+  (`Slot,L|R,itemId,modifierId;...`, ids percent-escaped). No new saveable class, no new SaveableField id, no
+  SaveDefiner change. A save without the key loads as "no locks, nothing remembered".
+- **Proof log:** `equip <player>: swap <Slot> [player, <inventory|daily|session-start>] (old -> new)`; skips
+  `skip equip <player> <Slot>: <reason>` with reason `locked: changed by hand`, `item locked in inventory`,
+  `nothing better`; with the switch off one `skip equip <player>: switch off` (deduped, once until the reason changes).
+- **Status text** ("Your character" detail and tile): follows the switch (`CMS_Roster_PlayerStatusArmorOff/On`).
 
 ## 9. Risks & compatibility
 

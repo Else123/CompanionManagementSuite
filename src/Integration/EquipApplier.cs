@@ -40,9 +40,21 @@ namespace CompanionSuite.Integration
         /// caller that equips many heroes build the lock set once.
         /// Returns the number of slots actually changed. <paramref name="trigger"/> only labels the
         /// per-change decision line ("daily", "inventory", "manual", "away", "loot", "governor").
+        /// <para>
+        /// With <paramref name="playerArmor"/> set this is the player's armor-only path (T-0630): nothing but the
+        /// five armor slots is considered, a slot is only changed for a strictly better piece, and the per-slot hand
+        /// lock decides whether the slot may be touched at all. It does nothing while
+        /// <see cref="PlayerArmorSettings.Enabled"/> is off.
+        /// </para>
         /// </summary>
-        public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null)
+        public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null)
         {
+            if (playerArmor != null && !PlayerArmorSettings.Enabled)
+            {
+                SuiteLog.Skip("equip", hero != null ? hero.Name.ToString() : "(null hero)", PlayerArmorRules.SwitchOff);
+                return 0;
+            }
+
             ItemRoster roster = source ?? MobileParty.MainParty?.ItemRoster;
             if (hero == null || roster == null || archetype == CombatArchetype.Undefined)
             {
@@ -132,7 +144,7 @@ namespace CompanionSuite.Integration
 
             if (candidates.Count == 0)
             {
-                SuiteLog.Skip("equip", hero.Name.ToString(), "nothing usable in the inventory");
+                SuiteLog.Skip("equip", hero.Name.ToString(), playerArmor != null ? PlayerArmorRules.NothingBetter : "nothing usable in the inventory");
                 SuiteLog.EndSection("nothing usable in the inventory - no changes");
                 return 0;
             }
@@ -141,6 +153,13 @@ namespace CompanionSuite.Integration
 
             IReadOnlyDictionary<EquipSlot, ItemView> armor = _armorSelector.SelectArmor(archetype, candidates, stats);
             SuiteLog.Trace("armor picks: " + armor.Count);
+            if (playerArmor != null)
+            {
+                int armorChanged = EquipPlayerArmorSlots(hero, equipment, armor, elementsById, roster, locked, playerArmor, archetype, trigger);
+                SuiteLog.EndSection(armorChanged + " armor slot(s) changed for " + hero.Name);
+                return armorChanged;
+            }
+
             foreach (KeyValuePair<EquipSlot, ItemView> pick in armor)
             {
                 EquipmentIndex index = ItemViewMapper.ToEquipmentIndex(pick.Key);
@@ -177,6 +196,74 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// The player's armor-only pass over the five armor slots: per slot the hand lock, the inventory lock
+        /// of the worn piece and the no-downgrade rule decide, and every skip carries its reason. What the
+        /// mod puts on is remembered in <paramref name="playerArmor"/> so a later hand change shows up as a lock.
+        /// </summary>
+        private static int EquipPlayerArmorSlots(
+            Hero hero,
+            Equipment equipment,
+            IReadOnlyDictionary<EquipSlot, ItemView> armor,
+            Dictionary<string, EquipmentElement> elementsById,
+            ItemRoster roster,
+            HashSet<string> locked,
+            PlayerArmorLocks playerArmor,
+            CombatArchetype archetype,
+            string trigger)
+        {
+            int changed = 0;
+            string name = hero.Name.ToString();
+            foreach (EquipSlot slot in PlayerArmorLocks.Slots)
+            {
+                // One skip key per slot, so the dedupe of unchanged reasons works slot by slot.
+                string who = name + " " + slot;
+                EquipmentIndex index = ItemViewMapper.ToEquipmentIndex(slot);
+                EquipmentElement current = equipment.GetEquipmentFromSlot(index);
+
+                bool lockedByHand = playerArmor.Check(slot, MarkOf(current)) == PlayerSlotCheck.LockedByHand;
+                bool wornLocked = current.Item != null && locked.Contains(current.Item.StringId);
+
+                ItemView chosen = null;
+                bool upgrade = false;
+                EquipmentElement element;
+                if (!lockedByHand && !wornLocked
+                    && armor.TryGetValue(slot, out chosen)
+                    && elementsById.TryGetValue(chosen.ItemId, out element) && element.Item != null)
+                {
+                    upgrade = PlayerArmorRules.IsUpgrade(
+                        current.Item != null ? ItemViewMapper.ToView(current.Item) : null, ModifierRank(current),
+                        chosen, ModifierRank(element));
+                }
+
+                string reason = PlayerArmorRules.SkipReason(true, lockedByHand, wornLocked, upgrade);
+                if (reason != null)
+                {
+                    SuiteLog.Skip("equip", who, reason);
+                    continue;
+                }
+
+                if (TrySwapSlot(equipment, index, chosen, elementsById, roster, slot.ToString(), hero, archetype, trigger, locked, "player, " + trigger))
+                {
+                    changed++;
+                    playerArmor.RecordEquipped(slot, MarkOf(equipment.GetEquipmentFromSlot(index)));
+                }
+                else
+                {
+                    SuiteLog.Skip("equip", who, PlayerArmorRules.NothingBetter);
+                }
+            }
+
+            return changed;
+        }
+
+        private static ArmorMark MarkOf(EquipmentElement element)
+        {
+            return element.Item == null
+                ? ArmorMark.Empty
+                : new ArmorMark(element.Item.StringId, element.ItemModifier != null ? element.ItemModifier.StringId : null);
+        }
+
+        /// <summary>
         /// Put the chosen item into a slot, returning the displaced one to the inventory.
         /// No-op when the slot already holds that item, so re-running is idempotent.
         /// </summary>
@@ -190,7 +277,8 @@ namespace CompanionSuite.Integration
             Hero hero,
             CombatArchetype archetype,
             string trigger,
-            HashSet<string> locked)
+            HashSet<string> locked,
+            string decisionInputs = null)
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
@@ -252,7 +340,7 @@ namespace CompanionSuite.Integration
             int displacedAfter = current.Item != null ? CountOf(roster, current) : 0;
 
             SuiteLog.Decision("equip", hero.Name.ToString(),
-                trigger + ", " + archetype + ", eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
+                decisionInputs ?? trigger + ", " + archetype + ", eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
                     + ", tier " + chosen.Tier,
                 "swap " + slotLabel,
                 current.Item != null ? Describe(current) : "(empty)",

@@ -147,6 +147,8 @@
     <string id="CMS_Diag_McmProofLogHint" text="Schreibt ins Sitzungsprotokoll, was belegt, dass ein Feature funktioniert: Entscheidungen, Ergebnisse (vorher -> nachher), Klicks, Gründe fürs Überspringen. Eine Zeile pro echtem Ereignis. Aus: nur Kopfzeile, Warnungen, Fehler und die Tageszusammenfassungen." />
     <string id="CMS_Diag_McmDebugTrace" text="Debug-Ablaufprotokoll" />
     <string id="CMS_Diag_McmDebugTraceHint" text="Fügt dem Sitzungsprotokoll die vollständigen Kandidatentabellen, verworfene Alternativen und jeden Durchlauf ohne Änderung hinzu. Lange Ausgabe; nur einschalten, um eine Entscheidung nachzuvollziehen." />
+    <string id="CMS_Player_McmArmor" text="Rüstung der Spielerfigur automatisch anlegen" />
+    <string id="CMS_Player_McmArmorHint" text="Legt bessere Rüstung aus dem Gruppeninventar bei deiner eigenen Figur an (Kopf, Körper, Hände, Beine, Umhang - nie Waffen oder Reittier, nie eine Verschlechterung, nie Gold). Ein von dir getauschter Platz bleibt gesperrt, bis er wieder leer ist. Standardmäßig aus." />
     <!-- Shopping (converted from the older keys) -->
     <string id="CMS_Shopping_Purchase" text="{LEADER} hat in {TOWN} {ITEMS} für netto {COST} Gold gekauft." />
     <string id="CMS_Shopping_PurchaseEven" text="{LEADER} hat in {TOWN} {ITEMS} ohne Nettokosten gekauft." />
@@ -199,7 +201,8 @@
     <string id="CMS_Roster_MsgOpenFailed" text="Das Gefährtenfenster konnte nicht geöffnet werden. Siehe Mod-Protokoll: {PATH}" />
     <string id="CMS_Roster_Close" text="Schließen" />
     <string id="CMS_Roster_PlayerTag" text="Du" />
-    <string id="CMS_Roster_PlayerStatus" text="von dir gesteuert - die Suite ändert deine Figur nie" />
+    <string id="CMS_Roster_PlayerStatusArmorOff" text="Die Suite ändert die Ausrüstung deiner Figur nicht (Rüstungs-Automatik ist in den Mod-Optionen aus)." />
+    <string id="CMS_Roster_PlayerStatusArmorOn" text="Rüstungs-Automatik ist an: bessere Rüstung aus dem Gruppeninventar wird automatisch angelegt; von dir getauschte Plätze bleiben gesperrt." />
     <string id="CMS_Roster_PlayerDetailTitle" text="Deine Figur: {NAME}" />
     <string id="CMS_Roster_PlayerOpenScreen" text="Charakterbildschirm öffnen" />
     <string id="CMS_Roster_PlayerBack" text="Zurück" />

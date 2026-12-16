@@ -25,6 +25,31 @@ namespace CompanionSuite.Persistence
         private readonly DailyEquipSummary _dailySummary = new DailyEquipSummary();
         private bool _sessionStartDone;
 
+        // Plain string key in the behavior's own save data (no saveable type, no field id): see SyncData.
+        private const string PlayerArmorKey = "CompanionManagementSuite_PlayerArmorLocks";
+
+        /// <summary>
+        /// Per-slot hand locks of the player's automatic armor (T-0630). Release API for the Alt+A window:
+        /// <see cref="ReleasePlayerArmorLock"/> / <see cref="ReleaseAllPlayerArmorLocks"/>.
+        /// </summary>
+        public PlayerArmorLocks PlayerArmor { get; private set; } = new PlayerArmorLocks();
+
+        /// <summary>Player action: let the mod equip the slot again. True if the slot had a lock or a memory.</summary>
+        public bool ReleasePlayerArmorLock(EquipSlot slot)
+        {
+            bool released = PlayerArmor.Release(slot);
+            SuiteLog.Decision("equip", "player armor", "release " + slot, released ? "released" : "nothing to release", null, null);
+            return released;
+        }
+
+        /// <summary>Player action: release every armor slot. Returns how many slots held a lock or a memory.</summary>
+        public int ReleaseAllPlayerArmorLocks()
+        {
+            int released = PlayerArmor.ReleaseAll();
+            SuiteLog.Decision("equip", "player armor", "release all", released + " slot(s) released", null, null);
+            return released;
+        }
+
         public override void RegisterEvents()
         {
             CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
@@ -41,6 +66,15 @@ namespace CompanionSuite.Persistence
             if (_profiles == null)
             {
                 _profiles = new Dictionary<Hero, CompanionProfileData>();
+            }
+
+            // Additive: a save without this key (old save, or the switch was never on) loads as "no locks,
+            // nothing remembered"; the value is one string of item/modifier ids, never an object reference.
+            string armorLocks = saving ? PlayerArmor.Serialize() : null;
+            dataStore.SyncData(PlayerArmorKey, ref armorLocks);
+            if (!saving)
+            {
+                PlayerArmor = PlayerArmorLocks.Parse(armorLocks);
             }
 
             SuiteLog.Line(saving
@@ -222,7 +256,7 @@ namespace CompanionSuite.Persistence
 
             result.Ran = true;
             var changes = new List<EquipChange>();
-            equip.RunDailyPass(changes);
+            equip.RunDailyPass(changes, allowShopping ? "daily" : "session-start");
 
             // Auto heroes outside the main party (clan party members and leaders, governors) feed the same
             // list, so the day still gets exactly one summary line.

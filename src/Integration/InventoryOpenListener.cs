@@ -157,7 +157,13 @@ namespace CompanionSuite.Integration
             {
                 if (_session != null)
                 {
-                    ShowNotice(_session.OnReset(fromCancel), _session.ChangedSlots);
+                    AutoEquipNotice notice = _session.OnReset(fromCancel);
+                    if (notice == AutoEquipNotice.RevertedByCancel || notice == AutoEquipNotice.RevertedByReset)
+                    {
+                        _service.RollBackPlayerArmorPass();
+                    }
+
+                    ShowNotice(notice, _session.ChangedSlots);
                 }
             }
             catch (System.Exception ex)

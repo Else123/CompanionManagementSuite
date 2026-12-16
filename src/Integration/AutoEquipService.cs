@@ -12,13 +12,18 @@ namespace CompanionSuite.Integration
     /// <summary>
     /// Decides who gets equipped and when. Automation is per hero and per facet: only heroes whose
     /// equip facet is set to <see cref="AutomationLevel.Auto"/> are touched by the automatic pass,
-    /// while the manual command equips regardless of level. The player hero is never equipped
-    /// automatically - the player builds their own character - but can be equipped on demand.
+    /// while the manual command equips regardless of level. The player hero is equipped automatically
+    /// only for ARMOR and only while the MCM switch is on (<see cref="PlayerArmorSettings"/>, default off);
+    /// the player can also be equipped on demand.
     /// </summary>
     public sealed class AutoEquipService
     {
         private readonly CompanionSuiteBehavior _behavior;
         private readonly EquipApplier _applier;
+
+        // Lock state before the last inventory pass that changed the player's armor; restored when vanilla
+        // rolls that pass back (Reset/Cancel), so a rollback is never mistaken for a hand change.
+        private string _playerArmorBeforeInventoryPass;
 
         public AutoEquipService(CompanionSuiteBehavior behavior, EquipApplier applier)
         {
@@ -28,7 +33,7 @@ namespace CompanionSuite.Integration
 
         /// <summary>
         /// Automatic pass, triggered when the inventory screen opens. Only heroes opted into
-        /// <see cref="AutomationLevel.Auto"/> are equipped; the player hero is always skipped.
+        /// <see cref="AutomationLevel.Auto"/> are equipped, plus the player's armor if that switch is on.
         /// </summary>
         public int RunAutomaticPass()
         {
@@ -47,7 +52,7 @@ namespace CompanionSuite.Integration
                 {
                     if (hero == Hero.MainHero)
                     {
-                        SuiteLog.Trace("skipping player hero - never equipped automatically");
+                        // The player is handled below, armor only and behind the switch.
                         continue;
                     }
 
@@ -72,17 +77,20 @@ namespace CompanionSuite.Integration
                     + (skippedNotAuto > 0
                         ? " (turn it on per hero via Alt+A -> hero -> Auto-equip)"
                         : string.Empty));
+
+                changed += RunPlayerArmorPass("inventory");
                 return changed;
             });
         }
 
         /// <summary>
         /// Daily pass: one equip pass for every Auto hero travelling with the main party, on the same
-        /// rules as the inventory-open pass (never the player hero, never locked items, never a
-        /// downgrade). Reports each hero's changed slots in <paramref name="changes"/> for the day's
-        /// single summary line; no UI of its own.
+        /// rules as the inventory-open pass (never locked items, never a downgrade; the player only for
+        /// armor behind the switch). Reports each hero's changed slots in <paramref name="changes"/> for the
+        /// day's single summary line; no UI of its own. <paramref name="trigger"/> labels the player's
+        /// proof-log lines ("daily", or "session-start" for the first round of a session).
         /// </summary>
-        public int RunDailyPass(List<EquipChange> changes)
+        public int RunDailyPass(List<EquipChange> changes, string trigger = "daily")
         {
             if (Campaign.Current == null)
             {
@@ -122,9 +130,64 @@ namespace CompanionSuite.Integration
                     }
                 }
 
+                int playerChanged = RunPlayerArmorPass(trigger);
+                if (playerChanged > 0)
+                {
+                    total += playerChanged;
+                    changes.Add(new EquipChange(Hero.MainHero.Name.ToString(), playerChanged));
+                }
+
                 SuiteLog.Decision("equip", "daily pass", checkedHeroes + " hero(es) checked", total + " slot(s) changed", null, null);
                 return total;
             });
+        }
+
+        /// <summary>
+        /// The player's armor-only pass (T-0630): better armor from the main party inventory, never gold, never
+        /// weapons or the horse, never a downgrade, never a slot the player changed by hand. The switch is
+        /// checked first; while it is off nothing is touched and one "switch off" skip line is logged (the
+        /// skip dedupe writes it once until the reason changes, so it does not spam). Returns the changed slots.
+        /// </summary>
+        private int RunPlayerArmorPass(string trigger)
+        {
+            Hero player = Hero.MainHero;
+            if (player == null || player.IsDead || player.Name == null)
+            {
+                return 0;
+            }
+
+            if (!PlayerArmorSettings.Enabled)
+            {
+                SuiteLog.Skip("equip", player.Name.ToString(), PlayerArmorRules.SwitchOff);
+                return 0;
+            }
+
+            PlayerArmorLocks locks = _behavior.PlayerArmor;
+            bool inventory = trigger == "inventory";
+            string before = inventory ? locks.Serialize() : null;
+            int changed = _applier.EquipHero(player, CombatArchetype.Infantry, trigger, null, null, locks);
+            if (inventory)
+            {
+                _playerArmorBeforeInventoryPass = changed > 0 ? before : null;
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Vanilla rolled the last inventory pass back (Reset/Cancel restored the pre-open equipment): put the
+        /// player's armor memory back too, otherwise the restored old piece would look like a hand change.
+        /// </summary>
+        public void RollBackPlayerArmorPass()
+        {
+            if (_playerArmorBeforeInventoryPass == null)
+            {
+                return;
+            }
+
+            _behavior.PlayerArmor.Load(_playerArmorBeforeInventoryPass);
+            _playerArmorBeforeInventoryPass = null;
+            SuiteLog.Line("equip: inventory pass rolled back by vanilla, player armor memory restored");
         }
 
         /// <summary>

@@ -1,4 +1,5 @@
 ﻿using CompanionSuite.Allowance;
+using CompanionSuite.Core;
 using CompanionSuite.Development;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
@@ -23,6 +24,7 @@ namespace CompanionSuite.Config
         private const string AllowanceGroup = "6. Allowance";
         private const string ShoppingGroup = "7. Shopping";
         private const string MusterTripsGroup = "8. Muster & trips";
+        private const string PlayerGroup = "9. Your character";
 
         public override string Id => "CompanionManagementSuite_v1";
 
@@ -206,6 +208,15 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
         public int TripsMaxDays { get; set; } = 10;
 
+        // --- 9. Your character ------------------------------------------------
+
+        [SettingPropertyBool("{=CMS_Player_McmArmor}Auto-equip armor for the player", Order = 0, RequireRestart = false,
+            HintText = "{=CMS_Player_McmArmorHint}Puts better armor from the party inventory on your own character "
+                       + "(head, body, hands, legs, cape - never weapons or the horse, never a downgrade, never gold). "
+                       + "A slot you change by hand stays locked until it is empty again. Off by default.")]
+        [SettingPropertyGroup(PlayerGroup, GroupOrder = 8)]
+        public bool PlayerArmorAutoEquip { get; set; }
+
         /// <summary>
         /// Push the current values into the plain settings objects. Called on load and whenever a
         /// setting changes, so the logic never reads MCM types directly.
@@ -251,6 +262,7 @@ namespace CompanionSuite.Config
             trips.MinimumTripBudget = TripsMinimumBudget;
             trips.MaxTripDays = TripsMaxDays;
 
+            PlayerArmorSettings.Enabled = PlayerArmorAutoEquip;
             DevelopmentService.AllowIrreversibleAutomation = AllowIrreversibleAutomation;
             AutoBuildBehavior.Enabled = AutoBuild;
             RoleAwareEquipmentSelectionModel.Enabled = RoleAwareLordEquipment;

@@ -414,12 +414,14 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// What the suite does for the player's own hero; the one place the player status text is built, so a
-        /// later feature (armor auto-equip state) extends it here.
+        /// What the suite does for the player's own hero; the one place the player status text is built. It
+        /// follows the MCM switch for the player's armor auto-equip (T-0630).
         /// </summary>
         internal static string BuildPlayerStatusText()
         {
-            return new TextObject("{=CMS_Roster_PlayerStatus}managed by you - the suite never changes your character").ToString();
+            return PlayerArmorSettings.Enabled
+                ? new TextObject("{=CMS_Roster_PlayerStatusArmorOn}Armor auto-equip is on: better armor from the party inventory is put on automatically; slots you change by hand stay locked.").ToString()
+                : new TextObject("{=CMS_Roster_PlayerStatusArmorOff}The suite does not change your character's equipment (armor auto-equip is off in the mod options).").ToString();
         }
 
         /// <summary>Rebuild the tiles from the current campaign state: the player first, then every companion.</summary>
