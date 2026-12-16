@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
@@ -771,6 +772,13 @@ namespace CompanionManagementSuite.Scenarios
             public bool InquirySeen;
             public long LastLogStart;
 
+            /// <summary>The hero's allowance account as found before any click (D19 shopping row), put back first in the finally.</summary>
+            public bool AccountHad;
+            public int AccountWeekly;
+            public bool AccountUnlimited;
+            public int AccountBalance;
+            public bool AccountShops;
+
             public HeroDetailVM Vm
             {
                 get { return O.Vm.HeroDetail; }
@@ -846,6 +854,15 @@ namespace CompanionManagementSuite.Scenarios
             var r = new DetailRun { Ctx = ctx, Tag = tag, Hero = hero, Name = hero.Name.ToString() };
             string name = r.Name;
             CompanionProfile original = behavior.GetProfile(hero);
+            AllowanceAccount accountFound = ReadAccount(hero);
+            r.AccountHad = accountFound != null;
+            if (accountFound != null)
+            {
+                r.AccountWeekly = accountFound.WeeklyAmount;
+                r.AccountUnlimited = accountFound.Unlimited;
+                r.AccountBalance = accountFound.Balance;
+                r.AccountShops = accountFound.ShopsOnOwn;
+            }
 
             // Equip now moves items between the shared main inventory and the hero; both are put back in the finally.
             ItemRoster inventory = MobileParty.MainParty.ItemRoster;
@@ -920,6 +937,12 @@ namespace CompanionManagementSuite.Scenarios
                 // ---- Auto-equip: flips, then is restored.
                 foreach (ScenarioStep step in CheckToggle(r, behavior, "auto-equip", "DetailAutoEquipButton", "auto-equip", p => p.EquipAutomation,
                     vm => vm.IsAutoEquipOn, l => l == AutomationLevel.Auto, "roster-detail-autoequip"))
+                {
+                    yield return step;
+                }
+
+                // ---- Shopping row (D19): toggle, plus, minus on the allowance account; hidden for the party leader.
+                foreach (ScenarioStep step in CheckShoppingRow(r, behavior, isLeader))
                 {
                     yield return step;
                 }
@@ -1168,6 +1191,7 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
+                RestoreAccount(r);
                 behavior.SetProfile(hero, original);
                 RestoreRoster(inventory, inventoryBefore);
                 RestoreGear(hero, gearBefore);
@@ -1179,11 +1203,185 @@ namespace CompanionManagementSuite.Scenarios
                 "the main inventory and the hero's battle equipment are back to what they were before the clicks",
                 "inventory differences: " + (inventoryDiff.Length == 0 ? "none" : inventoryDiff) + "; equipment restored " + gearSame);
 
+            AllowanceAccount accountNow = ReadAccount(hero);
+            bool accountSame = r.AccountHad
+                ? accountNow != null && accountNow.WeeklyAmount == r.AccountWeekly && accountNow.Unlimited == r.AccountUnlimited
+                    && accountNow.Balance == r.AccountBalance && accountNow.ShopsOnOwn == r.AccountShops
+                : accountNow == null;
+            ctx.Check(r.Id("shopping.account-restored"), accountSame, "the allowance account is exactly as found before the clicks ("
+                + (r.AccountHad ? "weekly " + r.AccountWeekly + ", unlimited " + r.AccountUnlimited + ", balance " + r.AccountBalance + ", shops " + r.AccountShops : "no account") + ")",
+                accountNow == null ? "no account" : "weekly " + accountNow.WeeklyAmount + ", unlimited " + accountNow.Unlimited + ", balance " + accountNow.Balance + ", shops " + accountNow.ShopsOnOwn);
+
             CompanionProfile now = behavior.GetProfile(hero);
             ctx.Check(r.Id("profile-restored"), now.Archetype == original.Archetype && now.ArchetypeSource == original.ArchetypeSource
                 && now.EquipAutomation == original.EquipAutomation && now.DevelopmentAutomation == original.DevelopmentAutomation
                 && now.PartyRoleAutomation == original.PartyRoleAutomation, "the profile is back to what it was before the clicks",
                 now.Archetype + "/" + now.ArchetypeSource + ", equip " + now.EquipAutomation + ", dev " + now.DevelopmentAutomation + ", party " + now.PartyRoleAutomation);
+        }
+
+        /// <summary>The stored allowance account of a hero (a copy), or null; never creates one.</summary>
+        private static AllowanceAccount ReadAccount(Hero hero)
+        {
+            AllowanceAccount account;
+            return SuiteServices.AllowanceService != null && SuiteServices.AllowanceService.TryGetAccount(hero, out account) ? account : null;
+        }
+
+        /// <summary>Puts the account back to what <see cref="DetailRun"/> found, including "no account".</summary>
+        private static void RestoreAccount(DetailRun r)
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            if (service == null)
+            {
+                return;
+            }
+
+            if (r.AccountHad)
+            {
+                service.Save(r.Hero, new AllowanceAccount(r.AccountWeekly, r.AccountUnlimited, r.AccountBalance, r.AccountShops));
+            }
+            else
+            {
+                service.RemoveAccount(r.Hero);
+            }
+        }
+
+        /// <summary>Sets a known account for the next click and lets the view re-read it (Load runs Rebuild).</summary>
+        private static IEnumerable<ScenarioStep> ArrangeAccount(DetailRun r, int weekly, bool unlimited, int balance, bool shops)
+        {
+            SuiteServices.AllowanceService.Save(r.Hero, new AllowanceAccount(weekly, unlimited, balance, shops));
+            r.Vm.Load(r.Hero);
+            yield return ScenarioStep.Ticks(3);
+        }
+
+        private static string AccountState(Hero hero)
+        {
+            AllowanceAccount a = ReadAccount(hero);
+            return a == null ? "no account" : "weekly " + a.WeeklyAmount + ", unlimited " + a.Unlimited + ", balance " + a.Balance + ", shops " + a.ShopsOnOwn;
+        }
+
+        /// <summary>
+        /// D19 shopping row. Party leader: row hidden. Main-party companion: row visible; the toggle is clicked twice (from "no account"
+        /// it opens one with the MCM default and the second click keeps it with shopping off), plus and minus change the weekly amount by
+        /// one step, an unlimited account disables plus and minus turns unlimited off, and an empty balance shows a note. The account is
+        /// restored by the caller's finally.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckShoppingRow(DetailRun r, CompanionSuiteBehavior behavior, bool isLeader)
+        {
+            IScenarioContext ctx = r.Ctx;
+            AllowanceService service = SuiteServices.AllowanceService;
+            bool expected = !isLeader && service != null && AllowanceSettings.Current.Enabled && HeroEligibility.IsMainPartyCompanion(r.Hero);
+            Widget row = r.Find("DetailAllowanceRow");
+            Widget toggle = r.Find("DetailShoppingButton");
+            bool shown = row != null && row.IsRecursivelyVisible() && toggle != null && toggle.IsRecursivelyVisible();
+            ctx.Check(r.Id("shopping.visibility"), shown == expected && r.Vm.ShowShoppingRow == expected,
+                "the shopping row is visible exactly for a main-party companion with the allowance on (" + expected + "; the party leader never)",
+                "widget visible " + shown + ", VM " + r.Vm.ShowShoppingRow);
+            if (!expected || service == null)
+            {
+                yield break;
+            }
+
+            // Toggle twice from whatever was found.
+            bool had = r.AccountHad;
+            bool on = r.AccountHad && r.AccountShops;
+            int keptWeekly = r.AccountHad ? r.AccountWeekly : AllowanceSettings.Current.AutonomousDefaultWeeklyAmount;
+            bool keptUnlimited = r.AccountHad && r.AccountUnlimited;
+            int keptBalance = r.AccountHad ? r.AccountBalance : 0;
+            for (int click = 1; click <= 2; click++)
+            {
+                string before = !had ? "no account" : on ? "On" : "Off";
+                bool after = HeroShoppingRules.ShopsAfterToggle(had, on);
+                bool openedNow = !had;
+                bool wasOpen = had;
+                foreach (ScenarioStep step in ClickInDetail(r, "shopping.toggle" + click, r.Find("DetailShoppingButton"),
+                    () =>
+                    {
+                        AllowanceAccount a = ReadAccount(r.Hero);
+                        if (a == null || a.ShopsOnOwn != after)
+                        {
+                            return "account " + AccountState(r.Hero) + ", expected shops " + after;
+                        }
+
+                        if (openedNow && (a.WeeklyAmount != AllowanceSettings.Current.AutonomousDefaultWeeklyAmount || a.Balance != 0 || a.Unlimited))
+                        {
+                            return "opened account is not the default (weekly " + AllowanceSettings.Current.AutonomousDefaultWeeklyAmount + ", balance 0): " + AccountState(r.Hero);
+                        }
+
+                        if (wasOpen && (a.WeeklyAmount != keptWeekly || a.Unlimited != keptUnlimited || a.Balance != keptBalance))
+                        {
+                            return "the toggle changed more than ShopsOnOwn: " + AccountState(r.Hero);
+                        }
+
+                        return r.Vm.IsShoppingOn == after ? null : "VM IsShoppingOn " + r.Vm.IsShoppingOn;
+                    },
+                    () => ((ButtonWidget)r.Find("DetailShoppingButton")).IsSelected == after ? null : "the button's IsSelected is not " + after,
+                    "UI click: hero detail shopping " + r.Name,
+                    "UI result: hero detail shopping " + r.Name + ": " + before + " -> " + (after ? "On" : "Off")))
+                {
+                    yield return step;
+                }
+
+                had = true;
+                on = after;
+            }
+
+            ctx.Check(r.Id("shopping.toggle.account-kept"), ReadAccount(r.Hero) != null,
+                "switching shopping off keeps the account (it is the already-considered marker)", AccountState(r.Hero));
+
+            // Plus / minus on a known account.
+            foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 400, true))
+            {
+                yield return step;
+            }
+
+            ctx.Check(r.Id("shopping.amount-text"), r.Vm.AllowanceText.Contains("1000") && r.Vm.AllowanceText.Contains("400"),
+                "the amount text names the weekly amount and the saved balance", "'" + r.Vm.AllowanceText + "'");
+            foreach (ScenarioStep step in ClickInDetail(r, "shopping.plus", r.Find("DetailAllowancePlusButton"),
+                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).WeeklyAmount == 1500 && ReadAccount(r.Hero).Balance == 400 ? null : "account " + AccountState(r.Hero),
+                () => r.Vm.AllowanceText.Contains("1500") ? null : "text '" + r.Vm.AllowanceText + "'",
+                "UI click: hero detail allowance plus " + r.Name,
+                "UI result: hero detail allowance plus " + r.Name + ": 1000 -> 1500"))
+            {
+                yield return step;
+            }
+
+            foreach (ScenarioStep step in ClickInDetail(r, "shopping.minus", r.Find("DetailAllowanceMinusButton"),
+                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).WeeklyAmount == 1000 ? null : "account " + AccountState(r.Hero),
+                () => r.Vm.AllowanceText.Contains("1000") ? null : "text '" + r.Vm.AllowanceText + "'",
+                "UI click: hero detail allowance minus " + r.Name,
+                "UI result: hero detail allowance minus " + r.Name + ": 1500 -> 1000"))
+            {
+                yield return step;
+            }
+
+            // Unlimited: plus is disabled, minus turns unlimited off and keeps the weekly amount.
+            foreach (ScenarioStep step in ArrangeAccount(r, 1000, true, 400, true))
+            {
+                yield return step;
+            }
+
+            Widget plus = r.Find("DetailAllowancePlusButton");
+            ctx.Check(r.Id("shopping.unlimited-plus-disabled"), plus != null && !plus.IsEnabled && !r.Vm.ShoppingPlusEnabled,
+                "with an unlimited account plus is disabled", plus == null ? "button missing" : "enabled " + plus.IsEnabled);
+            foreach (ScenarioStep step in ClickInDetail(r, "shopping.unlimited-minus", r.Find("DetailAllowanceMinusButton"),
+                () => ReadAccount(r.Hero) != null && !ReadAccount(r.Hero).Unlimited && ReadAccount(r.Hero).WeeklyAmount == 1000 ? null : "account " + AccountState(r.Hero),
+                null,
+                "UI click: hero detail allowance minus " + r.Name,
+                "UI result: hero detail allowance minus " + r.Name + ": unlimited -> 1000"))
+            {
+                yield return step;
+            }
+
+            // Empty balance: something blocks buying, so the note shows; the geometry check then covers the row plus the note.
+            foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 0, true))
+            {
+                yield return step;
+            }
+
+            Widget note = r.Find("DetailShoppingNote");
+            ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText.Length > 0,
+                "an empty balance (or the reserve, or auto-equip off) shows a note line", "'" + r.Vm.ShoppingNoteText + "', visible " + (note != null && note.IsRecursivelyVisible()));
+            CheckDetailGeometry(ctx, r.Id("geometry.detail-shopping-note"), r.O.Root, "shopping row with note");
         }
 
         /// <summary>Opens view C by a real click on the hero's tile (in a fresh window or the open one), checking the hit, the effect and the log.</summary>

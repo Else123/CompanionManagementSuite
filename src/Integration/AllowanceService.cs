@@ -58,12 +58,30 @@ namespace CompanionSuite.Integration
                 return false;
             }
 
+            OpenDefaultAccount(hero, "main party companion, equip Auto, no account");
+            return true;
+        }
+
+        /// <summary>
+        /// Opens the account of an eligible hero with the "Autonomous default allowance" (weekly amount from MCM, balance 0, not
+        /// unlimited, shops on own). Used by the automation round and by the shopping toggle in view C. Returns the new account, or
+        /// null if the hero is not eligible or already has one (never replaces an existing account).
+        /// </summary>
+        public AllowanceAccount OpenDefaultAccount(Hero hero, string reason)
+        {
+            AllowanceAccount existing;
+            if (!IsEligible(hero) || _behavior.TryGetAccount(hero, out existing))
+            {
+                return null;
+            }
+
             int weekly = AllowanceSettings.Current.AutonomousDefaultWeeklyAmount;
-            _behavior.SetAccount(hero, new AllowanceAccount(weekly, false, 0, true));
-            SuiteLog.Decision("allowance", hero.Name.ToString(), "main party companion, equip Auto, no account",
+            var account = new AllowanceAccount(weekly, false, 0, true);
+            _behavior.SetAccount(hero, account);
+            SuiteLog.Decision("allowance", hero.Name.ToString(), reason,
                 "open default account", "no account", "weekly " + weekly + ", balance 0, shops on own");
             SuiteLog.Count("allowance", ProofOutcome.Changed);
-            return true;
+            return account;
         }
 
         /// <summary>Removes the hero's stored account; false if none existed.</summary>

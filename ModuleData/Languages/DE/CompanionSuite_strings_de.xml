@@ -127,9 +127,9 @@
     <string id="CMS_Auto_DailyEntryMany" text="{NAME} ({COUNT} Plätze)" />
     <string id="CMS_Auto_SessionStart" text="Companion Suite: Automatische Ausrüstung aktiv für {EQUIP} von {TOTAL} Helden, Truppenrollen aktiv für {ROLES}. Mit Alt+A öffnest du das Gefährtenfenster." />
     <!-- Allowance (converted from the older keys) -->
-    <string id="CMS_Allowance_HintAmount" text="Gold, das du jede Woche für diesen Anführer zurücklegst. Der Anführer gibt nie etwas unter deiner Mindestreserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus." />
+    <string id="CMS_Allowance_HintAmount" text="Gold, das du jede Woche für diesen Anführer zurücklegst. Der Anführer gibt nie etwas unter deiner Reserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus." />
     <string id="CMS_Allowance_HintBalance" text="Gold, das du für diesen Anführer zurückgelegt hast. Es bleibt in deiner Börse, bis der Anführer etwas kauft." />
-    <string id="CMS_Allowance_HintUnlimited" text="Der Anführer kauft ohne Wochenbetrag aus der Clankasse, aber nie unter deiner Mindestreserve." />
+    <string id="CMS_Allowance_HintUnlimited" text="Der Anführer kauft ohne Wochenbetrag aus der Clankasse, aber nie unter deiner Reserve." />
     <string id="CMS_Allowance_HintShops" text="Der Anführer kauft beim Betreten einer Stadt von selbst Ausrüstung ein." />
     <string id="CMS_Allowance_Title" text="Einkaufsbudget" />
     <string id="CMS_Allowance_PerWeek" text="{AMOUNT} pro Woche" />
@@ -302,6 +302,18 @@
     <string id="CMS_Detail_PartyWhyNoSkill" text="Dieser Held hat keine Fertigkeit für eine Gruppenrolle." />
     <string id="CMS_Detail_DevelopChanged" text="Inzwischen geändert - bitte die Vorschau erneut prüfen." />
     <string id="CMS_Detail_MusterNotAvailable" text="Dieser Held kann den Musterplan nicht mehr nutzen." />
+    <string id="CMS_Detail_ShopOn" text="Städte-Einkauf: An" />
+    <string id="CMS_Detail_ShopOff" text="Städte-Einkauf: Aus" />
+    <string id="CMS_Detail_ShopNoAllowance" text="Noch kein Budget" />
+    <string id="CMS_Detail_ShopUnlimited" text="Budget: unbegrenzt" />
+    <string id="CMS_Detail_ShopAmount" text="{WEEKLY} Gold pro Woche, {SAVED} zurückgelegt" />
+    <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Die eigene Ausrüstung bezahlst du aus deiner Börse, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
+    <string id="CMS_Detail_ShopStepHint" text="Ändert das Wochenbudget in Schritten von {STEP} Gold; es wird an jedem Budgettag zurückgelegt. Minus bei unbegrenztem Budget schaltet unbegrenzt aus." />
+    <string id="CMS_Detail_ShopNoteAutoEquip" text="Auto-Ausrüstung ist aus, deshalb kauft dieser Held nicht ein." />
+    <string id="CMS_Detail_ShopNoteReserve" text="Es wird nichts gekauft, solange dein Gold bei oder unter der Reserve von {RESERVE} liegt." />
+    <string id="CMS_Detail_ShopNoteEmpty" text="Noch nichts zurückgelegt: am nächsten Budgettag kommen {AMOUNT} Gold dazu." />
+    <string id="CMS_Detail_ShopNoteZero" text="Noch nichts zurückgelegt: das Wochenbudget ist 0, es kommt nichts dazu." />
+    <string id="CMS_Detail_ShopNotAvailable" text="Dieser Held kann nicht mehr selbst einkaufen." />
     <string id="CMS_Detail_ResEquipped" text="{COUNT} Ausrüstungsplatz/-plätze aktualisiert." />
     <string id="CMS_Detail_ResEquipNothing" text="Im Gruppeninventar wurde nichts Besseres gefunden." />
     <string id="CMS_Detail_ResDeveloped" text="{COUNT} Entwicklungsänderung(en) angewendet." />

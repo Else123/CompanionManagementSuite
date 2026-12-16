@@ -38,11 +38,11 @@ namespace CompanionSuite.UI
             : base(vm)
         {
             _amountHint = new HintViewModel(new TextObject(
-                "{=CMS_Allowance_HintAmount}Gold set aside for this leader each week. The leader never spends below your minimum reserve (see the mod options). 0 turns shopping off."));
+                "{=CMS_Allowance_HintAmount}Gold set aside for this leader each week. The leader never spends below your reserve (see the mod options). 0 turns shopping off."));
             _balanceHint = new HintViewModel(new TextObject(
                 "{=CMS_Allowance_HintBalance}Gold you have set aside for this leader. It stays in your purse until the leader buys something."));
             _unlimitedHint = new HintViewModel(new TextObject(
-                "{=CMS_Allowance_HintUnlimited}The leader buys from the clan treasury without a weekly amount, still never below your minimum reserve."));
+                "{=CMS_Allowance_HintUnlimited}The leader buys from the clan treasury without a weekly amount, still never below your reserve."));
             _shopsHint = new HintViewModel(new TextObject(
                 "{=CMS_Allowance_HintShops}The leader shops for gear on their own when entering a town."));
             LeaderSetupService.Register(this);
