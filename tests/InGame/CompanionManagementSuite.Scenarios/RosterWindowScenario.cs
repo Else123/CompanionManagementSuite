@@ -12,6 +12,8 @@ using CompanionSuite.UI;
 using CompanionSuite.UI.Gauntlet;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.CampaignSystem.Extensions;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -196,6 +198,13 @@ namespace CompanionManagementSuite.Scenarios
                 // ---- detail-c.*: view C of the party leader (hired[0]): the tile click shows it inside the window in place of the
                 // grid, the subtitle is hidden, the screenshot is the proof; Back returns to the grid. No per-element clicks here.
                 foreach (ScenarioStep step in CheckHeroDetailView(ctx, leader))
+                {
+                    yield return step;
+                }
+
+                // ---- click.c.*: every button of view C proven by a real hit-test click, on the first, a middle and the last
+                // hired companion's tile and on the party leader's (the one with the Muster button).
+                foreach (ScenarioStep step in CheckDetailClicks(ctx, behavior, hired))
                 {
                     yield return step;
                 }
@@ -751,6 +760,554 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             ctx.Check("detail-c.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+        }
+
+        /// <summary>State of one run of view C on one hero: the open window, the tile tag used in the check ids and the click bookkeeping.</summary>
+        private sealed class DetailRun
+        {
+            public IScenarioContext Ctx;
+            public Opened O = new Opened();
+            public string Tag;
+            public Hero Hero;
+            public string Name;
+            public bool InquirySeen;
+            public long LastLogStart;
+
+            public HeroDetailVM Vm
+            {
+                get { return O.Vm.HeroDetail; }
+            }
+
+            public string Id(string element)
+            {
+                return "click.c." + Tag + "." + element;
+            }
+
+            /// <summary>A widget inside the HeroDetail block by its Id, or null.</summary>
+            public Widget Find(string id)
+            {
+                Widget detail = O.Root == null ? null : O.Root.FindChild("HeroDetail", true);
+                return detail == null ? null : detail.FindChild(id, true);
+            }
+        }
+
+        /// <summary>
+        /// click.c.*: view C of the first, a middle and the last hired companion (tile order) and of the party leader (hired[0], the
+        /// one with the Muster button). Each run opens the view by a real tile click, then clicks every button of the view by a real
+        /// hit-test click and checks the effect and the log line; Back and Close are clicked as well. Profiles are put back afterwards.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckDetailClicks(IScenarioContext ctx, CompanionSuiteBehavior behavior, List<Hero> hired)
+        {
+            Hero leader = hired[0];
+            Opened probe = new Opened();
+            foreach (ScenarioStep step in OpenWindow(probe))
+            {
+                yield return step;
+            }
+
+            if (probe.Vm == null)
+            {
+                ctx.Check("click.c.opened", false, "the window opens", "not opened: " + ScreenManager.TopScreen);
+                yield break;
+            }
+
+            List<Hero> order = probe.Vm.Heroes.Select(t => t.Hero).Where(h => h != null && h != leader && hired.Contains(h)).ToList();
+            probe.Vm.ExecuteClose();
+            foreach (ScenarioStep step in WaitClosed(r => { }))
+            {
+                yield return step;
+            }
+
+            ctx.Check("click.c.tiles-available", order.Count > 0, "at least one hired companion besides the leader has a tile",
+                "companion tiles " + order.Count);
+            var picks = new List<KeyValuePair<string, Hero>>();
+            var seen = new List<Hero>();
+            string[] tags = { "first", "mid", "last" };
+            int[] at = { 0, order.Count / 2, order.Count - 1 };
+            for (int i = 0; i < tags.Length && order.Count > 0; i++)
+            {
+                if (!seen.Contains(order[at[i]]))
+                {
+                    seen.Add(order[at[i]]);
+                    picks.Add(new KeyValuePair<string, Hero>(tags[i], order[at[i]]));
+                }
+            }
+
+            picks.Add(new KeyValuePair<string, Hero>("leader", leader));
+            foreach (KeyValuePair<string, Hero> pick in picks)
+            {
+                foreach (ScenarioStep step in CheckDetailForHero(ctx, behavior, pick.Key, pick.Value, pick.Value == leader))
+                {
+                    yield return step;
+                }
+            }
+        }
+
+        private static IEnumerable<ScenarioStep> CheckDetailForHero(IScenarioContext ctx, CompanionSuiteBehavior behavior, string tag, Hero hero, bool isLeader)
+        {
+            var r = new DetailRun { Ctx = ctx, Tag = tag, Hero = hero, Name = hero.Name.ToString() };
+            string name = r.Name;
+            CompanionProfile original = behavior.GetProfile(hero);
+            try
+            {
+                CompanionFixture.GivePoints(hero, 3, 1);
+                foreach (ScenarioStep step in OpenViaTile(r, "open", true))
+                {
+                    yield return step;
+                }
+
+                if (r.O.Vm == null || !r.O.Vm.IsHeroDetailOpen || r.O.Vm.HeroDetail.Hero != hero)
+                {
+                    yield break;
+                }
+
+                // ---- Role: a role other than the current one pins it, Automatic drops the pin again.
+                Widget roleGrid = r.Find("DetailRoleGrid");
+                bool sevenRoles = roleGrid != null && roleGrid.ChildCount == 7 && r.Vm.RoleOptions.Count == 7;
+                ctx.Check(r.Id("role-grid"), sevenRoles, "the role grid holds 7 buttons, one per role option",
+                    roleGrid == null ? "grid missing" : "buttons " + roleGrid.ChildCount + ", options " + r.Vm.RoleOptions.Count);
+                if (sevenRoles)
+                {
+                    CompanionProfile current = behavior.GetProfile(hero);
+                    int pickIndex = r.Vm.RoleOptions[0].Archetype != current.Archetype ? 0 : 1;
+                    HeroRoleOptionVM option = r.Vm.RoleOptions[pickIndex];
+                    foreach (ScenarioStep step in ClickInDetail(r, "role-" + option.Archetype.ToString().ToLowerInvariant(), roleGrid.GetChild(pickIndex),
+                        () =>
+                        {
+                            CompanionProfile p = behavior.GetProfile(hero);
+                            int selected = r.Vm.RoleOptions.Count(o => o.IsSelected);
+                            return p.Archetype == option.Archetype && p.ArchetypeSource == ValueSource.ManualOverride && option.IsSelected && selected == 1
+                                ? null : "profile " + p.Archetype + "/" + p.ArchetypeSource + ", option selected " + option.IsSelected + ", selected options " + selected;
+                        },
+                        () => ((ButtonWidget)roleGrid.GetChild(pickIndex)).IsSelected ? null : "the button does not show IsSelected",
+                        "UI click: hero detail role " + option.Archetype + " " + name,
+                        "UI result: hero detail role " + name + ": " + current.Archetype + " -> " + option.Archetype + " (ManualOverride)"))
+                    {
+                        yield return step;
+                    }
+
+                    HeroRoleOptionVM reset = r.Vm.RoleOptions[6];
+                    foreach (ScenarioStep step in ClickInDetail(r, "role-automatic", roleGrid.GetChild(6),
+                        () =>
+                        {
+                            CompanionProfile p = behavior.GetProfile(hero);
+                            return p.ArchetypeSource == ValueSource.Suggested && reset.IsReset && reset.IsSelected && !option.IsSelected
+                                ? null : "profile source " + p.ArchetypeSource + ", Automatic selected " + reset.IsSelected + ", pinned option selected " + option.IsSelected;
+                        },
+                        () => ((ButtonWidget)roleGrid.GetChild(6)).IsSelected ? null : "the Automatic button does not show IsSelected",
+                        "UI click: hero detail role automatic " + name,
+                        "UI result: hero detail role automatic " + name + ": " + option.Archetype + " -> "))
+                    {
+                        yield return step;
+                    }
+                }
+
+                // ---- Auto-equip: flips, then is restored.
+                foreach (ScenarioStep step in CheckToggle(r, behavior, "auto-equip", "DetailAutoEquipButton", "auto-equip", p => p.EquipAutomation))
+                {
+                    yield return step;
+                }
+
+                // ---- Equip now: clickable in the main party; disabled and without effect outside it.
+                Widget equip = r.Find("DetailEquipNowButton");
+                bool inParty = hero.PartyBelongedTo == MobileParty.MainParty;
+                ctx.Check(r.Id("equip-now.enabled-matches-party"), equip != null && r.Vm.EquipNowEnabled == inParty && equip.IsEnabled == inParty,
+                    "the button is enabled exactly when the hero travels in the main party (" + inParty + ")",
+                    equip == null ? "button missing" : "VM " + r.Vm.EquipNowEnabled + ", widget " + equip.IsEnabled);
+                if (inParty)
+                {
+                    foreach (ScenarioStep step in ClickInDetail(r, "equip-now", equip,
+                        () => r.Vm.ResultText.Length > 0 ? null : "no result text shown",
+                        null,
+                        "UI click: hero detail equip now " + name,
+                        "UI result: hero detail equip now " + name + ": ",
+                        "slot(s) changed"))
+                    {
+                        yield return step;
+                    }
+                }
+                else if (equip != null)
+                {
+                    string resultBefore = r.Vm.ResultText;
+                    long start = SuiteLogLength();
+                    UiClickResult disabledClick = UiClick.Click(equip);
+                    string disabledLog = ReadSuiteLog(start);
+                    ctx.Check(r.Id("equip-now.disabled-no-effect"), !disabledLog.Contains("slot(s) changed") && r.Vm.ResultText == resultBefore,
+                        "a click on the disabled button changes no equipment and shows no result",
+                        disabledClick.Describe() + "; log has 'slot(s) changed' " + disabledLog.Contains("slot(s) changed") + ", result text '" + r.Vm.ResultText + "'");
+                    yield return ScenarioStep.Ticks(3);
+                }
+
+                // ---- Develop now: the first click arms, Cancel changes nothing, arm again and Confirm applies.
+                Widget develop = r.Find("DetailDevelopButton");
+                string developBefore = DevelopState(hero);
+                if (!r.Vm.DevelopEnabled)
+                {
+                    ctx.Check(r.Id("develop.disabled-when-nothing"), develop != null && !develop.IsEnabled,
+                        "nothing to apply: the Develop now button is disabled", develop == null ? "button missing" : "enabled " + develop.IsEnabled);
+                    if (develop != null)
+                    {
+                        UiClickResult none = UiClick.Click(develop);
+                        ctx.Check(r.Id("develop.disabled-no-effect"), !r.Vm.IsDevelopArmed && DevelopState(hero) == developBefore,
+                            "a click on the disabled button arms nothing and changes nothing", none.Describe() + "; armed " + r.Vm.IsDevelopArmed);
+                        yield return ScenarioStep.Ticks(3);
+                    }
+                }
+                else
+                {
+                    foreach (ScenarioStep step in ClickInDetail(r, "develop", develop,
+                        () => r.Vm.IsArmed && r.Vm.IsDevelopArmed ? null : "armed " + r.Vm.IsArmed + ", IsDevelopArmed " + r.Vm.IsDevelopArmed,
+                        () => ArmedBlockProblem(r, true),
+                        "UI click: hero detail develop now " + name,
+                        "UI result: hero detail develop now " + name + ": armed,"))
+                    {
+                        yield return step;
+                    }
+
+                    foreach (ScenarioStep step in ClickInDetail(r, "develop-cancel", r.Find("DetailDevelopCancelButton"),
+                        () => !r.Vm.IsArmed && !r.Vm.IsDevelopArmed && DevelopState(hero) == developBefore
+                            ? null : "armed " + r.Vm.IsArmed + ", state changed " + (DevelopState(hero) != developBefore),
+                        () => ArmedBlockProblem(r, false),
+                        "UI click: hero detail develop cancel " + name,
+                        "UI result: hero detail develop now " + name + ": cancelled, nothing applied"))
+                    {
+                        yield return step;
+                    }
+
+                    foreach (ScenarioStep step in ClickInDetail(r, "develop-rearm", r.Find("DetailDevelopButton"),
+                        () => r.Vm.IsArmed ? null : "not armed again",
+                        () => ArmedBlockProblem(r, true),
+                        "UI click: hero detail develop now " + name))
+                    {
+                        yield return step;
+                    }
+
+                    foreach (ScenarioStep step in ClickInDetail(r, "develop-confirm", r.Find("DetailDevelopConfirmButton"),
+                        () => !r.Vm.IsArmed && DevelopState(hero) != developBefore
+                            ? null : "armed " + r.Vm.IsArmed + ", state unchanged " + (DevelopState(hero) == developBefore) + " (" + DevelopState(hero) + ")",
+                        () => ArmedBlockProblem(r, false),
+                        "UI click: hero detail develop confirm " + name,
+                        "UI result: hero detail develop now " + name + ": "))
+                    {
+                        yield return step;
+                    }
+                }
+
+                // ---- Cycle development: Off -> Suggest -> Auto -> Off, three clicks back to the start.
+                AutomationLevel level = behavior.GetProfile(hero).DevelopmentAutomation;
+                AutomationLevel start3 = level;
+                for (int click = 1; click <= 3; click++)
+                {
+                    AutomationLevel previous = level;
+                    level = previous == AutomationLevel.Off ? AutomationLevel.Suggest : previous == AutomationLevel.Suggest ? AutomationLevel.Auto : AutomationLevel.Off;
+                    AutomationLevel expected = level;
+                    foreach (ScenarioStep step in ClickInDetail(r, "cycle-dev.click" + click, r.Find("DetailCycleDevelopmentButton"),
+                        () => behavior.GetProfile(hero).DevelopmentAutomation == expected ? null : "level " + behavior.GetProfile(hero).DevelopmentAutomation,
+                        null,
+                        "UI click: hero detail development automation " + name,
+                        "UI result: hero detail development automation " + name + ": " + previous + " -> " + expected))
+                    {
+                        yield return step;
+                    }
+                }
+
+                ctx.Check(r.Id("cycle-dev.back-to-start"), behavior.GetProfile(hero).DevelopmentAutomation == start3,
+                    "three clicks lead back to " + start3, "level " + behavior.GetProfile(hero).DevelopmentAutomation);
+
+                // ---- Party automation: toggles, then is restored.
+                foreach (ScenarioStep step in CheckToggle(r, behavior, "party-auto", "DetailPartyAutoButton", "party-role automation", p => p.PartyRoleAutomation))
+                {
+                    yield return step;
+                }
+
+                // ---- Muster plan: only on the party leader; the roster closes and the Muster window opens.
+                Widget muster = r.Find("DetailMusterButton");
+                bool musterVisible = muster != null && muster.IsRecursivelyVisible();
+                ctx.Check(r.Id("muster.visibility"), musterVisible == isLeader && r.Vm.CanMuster == isLeader,
+                    "the Muster button is visible exactly for the party leader (" + isLeader + ")",
+                    "widget visible " + musterVisible + ", CanMuster " + r.Vm.CanMuster);
+                if (isLeader && musterVisible)
+                {
+                    foreach (ScenarioStep step in ClickInDetail(r, "muster", muster,
+                        () => ScreenManager.TopScreen is RosterGauntletScreen ? "the roster is still on top" : null,
+                        null,
+                        "UI click: hero detail muster plan " + name,
+                        "UI result: hero detail muster plan " + name + ": opening the Muster window"))
+                    {
+                        yield return step;
+                    }
+
+                    bool musterUp = false;
+                    for (int tick = 0; tick < ScreenWaitTicks && !musterUp; tick++)
+                    {
+                        musterUp = ScreenManager.TopScreen is MusterGauntletScreen;
+                        if (!musterUp)
+                        {
+                            yield return ScenarioStep.Ticks(1);
+                        }
+                    }
+
+                    ctx.Check(r.Id("muster.window-opens"), musterUp, "the Muster window is on top after the click",
+                        "top " + ScreenManager.TopScreen);
+                    if (musterUp)
+                    {
+                        FieldInfo field = typeof(MusterGauntletScreen).GetField("_dataSource", BindingFlags.Instance | BindingFlags.NonPublic);
+                        MusterVM musterVm = field == null ? null : field.GetValue(ScreenManager.TopScreen) as MusterVM;
+                        if (musterVm != null)
+                        {
+                            musterVm.ExecuteCancel();
+                        }
+
+                        bool musterGone = false;
+                        for (int tick = 0; tick < CloseWaitTicks && !musterGone; tick++)
+                        {
+                            yield return ScenarioStep.Ticks(1);
+                            musterGone = !(ScreenManager.TopScreen is MusterGauntletScreen) && !(Game.Current.GameStateManager.ActiveState is MusterState);
+                        }
+
+                        ctx.Check(r.Id("muster.window-closes"), musterVm != null && musterGone, "the Muster window closes through its own Cancel path",
+                            "view model " + (musterVm != null) + ", top " + ScreenManager.TopScreen + ", state " + Game.Current.GameStateManager.ActiveState);
+                        if (!musterGone)
+                        {
+                            yield break;
+                        }
+                    }
+                    else
+                    {
+                        yield break;
+                    }
+
+                    foreach (ScenarioStep step in OpenViaTile(r, "reopen-after-muster", true))
+                    {
+                        yield return step;
+                    }
+
+                    if (r.O.Vm == null || !r.O.Vm.IsHeroDetailOpen)
+                    {
+                        yield break;
+                    }
+                }
+
+                // ---- Back: the grid is visible again, view C hidden. Then a second tile click and Close from view C.
+                foreach (ScenarioStep step in ClickInDetail(r, "back", r.Find("DetailBackButton"),
+                    () => r.O.Vm.IsHeroDetailOpen ? "view C is still open" : null,
+                    () =>
+                    {
+                        Widget grid = r.O.Root.FindChild("HeroList", true);
+                        return r.O.Vm.ShowRows && grid != null && grid.IsRecursivelyVisible() && FindVisible(r.O.Root, "HeroDetail") == null
+                            ? null : "grid visible " + (grid != null && grid.IsRecursivelyVisible()) + ", HeroDetail visible " + (FindVisible(r.O.Root, "HeroDetail") != null);
+                    },
+                    "UI click: hero detail back " + name,
+                    "UI window: hero detail " + name + " closed"))
+                {
+                    yield return step;
+                }
+
+                ctx.Check(r.Id("no-inquiry"), !r.InquirySeen && !InformationManager.IsAnyInquiryActive(),
+                    "no inquiry opened by any click in view C", "seen " + r.InquirySeen + ", active now " + InformationManager.IsAnyInquiryActive());
+
+                foreach (ScenarioStep step in OpenViaTile(r, "reopen", false))
+                {
+                    yield return step;
+                }
+
+                if (r.O.Vm == null || !r.O.Vm.IsHeroDetailOpen)
+                {
+                    yield break;
+                }
+
+                foreach (ScenarioStep step in ClickInDetail(r, "close", r.O.Root.FindChild("RosterCloseButton", true), null, null, "UI click: roster Close"))
+                {
+                    yield return step;
+                }
+
+                bool closed = false;
+                foreach (ScenarioStep step in WaitClosed(res => closed = res))
+                {
+                    yield return step;
+                }
+
+                bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen) && !(ScreenManager.TopScreen is MusterGauntletScreen);
+                ctx.Check(r.Id("close.closed"), closed && clear, "Close from view C pops the roster and leaves no window or inquiry on top",
+                    "closed " + closed + ", top " + ScreenManager.TopScreen + ", inquiry " + InformationManager.IsAnyInquiryActive());
+                ctx.Check(r.Id("close.logged"), ReadSuiteLog(r.LastLogStart).Contains("UI window: hero detail " + name + " closed"),
+                    "the log records the end of the hero detail", "line missing after offset " + r.LastLogStart);
+            }
+            finally
+            {
+                behavior.SetProfile(hero, original);
+            }
+
+            CompanionProfile now = behavior.GetProfile(hero);
+            ctx.Check(r.Id("profile-restored"), now.Archetype == original.Archetype && now.ArchetypeSource == original.ArchetypeSource
+                && now.EquipAutomation == original.EquipAutomation && now.DevelopmentAutomation == original.DevelopmentAutomation
+                && now.PartyRoleAutomation == original.PartyRoleAutomation, "the profile is back to what it was before the clicks",
+                now.Archetype + "/" + now.ArchetypeSource + ", equip " + now.EquipAutomation + ", dev " + now.DevelopmentAutomation + ", party " + now.PartyRoleAutomation);
+        }
+
+        /// <summary>Opens view C by a real click on the hero's tile (in a fresh window or the open one), checking the hit, the effect and the log.</summary>
+        private static IEnumerable<ScenarioStep> OpenViaTile(DetailRun r, string element, bool newWindow)
+        {
+            string id = r.Id(element);
+            if (newWindow)
+            {
+                r.O = new Opened();
+                foreach (ScenarioStep step in OpenWindow(r.O))
+                {
+                    yield return step;
+                }
+            }
+
+            if (r.O.Vm == null)
+            {
+                r.Ctx.Check(id + ".window", false, "the window opens", "not opened: " + ScreenManager.TopScreen);
+                yield break;
+            }
+
+            yield return ScenarioStep.Ticks(3);
+            RosterItemVM item = r.O.Vm.Heroes.FirstOrDefault(t => t.Hero == r.Hero);
+            int index = item == null ? -1 : r.O.Vm.Heroes.IndexOf(item);
+            Widget grid = r.O.Root.FindChild("HeroList", true);
+            ButtonWidget tile = grid == null || index < 0 || index >= grid.ChildCount ? null : grid.GetChild(index) as ButtonWidget;
+            r.Ctx.Check(id + ".tile", tile != null, "the hero has a tile button in HeroList", tile == null ? "missing (index " + index + ")" : "index " + index);
+            if (tile == null)
+            {
+                yield break;
+            }
+
+            foreach (ScenarioStep step in ScrollIntoView(r.Ctx, id, r.O, tile))
+            {
+                yield return step;
+            }
+
+            r.LastLogStart = SuiteLogLength();
+            UiClickResult click = UiClick.Click(tile);
+            bool inquiry = InformationManager.IsAnyInquiryActive();
+            r.InquirySeen |= inquiry;
+            bool opens = r.O.Vm.IsHeroDetailOpen && r.O.Vm.HeroDetail.Hero == r.Hero && ScreenManager.TopScreen is RosterGauntletScreen && !inquiry;
+            string log = ReadSuiteLog(r.LastLogStart);
+            r.Ctx.Check(id + ".points-inside", click.PointInsideTarget, "the click point lies inside the tile", click.Describe());
+            r.Ctx.Check(id + ".hit", click.HitTarget && click.Clicked, "the tile button itself takes the click (no child or sibling steals it)",
+                click.Describe() + " (tile " + UiClick.Describe(tile) + ")");
+            r.Ctx.Check(id + ".opens", opens, "view C opens for " + r.Name + ", the roster stays on top, no inquiry",
+                "detail open " + r.O.Vm.IsHeroDetailOpen + ", top " + ScreenManager.TopScreen + ", inquiry " + inquiry);
+            r.Ctx.Check(id + ".logged", log.Contains("UI click: roster tile " + r.Name + " -> hero detail") && log.Contains("UI window: hero detail " + r.Name + " opened"),
+                "the log records the tile click and the opened hero detail", log.Length == 0 ? "log empty or unreadable" : "line missing");
+            yield return ScenarioStep.Ticks(8);
+        }
+
+        /// <summary>
+        /// One real click on a button of view C: it is visible and enabled, the click point lies inside it, the engine's hit test returns the
+        /// button itself, <paramref name="effect"/> (null = fine, else what was found; read right after the click, before the harness
+        /// closes inquiries) holds, the log (from an offset taken just before the click) has every needle, and after a few ticks
+        /// <paramref name="settled"/> holds (visibility that follows the binding).
+        /// </summary>
+        private static IEnumerable<ScenarioStep> ClickInDetail(DetailRun r, string element, Widget button, Func<string> effect, Func<string> settled,
+            params string[] logNeedles)
+        {
+            string id = r.Id(element);
+            bool usable = button != null && button.IsRecursivelyVisible() && button.IsEnabled && Width(button) > 0f && Height(button) > 0f;
+            r.Ctx.Check(id + ".usable", usable, "the button exists, is visible, enabled and sized",
+                button == null ? "missing" : "visible " + button.IsRecursivelyVisible() + ", enabled " + button.IsEnabled + ", size " + Width(button) + "x" + Height(button));
+            if (!usable)
+            {
+                yield break;
+            }
+
+            r.LastLogStart = SuiteLogLength();
+            UiClickResult click = UiClick.Click(button);
+            r.InquirySeen |= InformationManager.IsAnyInquiryActive();
+            string problem = effect == null ? null : effect();
+            string log = ReadSuiteLog(r.LastLogStart);
+            r.Ctx.Check(id + ".points-inside", click.PointInsideTarget, "the click point lies inside the button", click.Describe());
+            r.Ctx.Check(id + ".hit", click.HitTarget && click.Clicked, "the button itself takes the click (no child or sibling steals it)",
+                click.Describe() + " (button " + UiClick.Describe(button) + ")");
+            if (effect != null)
+            {
+                r.Ctx.Check(id + ".effect", problem == null, "the click has its effect", problem ?? "ok");
+            }
+
+            string missing = string.Empty;
+            foreach (string needle in logNeedles)
+            {
+                if (!log.Contains(needle))
+                {
+                    missing += (missing.Length > 0 ? " | " : string.Empty) + needle;
+                }
+            }
+
+            r.Ctx.Check(id + ".logged", missing.Length == 0, "the log has " + string.Join(" | ", logNeedles),
+                missing.Length == 0 ? "ok" : (log.Length == 0 ? "log empty or unreadable; missing: " : "missing: ") + missing);
+            yield return ScenarioStep.Ticks(3);
+            if (settled != null)
+            {
+                string late = settled();
+                r.Ctx.Check(id + ".settled", late == null, "the view follows the change", late ?? "ok");
+            }
+        }
+
+        /// <summary>An automation toggle: the first click flips the level and logs before -> after, the second one restores it.</summary>
+        private static IEnumerable<ScenarioStep> CheckToggle(DetailRun r, CompanionSuiteBehavior behavior, string element, string buttonId, string logName,
+            Func<CompanionProfile, AutomationLevel> read)
+        {
+            AutomationLevel start = read(behavior.GetProfile(r.Hero));
+            AutomationLevel level = start;
+            for (int click = 1; click <= 2; click++)
+            {
+                AutomationLevel previous = level;
+                level = previous == AutomationLevel.Auto ? AutomationLevel.Off : AutomationLevel.Auto;
+                AutomationLevel expected = level;
+                foreach (ScenarioStep step in ClickInDetail(r, element + ".click" + click, r.Find(buttonId),
+                    () => read(behavior.GetProfile(r.Hero)) == expected ? null : "level " + read(behavior.GetProfile(r.Hero)),
+                    null,
+                    "UI click: hero detail " + logName + " " + r.Name,
+                    "UI result: hero detail " + logName + " " + r.Name + ": " + previous + " -> " + expected))
+                {
+                    yield return step;
+                }
+            }
+
+            AutomationLevel end = read(behavior.GetProfile(r.Hero));
+            r.Ctx.Check(r.Id(element + ".restored"), end == start, "the second click restores " + start, "level " + end);
+        }
+
+        /// <summary>Null when the armed block (warning, preview, Confirm and Cancel) is shown or hidden as expected, else what was seen.</summary>
+        private static string ArmedBlockProblem(DetailRun r, bool armed)
+        {
+            Widget block = r.Find("DetailDevelopArmed");
+            Widget develop = r.Find("DetailDevelopButton");
+            bool blockShown = block != null && block.IsRecursivelyVisible();
+            bool developShown = develop != null && develop.IsRecursivelyVisible();
+            return blockShown == armed && developShown == !armed
+                ? null : "armed block visible " + blockShown + ", Develop now visible " + developShown + " (expected " + armed + " / " + !armed + ")";
+        }
+
+        /// <summary>Everything development can change on a hero, as one string: free points, spent focus and attributes, perks.</summary>
+        private static string DevelopState(Hero hero)
+        {
+            int focus = 0;
+            foreach (SkillObject skill in Skills.All)
+            {
+                focus += hero.HeroDeveloper.GetFocus(skill);
+            }
+
+            int attributes = 0;
+            foreach (CharacterAttribute attribute in Attributes.All)
+            {
+                attributes += hero.GetAttributeValue(attribute);
+            }
+
+            int perks = 0;
+            foreach (PerkObject perk in PerkObject.All)
+            {
+                if (hero.GetPerkValue(perk))
+                {
+                    perks++;
+                }
+            }
+
+            return "unspent " + hero.HeroDeveloper.UnspentFocusPoints + "/" + hero.HeroDeveloper.UnspentAttributePoints
+                + ", focus " + focus + ", attributes " + attributes + ", perks " + perks;
         }
 
         /// <summary>Scrolls the tile into the visible scroll area when it is not, then asserts it is inside.</summary>
