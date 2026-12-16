@@ -43,6 +43,9 @@ namespace CompanionSuite.Integration
         /// <summary>Governor visit only: displaced items the town could not pay for, handed to the player's inventory (units).</summary>
         public int ItemsMovedToInventory { get; internal set; }
 
+        /// <summary>True when the visit hit an error after it had started (gold may already have moved; see <see cref="NetCost"/>).</summary>
+        public bool Failed { get; internal set; }
+
         /// <summary>Why execution stopped early (e.g. the player could not fund a step); null if every planned step ran.</summary>
         public string StopReason { get; internal set; }
 

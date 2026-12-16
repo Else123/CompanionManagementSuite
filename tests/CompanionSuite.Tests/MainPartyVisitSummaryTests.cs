@@ -95,6 +95,53 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void MovedItemsAloneFormALine()
+        {
+            var hero = Hero("Ana");
+            hero.ItemsMovedToInventory = 2;
+            MainPartyVisitLine line = MainPartyVisitSummary.Build(Visit(hero));
+
+            Assert.Equal(MainPartyLineKind.EventsOnly, line.Kind);
+            Assert.Equal(2, line.MovedToInventory);
+            Assert.Equal(0, line.ErrorNetCost);
+        }
+
+        [Fact]
+        public void ErrorWithGoldBookedAloneFormsALineWithTheRealCost()
+        {
+            var hero = Hero("Ana", 350);
+            hero.ShoppingError = true;
+            MainPartyVisitLine line = MainPartyVisitSummary.Build(Visit(hero));
+
+            Assert.Equal(MainPartyLineKind.EventsOnly, line.Kind);
+            Assert.Equal(350, line.ErrorNetCost);
+            Assert.Equal(350, line.NetCost);
+        }
+
+        [Fact]
+        public void ErrorWithoutGoldMovedGivesNoLine()
+        {
+            var hero = Hero("Ana", 0);
+            hero.ShoppingError = true;
+            Assert.Equal(MainPartyLineKind.None, MainPartyVisitSummary.Build(Visit(hero)).Kind);
+        }
+
+        [Fact]
+        public void EventsAreAppendedToAShoppedLineNotASecondLine()
+        {
+            var failed = Hero("Bor", 200);
+            failed.ShoppingError = true;
+            var mover = Hero("Cid");
+            mover.ItemsMovedToInventory = 1;
+            MainPartyVisitLine line = MainPartyVisitSummary.Build(Visit(Hero("Ana", 500, 0, "Boots"), failed, mover));
+
+            Assert.Equal(MainPartyLineKind.Shopped, line.Kind);
+            Assert.Equal(700, line.NetCost);
+            Assert.Equal(1, line.MovedToInventory);
+            Assert.Equal(200, line.ErrorNetCost);
+        }
+
+        [Fact]
         public void HeroWithoutBoughtOrSoldOrSlotsIsNotChanged()
         {
             var hero = Hero("Ana");

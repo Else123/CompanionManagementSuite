@@ -580,6 +580,9 @@ line per town visit, inventory first, purchases straight onto the hero, no coupl
 - **Output:** at most one chat line per visit for all companions, naming the buyers, their items and the net gold, with the
   inventory changes appended; nothing when nothing changed, and no line when the reserve stops a purchase (log only, else
   every town in the early game would repeat it). "Show allowance messages" mutes it. No popup.
+  Replaced items the town could not pay for (they went to the inventory) and a shopping error that booked gold are appended to that
+  one line, or form it alone when nothing else changed. A visit in which no companion takes part writes no decision, only a deduped
+  `skip town-visit main party: no companion takes part`.
 - **View C:** a row in the equipment section for main-party companions (hidden for everyone else and while the allowance is off):
   self-shopping toggle, weekly amount with minus/plus (steps of 500), saved balance, and a note when Auto-equip is off or
   the reserve currently blocks buying. Switching on without an account opens one with the default amount. An unlimited

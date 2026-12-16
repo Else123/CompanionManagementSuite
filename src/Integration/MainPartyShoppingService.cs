@@ -127,6 +127,8 @@ namespace CompanionSuite.Integration
                     entry.BoughtNames.AddRange(result.BoughtNames);
                     entry.SoldItemIds.AddRange(result.SoldItemIds);
                     entry.NetCost = result.NetCost;
+                    entry.ItemsMovedToInventory = result.ItemsMovedToInventory;
+                    entry.ShoppingError = result.Failed;
                 }
                 catch (Exception ex)
                 {
@@ -202,6 +204,12 @@ namespace CompanionSuite.Integration
 
         private static void LogVisit(MainPartyVisitResult visit, int takingPart)
         {
+            if (takingPart == 0)
+            {
+                SuiteLog.Skip("town-visit", "main party", "no companion takes part");
+                return;
+            }
+
             int bought = visit.TotalBought;
             int slots = visit.TotalInventorySlots;
             if (bought > 0 || slots > 0)

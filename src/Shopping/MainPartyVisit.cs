@@ -34,6 +34,12 @@ namespace CompanionSuite.Shopping
         /// <summary>Gold the player's purse lost for this hero (negative = net gain from resale).</summary>
         public int NetCost { get; set; }
 
+        /// <summary>Replaced items the town could not pay for, handed to the party inventory (units).</summary>
+        public int ItemsMovedToInventory { get; set; }
+
+        /// <summary>True when the shopping step hit an error after it had started (the net cost is what was really paid).</summary>
+        public bool ShoppingError { get; set; }
+
         /// <summary>Stable reason why the hero did not shop (or did not take part); null when the shopping step ran.</summary>
         public string SkipReason { get; set; }
 
@@ -42,7 +48,11 @@ namespace CompanionSuite.Shopping
 
         public bool Changed
         {
-            get { return BoughtItemIds.Count > 0 || SoldItemIds.Count > 0 || InventorySlots > 0; }
+            get
+            {
+                return BoughtItemIds.Count > 0 || SoldItemIds.Count > 0 || InventorySlots > 0
+                    || ItemsMovedToInventory > 0 || (ShoppingError && NetCost != 0);
+            }
         }
     }
 
@@ -77,6 +87,11 @@ namespace CompanionSuite.Shopping
             get { return Heroes.Sum(h => h.InventorySlots); }
         }
 
+        public int TotalMovedToInventory
+        {
+            get { return Heroes.Sum(h => h.ItemsMovedToInventory); }
+        }
+
         public int TotalBought
         {
             get { return Heroes.Sum(h => h.BoughtItemIds.Count); }
@@ -94,6 +109,9 @@ namespace CompanionSuite.Shopping
 
         /// <summary>Only inventory changes.</summary>
         InventoryOnly = 2,
+
+        /// <summary>Nobody bought or changed slots, but items went to the inventory or an error booked gold.</summary>
+        EventsOnly = 3,
     }
 
     /// <summary>The data of the visit's one chat line, without any localized text.</summary>
@@ -106,6 +124,12 @@ namespace CompanionSuite.Shopping
 
         /// <summary>"Ana (Fine Helmet, Boots), Bor (Sword)" - heroes that bought, with what they bought.</summary>
         public string Shoppers { get; set; } = string.Empty;
+
+        /// <summary>Replaced items the town could not pay for that went to the party inventory (units, 0 = none).</summary>
+        public int MovedToInventory { get; set; }
+
+        /// <summary>Net gold booked by shopping steps that ended in an error (0 = no such error to report).</summary>
+        public int ErrorNetCost { get; set; }
 
         /// <summary>Heroes that changed slots from the inventory with their slot count (always &gt; 0).</summary>
         public List<KeyValuePair<string, int>> InventoryEntries { get; } = new List<KeyValuePair<string, int>>();
@@ -139,9 +163,14 @@ namespace CompanionSuite.Shopping
 
             line.Shoppers = string.Join(", ", shoppers);
             line.NetCost = visit.NetCost;
+            line.MovedToInventory = visit.TotalMovedToInventory;
+            line.ErrorNetCost = visit.Heroes.Where(h => h.ShoppingError).Sum(h => h.NetCost);
+            bool events = line.MovedToInventory > 0 || line.ErrorNetCost != 0;
             line.Kind = shoppers.Count > 0
                 ? MainPartyLineKind.Shopped
-                : line.InventoryEntries.Count > 0 ? MainPartyLineKind.InventoryOnly : MainPartyLineKind.None;
+                : line.InventoryEntries.Count > 0
+                    ? MainPartyLineKind.InventoryOnly
+                    : events ? MainPartyLineKind.EventsOnly : MainPartyLineKind.None;
             return line;
         }
     }

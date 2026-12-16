@@ -163,6 +163,9 @@
     <string id="CMS_Shopping_VisitCost" text="Companion Suite: Gefährten haben in {TOWN} für netto {COST} Gold eingekauft: {LIST}." />
     <string id="CMS_Shopping_VisitEven" text="Companion Suite: Gefährten haben in {TOWN} ohne Nettokosten eingekauft: {LIST}." />
     <string id="CMS_Shopping_VisitGain" text="Companion Suite: Gefährten haben in {TOWN} eingekauft und {GAIN} Gold im Plus abgeschlossen: {LIST}." />
+    <string id="CMS_Shopping_VisitPrefix" text="Companion Suite:" />
+    <string id="CMS_Shopping_VisitMoved" text="{COUNT} ersetzte(r) Gegenstand/Gegenstände konnte(n) nicht verkauft werden und landete(n) in deinem Inventar." />
+    <string id="CMS_Shopping_VisitError" text="Ein Fehler hat das Einkaufen unterbrochen; {COST} Gold netto wurden dem Budget abgezogen." />
     <string id="CMS_Shopping_VisitFromInventory" text="Aus deinem Inventar: {LIST}." />
     <string id="CMS_Shopping_VisitInventoryOnly" text="Companion Suite: Gefährten haben sich in {TOWN} aus deinem Inventar besser ausgerüstet: {LIST}." />
     <string id="CMS_Shopping_McmMaxShare" text="Höchstanteil pro Gegenstand" />
@@ -307,7 +310,7 @@
     <string id="CMS_Detail_ShopNoAllowance" text="Noch kein Budget" />
     <string id="CMS_Detail_ShopUnlimited" text="Budget: unbegrenzt" />
     <string id="CMS_Detail_ShopAmount" text="{WEEKLY} Gold pro Woche, {SAVED} zurückgelegt" />
-    <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Die eigene Ausrüstung bezahlst du aus deiner Börse, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
+    <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Was sie kaufen, bezahlst du aus deiner Börse, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
     <string id="CMS_Detail_ShopStepHint" text="Ändert das Wochenbudget in Schritten von {STEP} Gold; es wird an jedem Budgettag zurückgelegt. Minus bei unbegrenztem Budget schaltet unbegrenzt aus." />
     <string id="CMS_Detail_ShopNoteAutoEquip" text="Auto-Ausrüstung ist aus, deshalb kauft dieser Held nicht ein." />
     <string id="CMS_Detail_ShopNoteReserve" text="Es wird nichts gekauft, solange dein Gold bei oder unter der Reserve von {RESERVE} liegt." />

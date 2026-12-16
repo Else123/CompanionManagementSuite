@@ -67,15 +67,31 @@ namespace CompanionSuite.Integration
             }
             finally
             {
-                // A displaced item the town could not pay for must not stay in the scratch roster, whatever happened.
+                ReleaseTransitGuarded(result);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Releases the visit scratch roster in a <c>finally</c>: a fault here is logged and counted and must never replace the
+        /// shopping result (or the exception in flight). Whatever could not move stays in the scratch roster instead of vanishing.
+        /// </summary>
+        private static void ReleaseTransitGuarded(ShoppingResult result)
+        {
+            try
+            {
                 int moved = MarketGateway.ReleaseTransit();
                 if (result != null)
                 {
                     result.ItemsMovedToInventory = moved;
                 }
             }
-
-            return result;
+            catch (Exception ex)
+            {
+                SuiteLog.Error("release visit transit", ex);
+                SuiteLog.Count("shopping", ProofOutcome.Failed);
+            }
         }
 
         /// <summary>
@@ -94,11 +110,7 @@ namespace CompanionSuite.Integration
             finally
             {
                 // A displaced item the town could not pay for goes to the party inventory, whatever happened.
-                int moved = MarketGateway.ReleaseTransit();
-                if (result != null)
-                {
-                    result.ItemsMovedToInventory = moved;
-                }
+                ReleaseTransitGuarded(result);
             }
 
             return result;
@@ -229,6 +241,7 @@ namespace CompanionSuite.Integration
                 catch (Exception ex)
                 {
                     failed = true;
+                    result.Failed = true;
                     SuiteLog.Error("shopping " + leader.Name, ex);
                     SuiteLog.Count("shopping", ProofOutcome.Failed);
                     result.StopReason = "error: " + ex.GetType().Name;
