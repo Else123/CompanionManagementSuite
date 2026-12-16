@@ -205,6 +205,20 @@ facets default to `Suggest`.
   - **Cap:** each setter calls `CanAssignMoreRoleToHero`, which counts the hero's current roles against
     `Campaign.Current.Models.ClanMemberPartyRoleModel.MaximumPartyRoleAssignmentCount`. Over the cap,
     vanilla silently drops one of the hero's existing roles - so the advisor enforces the cap itself.
+- **Automatic daily pass (T-0670):** only while the player leads the main party; candidates are main-party
+  companions whose party-role automation is Auto. `PartyRolePlanner.Plan` decides per role: set by hand
+  (ledger Manual, or a holder the automation did not put there) = left alone; the player still gains XP in
+  the role's skill (`CharacterDevelopmentModel.CalculateLearningRate(Hero.CharacterAttributes, focus, skill value, skill)`
+  of `Campaign.Current.Models`, `PlayerRoleXp.CanGainXp`) = kept for him, an automation-owned companion holder
+  is released (`SetHeroPartyRole(null, role)`); otherwise best skill, then perk count (`PerkObject.All`,
+  `perk.Skill`, `Hero.GetPerkValue`). The explicit "assign roles" command plans over everyone without the XP
+  rule and records nothing in the ledger (its roles count as set by hand).
+- **Ledger:** one string, SyncData key `CompanionManagementSuite_PartyRoleLedger` (`PartyRoleLedger.Serialize`),
+  no saveable type. Empty on load = seeded once from the live holders that are Auto heroes; afterwards every
+  pass reconciles it first (a role changed by hand turns Manual and is logged).
+- **Proof log:** one line per role, only when its decision changed (`party-role <Role>: ...`, see `PartyRoleLogLine`).
+- **Hero detail:** four per-role lines from `PartyRoleService.PreviewPlan()` (copy of the ledger, nothing stored)
+  and one reason line for the shown hero from `PartyJobStatus.Evaluate`.
 - Sergeant/formation captain: **battle-time** concept (Mission/Formation), not the same persistent
   campaign role -> separate anchor, later, low confidence.
 

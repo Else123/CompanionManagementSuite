@@ -190,6 +190,12 @@ namespace CompanionSuite.PartyRoles
                 }
             }
 
+            var candidateIds = new HashSet<string>();
+            foreach (RoleCandidate c in candidates)
+            {
+                candidateIds.Add(c.HeroId);
+            }
+
             var kind = new Dictionary<PartySupportRole, RolePlanAction>();
             var release = new Dictionary<PartySupportRole, bool>();
             var locked = new HashSet<PartySupportRole>();
@@ -197,7 +203,9 @@ namespace CompanionSuite.PartyRoles
             foreach (PartySupportRole role in AllRoles)
             {
                 string live = HolderOf(liveHolders, role);
-                bool owned = ledger.IsAutomationOwned(role, live);
+                // A holder who is no longer an Auto candidate (switched to Off/Suggest) is left alone; the
+                // ledger keeps its record, so he is automation-owned again when switched back to Auto.
+                bool owned = ledger.IsAutomationOwned(role, live) && candidateIds.Contains(live);
                 PlayerRoleInfo info = PlayerOf(player, role);
 
                 if (ledger.IsManual(role) || (live != null && !owned))

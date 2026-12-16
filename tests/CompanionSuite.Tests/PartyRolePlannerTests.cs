@@ -348,5 +348,32 @@ namespace CompanionSuite.Tests
             Assert.False(PlayerRoleXp.CanGainXp(0, 10));
             Assert.False(PlayerRoleXp.CanGainXp(-1, 10));
         }
+
+        [Fact]
+        public void Holder_NoLongerCandidate_IsLeftAlone_ButRecordKept()
+        {
+            var ledger = new PartyRoleLedger();
+            ledger.RecordAssigned(PartySupportRole.Scout, "hur");
+            var live = Live((PartySupportRole.Scout, "hur"));
+
+            // hur is no longer an Auto candidate (only viria is): his role is not touched even though the player gains XP.
+            var plan = Plan(new List<RoleCandidate> { Viria() }, live, ledger, Player((PartySupportRole.Scout, 5, true)));
+            Assert.Equal(RolePlanAction.LeftAlone, plan.For(PartySupportRole.Scout).Action);
+            Assert.False(plan.For(PartySupportRole.Scout).Release);
+            Assert.Equal("hur", ledger.RecordedHolder(PartySupportRole.Scout));
+
+            // Switched back to Auto: automation-owned again, released because the player gains XP.
+            var back = Plan(new List<RoleCandidate> { Hur(), Viria() }, live, ledger, Player((PartySupportRole.Scout, 5, true)));
+            Assert.Equal(RolePlanAction.KeptForPlayer, back.For(PartySupportRole.Scout).Action);
+            Assert.True(back.For(PartySupportRole.Scout).Release);
+        }
+
+        [Fact]
+        public void Status_SuggestIsAutomationOff()
+        {
+            PartyRolePlan plan = Plan(new List<RoleCandidate> { Hur() }, Live(), new PartyRoleLedger(), Player());
+
+            Assert.Equal(PartyJobState.AutomationOff, Status(plan, "hur", level: AutomationLevel.Suggest).State);
+        }
     }
 }

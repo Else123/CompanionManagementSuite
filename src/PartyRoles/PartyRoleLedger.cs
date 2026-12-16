@@ -32,6 +32,12 @@ namespace CompanionSuite.PartyRoles
                 && hero == liveHolderId;
         }
 
+        /// <summary>The hero id the automation recorded for the role; null when Manual or no record.</summary>
+        public string RecordedHolder(PartySupportRole role)
+        {
+            return _records.TryGetValue(role, out string hero) ? hero : null;
+        }
+
         public void RecordAssigned(PartySupportRole role, string heroId)
         {
             if (heroId == null)
@@ -49,10 +55,13 @@ namespace CompanionSuite.PartyRoles
         }
 
         /// <summary>
-        /// Marks every automation-recorded role whose live holder differs (including nobody) as Manual.
-        /// Missing keys in <paramref name="liveHolders"/> mean "nobody". Returns the roles turned Manual.
+        /// Marks every automation-recorded role whose live holder differs (including nobody) as Manual,
+        /// unless the recorded hero is gone (not in the main party any more, or dead): then the record is
+        /// dropped and the role is free for the automation again. Missing keys in <paramref name="liveHolders"/>
+        /// mean "nobody". Returns the roles turned Manual.
         /// </summary>
-        public IReadOnlyList<PartySupportRole> Reconcile(IReadOnlyDictionary<PartySupportRole, string> liveHolders)
+        /// <param name="isInMainPartyAndAlive">Whether a hero id is still a living main-party member; null = everybody is.</param>
+        public IReadOnlyList<PartySupportRole> Reconcile(IReadOnlyDictionary<PartySupportRole, string> liveHolders, Func<string, bool> isInMainPartyAndAlive = null)
         {
             var changed = new List<PartySupportRole>();
             foreach (PartySupportRole role in AllRoles)
@@ -70,8 +79,15 @@ namespace CompanionSuite.PartyRoles
 
                 if (live != recorded)
                 {
-                    _records[role] = null;
-                    changed.Add(role);
+                    if (isInMainPartyAndAlive != null && !isInMainPartyAndAlive(recorded))
+                    {
+                        _records.Remove(role);
+                    }
+                    else
+                    {
+                        _records[role] = null;
+                        changed.Add(role);
+                    }
                 }
             }
 

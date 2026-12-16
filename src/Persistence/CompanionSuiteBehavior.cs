@@ -27,6 +27,13 @@ namespace CompanionSuite.Persistence
 
         // Plain string key in the behavior's own save data (no saveable type, no field id): see SyncData.
         private const string PlayerArmorKey = "CompanionManagementSuite_PlayerArmorLocks";
+        private const string PartyRoleLedgerKey = "CompanionManagementSuite_PartyRoleLedger";
+
+        /// <summary>
+        /// The party-role ledger as stored (see <c>PartyRoleLedger.Serialize</c>); null or empty = a save that never
+        /// had one (the next automatic pass seeds it from the live holders). Written by <c>PartyRoleService</c>.
+        /// </summary>
+        public string PartyRoleLedgerText { get; set; }
 
         /// <summary>
         /// Per-slot hand locks of the player's automatic armor (T-0630). Release API for the Alt+A window:
@@ -75,6 +82,14 @@ namespace CompanionSuite.Persistence
             if (!saving)
             {
                 PlayerArmor = PlayerArmorLocks.Parse(armorLocks);
+            }
+
+            // Additive and string-only, like the armor locks above: an old save has no key and reads as null.
+            string roleLedger = saving ? (PartyRoleLedgerText ?? string.Empty) : null;
+            dataStore.SyncData(PartyRoleLedgerKey, ref roleLedger);
+            if (!saving)
+            {
+                PartyRoleLedgerText = roleLedger;
             }
 
             SuiteLog.Line(saving

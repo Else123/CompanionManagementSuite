@@ -4,6 +4,7 @@ using System.Linq;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
+using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ViewModelCollection;
@@ -33,6 +34,8 @@ namespace CompanionSuite.UI.Gauntlet
         private string _roleText = string.Empty;
         private string _suggestionText = string.Empty;
         private string _partyJobText = string.Empty;
+        private string _partyRoleLinesText = string.Empty;
+        private string _partyReasonText = string.Empty;
         private string _resultText = string.Empty;
         private string _autoEquipText = string.Empty;
         private string _equipNote = string.Empty;
@@ -125,6 +128,9 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string RoleText { get { return _roleText; } private set { SetText(ref _roleText, value, "RoleText"); } }
         [DataSourceProperty] public string SuggestionText { get { return _suggestionText; } private set { SetText(ref _suggestionText, value, "SuggestionText"); } }
         [DataSourceProperty] public string PartyJobText { get { return _partyJobText; } private set { SetText(ref _partyJobText, value, "PartyJobText"); } }
+        [DataSourceProperty] public string PartyRoleLinesText { get { return _partyRoleLinesText; } private set { SetText(ref _partyRoleLinesText, value, "PartyRoleLinesText"); } }
+        [DataSourceProperty] public string PartyReasonText { get { return _partyReasonText; } private set { SetText(ref _partyReasonText, value, "PartyReasonText"); } }
+        [DataSourceProperty] public bool HasPartyReason { get { return _partyReasonText.Length > 0; } }
         [DataSourceProperty] public string ResultText { get { return _resultText; } private set { SetText(ref _resultText, value, "ResultText"); } }
         [DataSourceProperty] public string AutoEquipText { get { return _autoEquipText; } private set { SetText(ref _autoEquipText, value, "AutoEquipText"); } }
         [DataSourceProperty] public string EquipNote { get { return _equipNote; } private set { SetText(ref _equipNote, value, "EquipNote"); } }
@@ -194,6 +200,10 @@ namespace CompanionSuite.UI.Gauntlet
                 else if (name == "ResultText")
                 {
                     OnPropertyChanged("HasResult");
+                }
+                else if (name == "PartyReasonText")
+                {
+                    OnPropertyChanged("HasPartyReason");
                 }
             }
         }
@@ -352,7 +362,92 @@ namespace CompanionSuite.UI.Gauntlet
                     ? new TextObject("{=CMS_Detail_PartyAutoSuggest}Party-role automation: Suggest").ToString()
                     : new TextObject("{=CMS_Detail_PartyAutoOff}Party-role automation: Off").ToString();
 
+            BuildPartyTexts(profile, jobs);
+
             CanMuster = SuiteServices.MusterService != null && SuiteServices.MusterService.IsEligible(_hero);
+        }
+
+        /// <summary>The four per-role lines (what the automation would do now) and why this hero has or lacks a role.</summary>
+        private void BuildPartyTexts(CompanionProfile profile, List<PartySupportRole> jobs)
+        {
+            try
+            {
+                PartyRolePreview preview = SuiteServices.RoleService != null ? SuiteServices.RoleService.PreviewPlan() : null;
+                var lines = new List<string>();
+                if (preview != null)
+                {
+                    foreach (RolePlanEntry entry in preview.Plan.Entries)
+                    {
+                        lines.Add(PartyRoleLine(entry, preview));
+                    }
+                }
+
+                PartyRoleLinesText = string.Join("\n", lines.ToArray());
+                PartyReasonText = PartyReason(
+                    PartyJobStatus.Evaluate(preview != null ? preview.Plan : null, _hero.StringId, HeroEligibility.IsInMainParty(_hero), profile.PartyRoleAutomation, jobs),
+                    preview);
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("hero detail party texts", ex);
+                PartyRoleLinesText = string.Empty;
+                PartyReasonText = string.Empty;
+            }
+        }
+
+        private static string PartyRoleLine(RolePlanEntry entry, PartyRolePreview preview)
+        {
+            string role = RosterItemVM.JobLabel(entry.Role);
+            switch (entry.Action)
+            {
+                case RolePlanAction.KeptForPlayer:
+                    return new TextObject("{=CMS_Detail_PartyLineKept}{ROLE}: kept for you (you still gain XP)")
+                        .SetTextVariable("ROLE", role).ToString();
+                case RolePlanAction.Assign:
+                case RolePlanAction.Keep:
+                    return new TextObject("{=CMS_Detail_PartyLineHolder}{ROLE}: {HOLDER} (you gain no XP here)")
+                        .SetTextVariable("ROLE", role).SetTextVariable("HOLDER", preview.NameOf(entry.HeroId)).ToString();
+                case RolePlanAction.LeftAlone:
+                    return entry.LiveHolderId != null
+                        ? new TextObject("{=CMS_Detail_PartyLineByYou}{ROLE}: {HOLDER} (set by you)")
+                            .SetTextVariable("ROLE", role).SetTextVariable("HOLDER", preview.NameOf(entry.LiveHolderId)).ToString()
+                        : new TextObject("{=CMS_Detail_PartyLineByYouNobody}{ROLE}: nobody (set by you)")
+                            .SetTextVariable("ROLE", role).ToString();
+                default:
+                    return new TextObject("{=CMS_Detail_PartyLineNone}{ROLE}: nobody qualified")
+                        .SetTextVariable("ROLE", role).ToString();
+            }
+        }
+
+        private static string PartyReason(PartyJobInfo info, PartyRolePreview preview)
+        {
+            string role = info.Role.HasValue ? RosterItemVM.JobLabel(info.Role.Value) : string.Empty;
+            string other = preview != null ? preview.NameOf(info.OtherHeroId) : info.OtherHeroId;
+            switch (info.State)
+            {
+                case PartyJobState.NotInParty:
+                    return new TextObject("{=CMS_Detail_PartyWhyNotInParty}Not travelling with your party, so no party role.").ToString();
+                case PartyJobState.AutomationOff:
+                    return new TextObject("{=CMS_Detail_PartyWhyOff}Party-role automation is not on Auto: this hero's party roles are left to you.").ToString();
+                case PartyJobState.AtRoleCap:
+                    return new TextObject("{=CMS_Detail_PartyWhyCap}{ROLE}: {OTHER} - this hero already holds {CAP} roles: {ROLES}")
+                        .SetTextVariable("ROLE", role).SetTextVariable("OTHER", other)
+                        .SetTextVariable("CAP", preview != null ? preview.RoleCap : info.HeldRoles.Count)
+                        .SetTextVariable("ROLES", string.Join(", ", info.HeldRoles.Select(RosterItemVM.JobLabel).ToArray())).ToString();
+                case PartyJobState.KeptForPlayer:
+                    return new TextObject("{=CMS_Detail_PartyWhyKept}{ROLE} stays with you: you still gain XP from it")
+                        .SetTextVariable("ROLE", role).ToString();
+                case PartyJobState.OthersBetter:
+                    return new TextObject("{=CMS_Detail_PartyWhyOthers}{ROLE}: {OTHER} fits better")
+                        .SetTextVariable("ROLE", role).SetTextVariable("OTHER", other).ToString();
+                case PartyJobState.AllTaken:
+                    return new TextObject("{=CMS_Detail_PartyWhyTaken}{ROLE} is already taken (set by you, or held by a hero without automation).")
+                        .SetTextVariable("ROLE", role).ToString();
+                case PartyJobState.NoSkill:
+                    return new TextObject("{=CMS_Detail_PartyWhyNoSkill}This hero has no skill for any party role.").ToString();
+                default:
+                    return string.Empty;
+            }
         }
 
         /// <summary>No hero or no behavior: show nothing stale and keep the irreversible step unreachable.</summary>
@@ -362,6 +457,8 @@ namespace CompanionSuite.UI.Gauntlet
             RoleText = string.Empty;
             SuggestionText = string.Empty;
             PartyJobText = string.Empty;
+            PartyRoleLinesText = string.Empty;
+            PartyReasonText = string.Empty;
             ResultText = string.Empty;
             AutoEquipText = string.Empty;
             EquipNote = string.Empty;

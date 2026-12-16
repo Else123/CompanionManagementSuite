@@ -287,6 +287,8 @@
                                   </Children>
                                 </ButtonWidget>
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PartyAutoHintText" />
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="8" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PartyRoleLinesText" />
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@HasPartyReason" Text="@PartyReasonText" />
 
                               </Children>
                             </ListPanel>

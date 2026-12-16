@@ -75,7 +75,7 @@ namespace CompanionSuite.PartyRoles
                 return new PartyJobInfo(PartyJobState.NotInParty, null, null);
             }
 
-            if (level == AutomationLevel.Off)
+            if (level != AutomationLevel.Auto)
             {
                 return new PartyJobInfo(PartyJobState.AutomationOff, null, null);
             }

@@ -115,5 +115,49 @@ namespace CompanionSuite.Tests
             Assert.False(ledger.IsAutomationOwned(PartySupportRole.Engineer, "player"));
             Assert.False(ledger.IsManual(PartySupportRole.Engineer));
         }
+
+        [Fact]
+        public void RecordedHolder_ReturnsAssignedHero_NullWhenManualOrUnknown()
+        {
+            var ledger = new PartyRoleLedger();
+            ledger.RecordAssigned(PartySupportRole.Scout, "hur");
+            ledger.RecordAssigned(PartySupportRole.Surgeon, "viria");
+            ledger.Reconcile(Live((PartySupportRole.Scout, "hur")));
+
+            Assert.Equal("hur", ledger.RecordedHolder(PartySupportRole.Scout));
+            Assert.Null(ledger.RecordedHolder(PartySupportRole.Surgeon));
+            Assert.Null(ledger.RecordedHolder(PartySupportRole.Engineer));
+        }
+
+        [Fact]
+        public void Reconcile_RecordedHeroGone_ReleasesInsteadOfManual()
+        {
+            var ledger = new PartyRoleLedger();
+            ledger.RecordAssigned(PartySupportRole.Scout, "hur");
+            ledger.RecordAssigned(PartySupportRole.Engineer, "viria");
+            ledger.RecordAssigned(PartySupportRole.Surgeon, "naselos");
+
+            // hur left the party (role now empty), viria is gone and somebody else holds her role, naselos is still here and was replaced.
+            var changed = ledger.Reconcile(
+                Live((PartySupportRole.Engineer, "player"), (PartySupportRole.Surgeon, "player")),
+                id => id == "naselos");
+
+            Assert.Equal(new[] { PartySupportRole.Surgeon }, changed);
+            Assert.False(ledger.IsManual(PartySupportRole.Scout));
+            Assert.Null(ledger.RecordedHolder(PartySupportRole.Scout));
+            Assert.False(ledger.IsManual(PartySupportRole.Engineer));
+            Assert.True(ledger.IsManual(PartySupportRole.Surgeon));
+            Assert.Equal("v1:Surgeon=@manual", ledger.Serialize());
+        }
+
+        [Fact]
+        public void Reconcile_RecordedHeroStillPresent_NoAssignee_IsManual()
+        {
+            var ledger = new PartyRoleLedger();
+            ledger.RecordAssigned(PartySupportRole.Scout, "hur");
+
+            Assert.Equal(new[] { PartySupportRole.Scout }, ledger.Reconcile(Live(), id => true));
+            Assert.True(ledger.IsManual(PartySupportRole.Scout));
+        }
     }
 }
