@@ -147,6 +147,8 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 item.ApplyLayout(Layout);
             }
+
+            OnPropertyChanged("EmptyTextTop");
         }
 
         [DataSourceProperty]
@@ -312,6 +314,16 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>The tile grid: it has tiles (the player's own counts) and no detail view is covering the grid area.</summary>
+        /// <summary>
+        /// Top margin of the empty text: one tile row (the player tile is the only tile then) plus a small gap, so
+        /// the text sits below the grid at every tile size.
+        /// </summary>
+        [DataSourceProperty]
+        public int EmptyTextTop
+        {
+            get { return Layout.CellHeight + 12; }
+        }
+
         [DataSourceProperty]
         public bool ShowRows
         {
