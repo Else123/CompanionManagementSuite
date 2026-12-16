@@ -70,33 +70,35 @@ namespace CompanionSuite.Integration
 
                     // Cheapest filter first: heroes whose automation is not Auto cost nothing here.
                     CompanionProfile profile = _behavior.GetProfile(hero);
-                    AwayHeroFacts facts = FactsOf(hero);
-                    if (profile.EquipAutomation != AutomationLevel.Auto)
-                    {
-                        // Only heroes this pass would otherwise handle are worth a skip line.
-                        if (AwayEquipEligibility.Classify(facts) != AwayPath.None)
-                        {
-                            SuiteLog.Skip("equip", hero.Name.ToString(), "auto-equip is " + profile.EquipAutomation + ", not Auto");
-                        }
-
-                        continue;
-                    }
-
-                    AwayPath path = AwayEquipEligibility.Classify(facts);
-                    if (path == AwayPath.None)
-                    {
-                        if (facts.InBattleOrSiege && (facts.PartyKind == AwayPartyKind.OwnClanParty
-                            || (facts.PartyKind == AwayPartyKind.None && facts.IsGovernorInPlace)))
-                        {
-                            SuiteLog.Skip("equip", hero.Name.ToString(), "in battle or siege");
-                        }
-
-                        continue;
-                    }
-
                     int changed;
+                    AwayPath path = AwayPath.None;
                     try
                     {
+                        // Facts are read inside the try so one hero's exception cannot abort the pass.
+                        AwayHeroFacts facts = FactsOf(hero);
+                        path = AwayEquipEligibility.Classify(facts);
+                        if (profile.EquipAutomation != AutomationLevel.Auto)
+                        {
+                            // Only heroes this pass would otherwise handle are worth a skip line.
+                            if (path != AwayPath.None)
+                            {
+                                SuiteLog.Skip("equip", hero.Name.ToString(), "auto-equip is " + profile.EquipAutomation + ", not Auto");
+                            }
+
+                            continue;
+                        }
+
+                        if (path == AwayPath.None)
+                        {
+                            if (facts.InBattleOrSiege && (facts.PartyKind == AwayPartyKind.OwnClanParty
+                                || (facts.PartyKind == AwayPartyKind.None && facts.IsGovernorInPlace)))
+                            {
+                                SuiteLog.Skip("equip", hero.Name.ToString(), "in battle or siege");
+                            }
+
+                            continue;
+                        }
+
                         changed = RunPath(hero, profile, path, day, tally, locked);
                     }
                     catch (Exception ex)
@@ -148,7 +150,7 @@ namespace CompanionSuite.Integration
                 if (result == null || !result.Ran)
                 {
                     // No account, siege, switched off ...: skipped, not counted as a checked governor.
-                    SuiteLog.Skip("equip", hero.Name.ToString(), "governor did not shop: " + (result?.SkipReason ?? "error"));
+                    // The shopping service already wrote and counted the skip with its reason.
                     tally.NoteGovernorSkipped();
                     return -1;
                 }

@@ -51,9 +51,9 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
+                    // Away heroes are out of this pass's scope; AwayEquipService owns their skip line.
                     if (!HeroEligibility.IsInMainParty(hero))
                     {
-                        SuiteLog.Skip("equip", hero.Name.ToString(), "not travelling with the party");
                         continue;
                     }
 
@@ -100,9 +100,9 @@ namespace CompanionSuite.Integration
                         continue;
                     }
 
+                    // Away heroes are out of this pass's scope; AwayEquipService owns their skip line.
                     if (!HeroEligibility.IsInMainParty(hero))
                     {
-                        SuiteLog.Skip("equip", hero.Name.ToString(), "not travelling with the party");
                         continue;
                     }
 

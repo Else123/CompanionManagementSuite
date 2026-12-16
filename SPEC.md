@@ -422,7 +422,7 @@ one line per real event, no repeats, no debug noise.
 - **UI lines.** `UI click: <surface> <button>`, `UI window: <surface> opened|closed`, `UI result: <surface> <action>: <result>`.
   Fast edit controls are not written per event: the clan-panel slider logs its net change when the panel closes; the Muster
   troop-row buttons are trace level and the stored plan is logged once on Done. The roster window and role editor click lines
-  (`UI click: roster row <hero> -> role editor`, `UI choice: ...`, `equip now ...`, `develop now ...`) come from the row hotfix
+  (`UI click: roster row <hero> -> role editor`, `UI window: role editor <hero> opened`, `UI click: role editor <hero> -> <choice>`, `UI result: hero <hero> equip now: N slot(s) changed`, `UI result: develop <hero> develop now: N change(s)`) come from the row hotfix
   branch, not from this slice.
 - **Size.** The file is capped at 10 MB. At the cap it is moved to `<name>.prev` (replacing an older one) and a fresh file starts
   with the note `log rolled at the size cap; the earlier part is in <prev>`; if the move fails the note reads `log truncated at

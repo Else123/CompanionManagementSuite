@@ -418,7 +418,9 @@ inventory open; one evening gave 134 passes with 0 changes).
 - **Output**: at most one chat line per in-game day ("Companions re-equipped: Ana (2 slots), Bor (1 slot)",
   `DailyEquipSummary`, keys `CMS_Auto_Daily*`, prefixed "Companion Suite: " like the other chat lines); no popups or inquiries. Log: one line per change starting with
   `equip <hero> | <slot> | old -> new | <trigger>: better for <archetype> (eff, tier)`, plus
-  `equip daily: N hero(es) checked, M slot(s) changed` and `equip summary day D ...`.
+  `equip daily pass: M slot(s) changed [N hero(es) checked]` and the per-feature count line
+  `summary daily equip: changed=N skipped=N failed=N`; a hero skipped for a stable reason writes
+  `skip equip <hero>: <reason>` once, not every day.
 - **Save safety**: no new saved type and no new SyncData key. One new `SaveableField(9)` (`DefaultsApplied`, int)
   on the existing `CompanionProfileData`. Why a marker: "untouched" derived from the levels alone would re-enable
   Auto every day for a hero the player later set to all-Off on purpose. The marker makes the check run exactly once
@@ -505,7 +507,8 @@ working across the clan. Triggered by the same `DailyTickEvent` handler, after t
 - **Output**: no new popups, no new chat strings. The changes of all paths (main party daily pass, away, loot, governor)
   feed the same `DailyEquipSummary`, so a day still shows at most one summary line ("Companions re-equipped: ..."). Log: one
   line per change starting with `equip ` (`equip <hero> | <slot> | old -> new | <away|loot|governor>: ...`), plus one count
-  line per day `equip away: members N checked/M slot(s), leaders ..., governors ... (K not due)`. The governor's own
+  line per pass `equip away pass: T slot(s) changed [members N checked/M slot(s), leaders ..., governors ... (K not due, S skipped); I item(s) moved to your inventory]`
+  (written only on a day with a change; the daily count is in `summary daily equip: ...`; a skipped governor is logged once by the shopping service as `skip shopping <hero>: <reason>`). The governor's own
   purchase chat lines (`PlayerMessages.Leader*`) are suppressed on the governor path.
 - **Save safety**: no new saved type or field. Governor accounts use the existing `AllowanceData` entries.
 - **Release note**: "Companions who are away from your party now keep their gear up to date too: members and leaders

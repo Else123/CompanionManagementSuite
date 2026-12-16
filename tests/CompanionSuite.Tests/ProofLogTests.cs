@@ -412,6 +412,48 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void AwayHero_OneOwnerOfTheSkipKey_WritesOneLineOverSeveralDays()
+        {
+            // After the fix only the away pass skips an away hero (the main-party passes leave the hero out).
+            for (int day = 0; day < 5; day++)
+            {
+                SuiteLog.Skip("equip", "Lyn", "auto-equip is Suggest, not Auto");
+            }
+
+            SuiteLog.FlushSummaries();
+            List<string> lines = Lines();
+            Assert.Single(lines, l => l == "skip equip Lyn: auto-equip is Suggest, not Auto");
+            Assert.Contains("summary daily equip: changed=0 skipped=5 failed=0", lines);
+        }
+
+        [Fact]
+        public void TwoWritersWithAlternatingReasons_RepeatTheLineEveryDay()
+        {
+            // The defect the scope fix removes: two passes sharing one key with different reasons.
+            for (int day = 0; day < 3; day++)
+            {
+                SuiteLog.Skip("equip", "Lyn", "not travelling with the party");
+                SuiteLog.Skip("equip", "Lyn", "auto-equip is Suggest, not Auto");
+            }
+
+            Assert.Equal(6, Lines().Count(l => l.StartsWith("skip equip Lyn:")));
+        }
+
+        [Fact]
+        public void MultiRoleHolder_WithRoleInTheKey_WritesEachRoleLineOnce()
+        {
+            for (int day = 0; day < 4; day++)
+            {
+                SuiteLog.Skip("party-role", "Lyn Scout", "already held (best scout)");
+                SuiteLog.Skip("party-role", "Lyn Surgeon", "already held (best surgeon)");
+            }
+
+            List<string> lines = Lines();
+            Assert.Single(lines, l => l == "skip party-role Lyn Scout: already held (best scout)");
+            Assert.Single(lines, l => l == "skip party-role Lyn Surgeon: already held (best surgeon)");
+        }
+
+        [Fact]
         public void Skip_IsWrittenOnReasonChangeOnly_ButAlwaysCounted()
         {
             SuiteLog.Skip("equip", "Lyn", "not Auto");

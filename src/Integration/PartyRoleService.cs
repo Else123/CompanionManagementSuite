@@ -132,8 +132,10 @@ namespace CompanionSuite.Integration
                         }
                         else
                         {
-                            SuiteLog.Skip("party-role", hero.Name.ToString(),
-                                assignment.Role + " already held (" + assignment.Reason + ")");
+                            // The role is part of the key: a hero holding two roles must not alternate
+                            // reasons under one key, which would repeat the line every day.
+                            SuiteLog.Skip("party-role", hero.Name + " " + assignment.Role,
+                                "already held (" + assignment.Reason + ")");
                         }
                     }
 
