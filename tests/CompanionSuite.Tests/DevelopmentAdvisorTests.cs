@@ -41,6 +41,14 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void MountedSkirmisher_DevelopsThrowingRidingOneHanded()
+        {
+            Assert.Equal(
+                new[] { Skills.Throwing, Skills.Riding, Skills.OneHanded },
+                ArchetypeSkills.For(CombatArchetype.MountedSkirmisher));
+        }
+
+        [Fact]
         public void PartiallyInvestedPrimary_KeepsGettingPoints()
         {
             // Specialise before spreading: the primary is topped up before the secondary starts.

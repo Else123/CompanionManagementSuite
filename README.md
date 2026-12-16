@@ -10,7 +10,9 @@ game model will do.
 ## What it does
 
 **Combat roles.** Every clan hero gets a role (infantry, archer, crossbow, cavalry, horse archer,
-skirmisher), suggested from their skills and overridable by you. The role drives everything else.
+skirmisher, mounted skirmisher), suggested from their skills and overridable by you. The role drives
+everything else. The foot skirmisher carries the infantry kit plus one or two thrown stacks (never a bow or
+crossbow); the mounted skirmisher rides, carries one or two thrown stacks and a one-handed weapon.
 
 **Auto-equip.** Fills a hero's battle equipment with the best usable gear from the party inventory,
 following their role. Respects item locks and skill requirements, returns whatever it displaces, and

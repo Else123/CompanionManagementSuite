@@ -85,6 +85,7 @@ namespace CompanionSuite.Core
             CombatArchetype.Cavalry,
             CombatArchetype.HorseArcher,
             CombatArchetype.Skirmisher,
+            CombatArchetype.MountedSkirmisher,
         };
 
         public static EquipAvailability EquipOf(bool canEquip)

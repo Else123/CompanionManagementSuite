@@ -179,6 +179,7 @@
     <string id="CMS_Setup_ArchCavalry" text="Kavallerie" />
     <string id="CMS_Setup_ArchHorseArcher" text="Berittener Bogenschütze" />
     <string id="CMS_Setup_ArchSkirmisher" text="Plänkler" />
+    <string id="CMS_Setup_ArchMountedSkirmisher" text="Berittener Plänkler" />
     <string id="CMS_Setup_ArchUndefined" text="Keine Rolle" />
     <string id="CMS_Setup_DevOff" text="Aus" />
     <string id="CMS_Setup_DevSuggest" text="Vorschlag" />

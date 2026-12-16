@@ -106,7 +106,7 @@ layer implements them against the engine. Keeps core logic F.I.R.S.T.-testable.
 
 `CompanionProfile` per hero, four independent axes, each with its own `AutomationLevel`:
 
-- **CombatArchetype**: `enum {Infantry, Bow, Crossbow, Cavalry, HorseArcher, Skirmisher}`
+- **CombatArchetype**: `enum {Infantry, Bow, Crossbow, Cavalry, HorseArcher, Skirmisher, MountedSkirmisher}` (stored as int; unknown values read back as `Undefined`)
   + `ValueSource {Suggested, ManualOverride}`.
 - **TaskAssignment**: Governor / Caravan / OwnParty / PartySupportRole.
   (Workshop dropped from scope - vanilla has no companion-manager construct; owner = clan.)

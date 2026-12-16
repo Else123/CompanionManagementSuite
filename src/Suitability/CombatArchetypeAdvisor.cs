@@ -86,7 +86,8 @@ namespace CompanionSuite.Suitability
             }
 
             // Same for mounted versus on foot: the Riding rule gets the margin on both edges.
-            bool currentlyMounted = current == CombatArchetype.Cavalry || current == CombatArchetype.HorseArcher;
+            bool currentlyMounted = current == CombatArchetype.Cavalry || current == CombatArchetype.HorseArcher
+                || current == CombatArchetype.MountedSkirmisher;
             mounted = currentlyMounted
                 ? riding >= MinimumRidingForMounted - SwitchMargin && riding > athletics - SwitchMargin
                 : riding >= MinimumRidingForMounted + SwitchMargin && riding > athletics + SwitchMargin;
@@ -114,7 +115,9 @@ namespace CompanionSuite.Suitability
                 case Skills.Crossbow:
                     return Suggestion(CombatArchetype.Crossbow, dominant, dominantValue);
                 case Skills.Throwing:
-                    return Suggestion(CombatArchetype.Skirmisher, dominant, dominantValue);
+                    return mounted
+                        ? Suggestion(CombatArchetype.MountedSkirmisher, dominant, dominantValue, riding, athletics)
+                        : Suggestion(CombatArchetype.Skirmisher, dominant, dominantValue);
                 default: // OneHanded / TwoHanded / Polearm
                     return mounted
                         ? Suggestion(CombatArchetype.Cavalry, dominant, dominantValue, riding, athletics)
@@ -141,6 +144,7 @@ namespace CompanionSuite.Suitability
                 case CombatArchetype.Crossbow:
                     return Skills.Crossbow;
                 case CombatArchetype.Skirmisher:
+                case CombatArchetype.MountedSkirmisher:
                     return Skills.Throwing;
                 case CombatArchetype.Infantry:
                 case CombatArchetype.Cavalry:

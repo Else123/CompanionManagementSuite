@@ -35,6 +35,8 @@ namespace CompanionSuite.Lords
                     return RangedScore(present, ItemCategory.Bow, ItemCategory.Arrows, mounted: true);
                 case CombatArchetype.Skirmisher:
                     return ThrownScore(present);
+                case CombatArchetype.MountedSkirmisher:
+                    return MountedThrownScore(present);
                 case CombatArchetype.Cavalry:
                     return CavalryScore(present);
                 default:
@@ -84,6 +86,13 @@ namespace CompanionSuite.Lords
             }
 
             return score;
+        }
+
+        private static int MountedThrownScore(HashSet<ItemCategory> present)
+        {
+            // Like HorseArcher: the defining weapon plus a mount that counts fully.
+            int score = ThrownScore(present);
+            return score == 0 ? 0 : score + MountScore(present, mounted: true);
         }
 
         private static int CavalryScore(HashSet<ItemCategory> present)

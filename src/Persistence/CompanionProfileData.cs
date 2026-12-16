@@ -1,3 +1,4 @@
+using System;
 using CompanionSuite.Core;
 using TaleWorlds.SaveSystem;
 
@@ -45,11 +46,21 @@ namespace CompanionSuite.Persistence
             };
         }
 
+        /// <summary>An int from a save (possibly written by another version) that is no known role reads as Undefined.</summary>
+        private static CombatArchetype ReadArchetype(int stored)
+        {
+            return Enum.IsDefined(typeof(CombatArchetype), stored)
+                ? (CombatArchetype)stored
+                : CombatArchetype.Undefined;
+        }
+
         public CompanionProfile ToDomain()
         {
+            // A role this version does not know cannot stay pinned: the UI would show a pinned "no role" with no button selected.
+            bool known = Enum.IsDefined(typeof(CombatArchetype), Archetype);
             return CompanionProfile.Rehydrate(
-                (CombatArchetype)Archetype,
-                (ValueSource)ArchetypeSource,
+                ReadArchetype(Archetype),
+                known ? (ValueSource)ArchetypeSource : ValueSource.Suggested,
                 (AutomationLevel)EquipAutomation,
                 (AutomationLevel)DevelopmentAutomation,
                 (AutomationLevel)PartyRoleAutomation,

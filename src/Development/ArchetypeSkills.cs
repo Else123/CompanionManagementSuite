@@ -26,6 +26,8 @@ namespace CompanionSuite.Development
                     return new[] { Skills.Riding, Skills.Bow, Skills.OneHanded };
                 case CombatArchetype.Skirmisher:
                     return new[] { Skills.Throwing, Skills.Athletics, Skills.OneHanded };
+                case CombatArchetype.MountedSkirmisher:
+                    return new[] { Skills.Throwing, Skills.Riding, Skills.OneHanded };
                 default:
                     return new string[0];
             }

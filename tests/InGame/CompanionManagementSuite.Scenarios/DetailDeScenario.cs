@@ -210,6 +210,28 @@ namespace CompanionManagementSuite.Scenarios
 
                 RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
 
+                // ---- T-0672: the Mounted Skirmisher role button carries the German name; one screenshot of the role grid.
+                Widget roleGrid = detail == null ? null : detail.FindChild("DetailRoleGrid", true);
+                int skirmisherAt = -1;
+                for (int i = 0; i < vm.RoleOptions.Count; i++)
+                {
+                    if (vm.RoleOptions[i].Archetype == CompanionSuite.Core.CombatArchetype.MountedSkirmisher)
+                    {
+                        skirmisherAt = i;
+                    }
+                }
+
+                Widget skirmisherButton = roleGrid != null && skirmisherAt >= 0 && skirmisherAt < roleGrid.ChildCount ? roleGrid.GetChild(skirmisherAt) : null;
+                string skirmisherText = skirmisherButton == null ? null : VisibleText(skirmisherButton);
+                const string germanMountedSkirmisher = "Berittener Pl\u00e4nkler";
+                ctx.Check("de.role-mounted-skirmisher", skirmisherText == germanMountedSkirmisher && vm.RoleOptions[skirmisherAt].Text == germanMountedSkirmisher,
+                    "the MountedSkirmisher role button exists and shows '" + germanMountedSkirmisher + "' (option text and widget text)",
+                    skirmisherButton == null ? "button missing (option index " + skirmisherAt + ")" : "widget '" + skirmisherText + "', option '" + vm.RoleOptions[skirmisherAt].Text + "'");
+                foreach (ScenarioStep step in ctx.Screenshot("de-skirmisher-role-grid"))
+                {
+                    yield return step;
+                }
+
                 // ---- Develop (German): arm with a real click, screenshot, the Apply text must fit its button, Cancel applies nothing.
                 if (!vm.DevelopEnabled)
                 {
@@ -309,7 +331,7 @@ namespace CompanionManagementSuite.Scenarios
         /// Null when the text renders on one line within the widget's width, else what was seen. Reads the widget's internal Text
         /// (LineCount, Width) by reflection; unreadable = a problem, so a changed engine cannot pass silently.
         /// </summary>
-        private static string TextFitProblem(TextWidget widget)
+        internal static string TextFitProblem(TextWidget widget)
         {
             FieldInfo field = typeof(TextWidget).GetField("_text", BindingFlags.Instance | BindingFlags.NonPublic);
             object text = field == null ? null : field.GetValue(widget);

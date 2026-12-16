@@ -31,6 +31,7 @@ namespace CompanionSuite.Integration
             CombatArchetype.Cavalry,
             CombatArchetype.HorseArcher,
             CombatArchetype.Skirmisher,
+            CombatArchetype.MountedSkirmisher,
         };
 
         private readonly CompanionSuiteBehavior _behavior;

@@ -119,9 +119,30 @@ namespace CompanionSuite.Tests
         [Fact]
         public void Assignable_roles_exclude_the_undefined_role_and_have_no_duplicates()
         {
-            Assert.Equal(6, HeroDetailRules.AssignableArchetypes.Count);
+            // Seven roles plus the "Automatic" button fill the 4x2 role grid of the detail view.
+            Assert.Equal(7, HeroDetailRules.AssignableArchetypes.Count);
             Assert.DoesNotContain(CombatArchetype.Undefined, HeroDetailRules.AssignableArchetypes);
             Assert.Equal(HeroDetailRules.AssignableArchetypes.Count, new System.Collections.Generic.HashSet<CombatArchetype>(HeroDetailRules.AssignableArchetypes).Count);
+        }
+
+        [Fact]
+        public void Assignable_roles_are_in_display_order_and_cover_every_defined_role()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    CombatArchetype.Infantry, CombatArchetype.Bow, CombatArchetype.Crossbow, CombatArchetype.Cavalry,
+                    CombatArchetype.HorseArcher, CombatArchetype.Skirmisher, CombatArchetype.MountedSkirmisher,
+                },
+                HeroDetailRules.AssignableArchetypes);
+
+            foreach (CombatArchetype archetype in System.Enum.GetValues(typeof(CombatArchetype)))
+            {
+                if (archetype != CombatArchetype.Undefined)
+                {
+                    Assert.Contains(archetype, HeroDetailRules.AssignableArchetypes);
+                }
+            }
         }
     }
 }

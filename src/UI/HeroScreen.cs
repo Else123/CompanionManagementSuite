@@ -231,6 +231,7 @@ namespace CompanionSuite.UI
             yield return CombatArchetype.Cavalry;
             yield return CombatArchetype.HorseArcher;
             yield return CombatArchetype.Skirmisher;
+            yield return CombatArchetype.MountedSkirmisher;
         }
     }
 }

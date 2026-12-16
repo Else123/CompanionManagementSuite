@@ -66,6 +66,14 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void MountedSkirmisher_NeedsThrowingAndRewardsMount()
+        {
+            Assert.Equal(0, _scorer.Score(CombatArchetype.MountedSkirmisher, Set(ItemCategory.Mount)));
+            Assert.True(_scorer.Score(CombatArchetype.MountedSkirmisher, Set(ItemCategory.Thrown, ItemCategory.Mount))
+                > _scorer.Score(CombatArchetype.MountedSkirmisher, Set(ItemCategory.Thrown)));
+        }
+
+        [Fact]
         public void Skirmisher_NeedsThrowingWeapons()
         {
             Assert.Equal(0, _scorer.Score(CombatArchetype.Skirmisher, Set(ItemCategory.OneHandedWeapon)));

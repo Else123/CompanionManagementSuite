@@ -143,10 +143,23 @@ namespace CompanionSuite.Tests
         [InlineData(CombatArchetype.Crossbow, CombatIcon.Bow)]
         [InlineData(CombatArchetype.Cavalry, CombatIcon.Cavalry)]
         [InlineData(CombatArchetype.HorseArcher, CombatIcon.HorseArcher)]
+        [InlineData(CombatArchetype.MountedSkirmisher, CombatIcon.Cavalry)]
         [InlineData(CombatArchetype.Undefined, CombatIcon.None)]
         public void Combat_role_maps_to_one_vanilla_formation_icon(CombatArchetype archetype, CombatIcon expected)
         {
             Assert.Equal(expected, TileRoleIcons.CombatIconOf(archetype));
+        }
+
+        [Fact]
+        public void Every_defined_role_has_a_tile_icon()
+        {
+            foreach (CombatArchetype archetype in System.Enum.GetValues(typeof(CombatArchetype)))
+            {
+                if (archetype != CombatArchetype.Undefined)
+                {
+                    Assert.NotEqual(CombatIcon.None, TileRoleIcons.CombatIconOf(archetype));
+                }
+            }
         }
     }
 }

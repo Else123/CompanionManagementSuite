@@ -865,6 +865,7 @@ namespace CompanionSuite.UI.Gauntlet
                 case CombatArchetype.Cavalry: return new TextObject("{=CMS_Setup_ArchCavalry}Cavalry").ToString();
                 case CombatArchetype.HorseArcher: return new TextObject("{=CMS_Setup_ArchHorseArcher}Horse Archer").ToString();
                 case CombatArchetype.Skirmisher: return new TextObject("{=CMS_Setup_ArchSkirmisher}Skirmisher").ToString();
+                case CombatArchetype.MountedSkirmisher: return new TextObject("{=CMS_Setup_ArchMountedSkirmisher}Mounted Skirmisher").ToString();
                 default: return new TextObject("{=CMS_Setup_ArchUndefined}No role").ToString();
             }
         }

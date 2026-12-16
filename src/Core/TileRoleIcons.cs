@@ -12,8 +12,8 @@ namespace CompanionSuite.Core
 
     /// <summary>
     /// Role to corner-icon mapping for the roster tiles. Vanilla has four formation icons (infantry, bow, cavalry,
-    /// horse archer): the crossbow shares the bow icon and the on-foot skirmisher the infantry icon; the tile hint
-    /// names the exact role. Engine-free.
+    /// horse archer): the crossbow shares the bow icon and the on-foot skirmisher the infantry icon and the
+    /// mounted skirmisher the cavalry icon; the tile hint names the exact role. Engine-free.
     /// </summary>
     public static class TileRoleIcons
     {
@@ -31,6 +31,8 @@ namespace CompanionSuite.Core
                     return CombatIcon.Cavalry;
                 case CombatArchetype.HorseArcher:
                     return CombatIcon.HorseArcher;
+                case CombatArchetype.MountedSkirmisher:
+                    return CombatIcon.Cavalry;
                 default:
                     return CombatIcon.None;
             }

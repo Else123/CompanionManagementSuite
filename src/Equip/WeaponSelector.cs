@@ -39,6 +39,9 @@ namespace CompanionSuite.Equip
                 case CombatArchetype.Skirmisher:
                     result = BuildSkirmisherLoadout(usable, used);
                     break;
+                case CombatArchetype.MountedSkirmisher:
+                    result = BuildMountedSkirmisherLoadout(usable, used);
+                    break;
                 case CombatArchetype.Cavalry:
                     result = BuildCavalryLoadout(usable, used);
                     break;
@@ -82,26 +85,67 @@ namespace CompanionSuite.Equip
             return result;
         }
 
-        /// <summary>Skirmisher role: up to two distinct thrown stacks, a melee sidearm, and a shield.</summary>
+        /// <summary>
+        /// Foot skirmisher: the full infantry kit first (best melee weapon, shield next to a one-handed
+        /// one - the same pick as the Infantry role), then one thrown stack, and a second one only if a
+        /// weapon slot is still free. Without any thrown weapon this is exactly the infantry loadout.
+        /// Never a bow or crossbow: vanilla only counts those as ranged, so throwers stay Infantry.
+        /// </summary>
         private static List<ItemView> BuildSkirmisherLoadout(List<ItemView> usable, HashSet<string> used)
         {
+            if (Best(usable, ItemCategory.Thrown, used) == null)
+            {
+                return BuildMeleeLoadout(usable, used);
+            }
+
             var result = new List<ItemView>();
-
-            ItemView firstThrown = Best(usable, ItemCategory.Thrown, used);
-            if (firstThrown != null)
+            if (!AddPrimaryAndShield(usable, used, result))
             {
-                Take(result, used, firstThrown);
+                // No melee weapon at all: a shield next to the thrown stacks is still worth carrying.
+                AddShieldIfRoom(usable, used, result);
             }
 
-            ItemView secondThrown = Best(usable, ItemCategory.Thrown, used);
-            if (secondThrown != null && result.Count < MaxWeaponSlots)
+            AddThrown(usable, used, result);
+            AddThrown(usable, used, result);
+            return result;
+        }
+
+        /// <summary>
+        /// Mounted skirmisher (the horse and harness come from the armor selector, as for Cavalry):
+        /// priority is thrown 1, one-handed weapon, then thrown 2 before the shield. With four slots
+        /// that yields thrown, one-handed, thrown, shield; with fewer items it simply drops the tail.
+        /// Without any thrown weapon this is exactly the Cavalry loadout.
+        /// Never a bow or crossbow, so the hero is classed Cavalry rather than HorseArcher.
+        /// </summary>
+        private static List<ItemView> BuildMountedSkirmisherLoadout(List<ItemView> usable, HashSet<string> used)
+        {
+            if (Best(usable, ItemCategory.Thrown, used) == null)
             {
-                Take(result, used, secondThrown);
+                return BuildCavalryLoadout(usable, used);
             }
 
+            var result = new List<ItemView>();
+            AddThrown(usable, used, result);
+
+            // One-handed weapon first; the cavalry sidearm fallback (two-handed, polearm) if there is none.
             AddSidearm(usable, used, result);
+            AddThrown(usable, used, result);
             AddShieldIfRoom(usable, used, result);
             return result;
+        }
+
+        private static void AddThrown(List<ItemView> usable, HashSet<string> used, List<ItemView> result)
+        {
+            if (result.Count >= MaxWeaponSlots)
+            {
+                return;
+            }
+
+            ItemView thrown = Best(usable, ItemCategory.Thrown, used);
+            if (thrown != null)
+            {
+                Take(result, used, thrown);
+            }
         }
 
         /// <summary>
@@ -157,17 +201,9 @@ namespace CompanionSuite.Equip
         {
             var result = new List<ItemView>();
 
-            ItemView primary = BestMelee(usable, used);
-            if (primary == null)
+            if (!AddPrimaryAndShield(usable, used, result))
             {
                 return result;
-            }
-
-            Take(result, used, primary);
-
-            if (primary.Category == ItemCategory.OneHandedWeapon)
-            {
-                AddShieldIfRoom(usable, used, result);
             }
 
             if (result.Count < MaxWeaponSlots)
@@ -180,6 +216,24 @@ namespace CompanionSuite.Equip
             }
 
             return result;
+        }
+
+        /// <summary>The best melee weapon, plus a shield if that weapon is one-handed. False if there is no melee weapon.</summary>
+        private static bool AddPrimaryAndShield(List<ItemView> usable, HashSet<string> used, List<ItemView> result)
+        {
+            ItemView primary = BestMelee(usable, used);
+            if (primary == null)
+            {
+                return false;
+            }
+
+            Take(result, used, primary);
+            if (primary.Category == ItemCategory.OneHandedWeapon)
+            {
+                AddShieldIfRoom(usable, used, result);
+            }
+
+            return true;
         }
 
         private static void AddSidearm(List<ItemView> usable, HashSet<string> used, List<ItemView> result)

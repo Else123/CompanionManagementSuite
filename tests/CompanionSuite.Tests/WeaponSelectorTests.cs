@@ -99,22 +99,179 @@ namespace CompanionSuite.Tests
             Assert.Contains(sword, result);
         }
 
-        [Fact]
-        public void Skirmisher_GetsThrownSidearmAndShield()
+        private static ItemView It(string id, ItemCategory c, float v = 10f)
         {
-            var javelin = new ItemView("javelin", ItemCategory.Thrown, 20f, 2, null, 0);
-            var throwingAxe = new ItemView("throwing_axe", ItemCategory.Thrown, 15f, 1, null, 0);
-            var sword = new ItemView("sword", ItemCategory.OneHandedWeapon, 20f, 2, null, 0);
-            var shield = new ItemView("shield", ItemCategory.Shield, 15f, 2, null, 0);
-            var candidates = new List<ItemView> { javelin, throwingAxe, sword, shield };
+            return new ItemView(id, c, v, 2, null, 0);
+        }
 
-            var result = _selector.SelectWeapons(CombatArchetype.Skirmisher, candidates, new FakeHeroStats());
+        private IReadOnlyList<ItemView> Pick(CombatArchetype a, params ItemView[] items)
+        {
+            return _selector.SelectWeapons(a, new List<ItemView>(items), new FakeHeroStats());
+        }
 
-            Assert.Contains(javelin, result);
-            Assert.Contains(throwingAxe, result);
+        private static void AssertNoRangedOrHorse(IReadOnlyList<ItemView> result)
+        {
+            Assert.DoesNotContain(result, i => i.Category == ItemCategory.Bow || i.Category == ItemCategory.Crossbow
+                || i.Category == ItemCategory.Mount);
+        }
+
+        [Fact]
+        public void Skirmisher_GetsInfantryKitThenTwoThrownStacks()
+        {
+            var sword = It("sword", ItemCategory.OneHandedWeapon, 20f);
+            var shield = It("shield", ItemCategory.Shield);
+            var javelin = It("javelin", ItemCategory.Thrown, 20f);
+            var axe = It("throwing_axe", ItemCategory.Thrown, 15f);
+            var spare = It("spare", ItemCategory.OneHandedWeapon, 5f);
+
+            var result = Pick(CombatArchetype.Skirmisher, javelin, axe, spare, sword, shield,
+                It("bow", ItemCategory.Bow), It("arrows", ItemCategory.Arrows));
+            var infantry = Pick(CombatArchetype.Infantry, spare, sword, shield);
+
+            Assert.Equal(infantry[0], result[0]);
+            Assert.Equal(sword, result[0]);
+            Assert.Equal(shield, result[1]);
+            Assert.Equal(javelin, result[2]);
+            Assert.Equal(axe, result[3]);
+            Assert.Equal(4, result.Count);
+            AssertNoRangedOrHorse(result);
+        }
+
+        [Fact]
+        public void Skirmisher_TwoHandedMain_HasNoShieldAndKeepsBothThrown()
+        {
+            var halberd = It("two_h", ItemCategory.TwoHandedWeapon, 30f);
+            var result = Pick(CombatArchetype.Skirmisher, halberd, It("shield", ItemCategory.Shield),
+                It("j1", ItemCategory.Thrown, 20f), It("j2", ItemCategory.Thrown, 15f));
+
+            Assert.Equal(halberd, result[0]);
+            Assert.DoesNotContain(result, i => i.Category == ItemCategory.Shield);
+            Assert.Equal(3, result.Count);
+        }
+
+        [Fact]
+        public void Skirmisher_SingleThrownStack_GetsOne()
+        {
+            var result = Pick(CombatArchetype.Skirmisher, It("sword", ItemCategory.OneHandedWeapon),
+                It("shield", ItemCategory.Shield), It("j1", ItemCategory.Thrown));
+
+            Assert.Equal(3, result.Count);
+            Assert.Single(result, i => i.Category == ItemCategory.Thrown);
+        }
+
+        [Fact]
+        public void Skirmisher_WithoutThrown_IsThePlainInfantryKit()
+        {
+            var items = new[]
+            {
+                It("sword", ItemCategory.OneHandedWeapon, 20f), It("axe", ItemCategory.OneHandedWeapon, 10f),
+                It("shield", ItemCategory.Shield),
+            };
+
+            Assert.Equal(Pick(CombatArchetype.Infantry, items), Pick(CombatArchetype.Skirmisher, items));
+        }
+
+        [Fact]
+        public void MountedSkirmisher_GetsThrownOneHandedAndShield()
+        {
+            var sword = It("sword", ItemCategory.OneHandedWeapon, 20f);
+            var shield = It("shield", ItemCategory.Shield);
+            var j1 = It("j1", ItemCategory.Thrown, 20f);
+            var j2 = It("j2", ItemCategory.Thrown, 15f);
+
+            var result = Pick(CombatArchetype.MountedSkirmisher, sword, shield, j2, j1, It("horse", ItemCategory.Mount),
+                It("bow", ItemCategory.Bow), It("crossbow", ItemCategory.Crossbow));
+
+            Assert.Equal(4, result.Count);
+            Assert.Contains(j1, result);
+            Assert.Contains(j2, result);
             Assert.Contains(sword, result);
             Assert.Contains(shield, result);
-            Assert.Equal(4, result.Count);
+            AssertNoRangedOrHorse(result);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_FewItems_DegradesGracefully()
+        {
+            var sword = It("sword", ItemCategory.OneHandedWeapon);
+            var j1 = It("j1", ItemCategory.Thrown);
+            var shield = It("shield", ItemCategory.Shield);
+
+            var result = Pick(CombatArchetype.MountedSkirmisher, sword, j1, shield);
+            Assert.Equal(new[] { j1, sword, shield }, result);
+
+            Assert.Empty(Pick(CombatArchetype.MountedSkirmisher, It("bow", ItemCategory.Bow)));
+        }
+
+        private static void AssertNoAmmo(IReadOnlyList<ItemView> result)
+        {
+            Assert.DoesNotContain(result, i => i.Category == ItemCategory.Arrows || i.Category == ItemCategory.Bolts);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_WithoutThrown_IsExactlyTheCavalryLoadout()
+        {
+            var items = new[]
+            {
+                It("lance", ItemCategory.Polearm, 30f), It("sword", ItemCategory.OneHandedWeapon, 20f),
+                It("shield", ItemCategory.Shield), It("bow", ItemCategory.Bow), It("arrows", ItemCategory.Arrows),
+                It("crossbow", ItemCategory.Crossbow), It("bolts", ItemCategory.Bolts),
+            };
+
+            var result = Pick(CombatArchetype.MountedSkirmisher, items);
+
+            Assert.Equal(Pick(CombatArchetype.Cavalry, items), result);
+            Assert.NotEmpty(result);
+            AssertNoRangedOrHorse(result);
+            AssertNoAmmo(result);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_ThrownButNoOneHanded_UsesTheCavalrySidearmFallback()
+        {
+            var j1 = It("j1", ItemCategory.Thrown, 20f);
+            var j2 = It("j2", ItemCategory.Thrown, 15f);
+            var polearm = It("polearm", ItemCategory.Polearm, 25f);
+            var twoHanded = It("two_h", ItemCategory.TwoHandedWeapon, 30f);
+            var shield = It("shield", ItemCategory.Shield);
+
+            var result = Pick(CombatArchetype.MountedSkirmisher, j1, j2, polearm, twoHanded, shield,
+                It("bow", ItemCategory.Bow), It("arrows", ItemCategory.Arrows), It("crossbow", ItemCategory.Crossbow),
+                It("bolts", ItemCategory.Bolts));
+
+            Assert.Equal(new[] { j1, twoHanded, j2, shield }, result);
+            AssertNoRangedOrHorse(result);
+            AssertNoAmmo(result);
+        }
+
+        [Fact]
+        public void Skirmisher_ThrownButNoMelee_StillGetsAShield()
+        {
+            var j1 = It("j1", ItemCategory.Thrown, 20f);
+            var j2 = It("j2", ItemCategory.Thrown, 15f);
+            var shield = It("shield", ItemCategory.Shield);
+
+            var result = Pick(CombatArchetype.Skirmisher, j1, j2, shield, It("bow", ItemCategory.Bow),
+                It("arrows", ItemCategory.Arrows), It("crossbow", ItemCategory.Crossbow), It("bolts", ItemCategory.Bolts));
+
+            Assert.Equal(new[] { shield, j1, j2 }, result);
+            AssertNoRangedOrHorse(result);
+            AssertNoAmmo(result);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_ArmorSelectorAddsHorseAndHarness()
+        {
+            var candidates = new List<ItemView>
+            {
+                new ItemView("horse", ItemCategory.Mount, 20f, 3, null, 0),
+                new ItemView("barding", ItemCategory.MountHarness, 20f, 3, null, 0),
+            };
+
+            var result = new ArmorSelector().SelectArmor(CombatArchetype.MountedSkirmisher, candidates, new FakeHeroStats());
+
+            Assert.True(result.ContainsKey(EquipSlot.Mount));
+            Assert.True(result.ContainsKey(EquipSlot.MountHarness));
         }
 
         [Fact]

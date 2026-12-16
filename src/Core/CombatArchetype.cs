@@ -24,7 +24,10 @@ namespace CompanionSuite.Core
         /// <summary>Mounted archer.</summary>
         HorseArcher = 5,
 
-        /// <summary>Thrown-weapon skirmisher.</summary>
+        /// <summary>Foot skirmisher: infantry kit (main weapon, shield) plus one or two thrown stacks.</summary>
         Skirmisher = 6,
+
+        /// <summary>Mounted skirmisher: horse, one or two thrown stacks, one-handed weapon, shield if a slot is left.</summary>
+        MountedSkirmisher = 7,
     }
 }

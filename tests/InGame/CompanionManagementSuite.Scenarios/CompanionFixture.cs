@@ -1,20 +1,25 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Extensions;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 using TaleWorlds.ObjectSystem;
 using TestRig.Harness.Logic;
+// Vanilla also defines an ItemCategory (trade goods); alias ours to keep both usable here.
+using ItemCategory = CompanionSuite.Equip.ItemCategory;
 using DailyEquipSummary = CompanionSuite.Equip.DailyEquipSummary;
 
 namespace CompanionManagementSuite.Scenarios
@@ -213,6 +218,78 @@ namespace CompanionManagementSuite.Scenarios
             var previous = (DailyEquipSummary)field.GetValue(behavior);
             field.SetValue(behavior, replacement);
             return previous;
+        }
+
+        /// <summary>Number of rows in the roster that are gear (armor, weapon, mount, ...), i.e. not trade goods.</summary>
+        public static int CountGearRows(ItemRoster roster)
+        {
+            int rows = 0;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemObject item = roster.GetElementCopyAtIndex(i).EquipmentElement.Item;
+                if (item != null && ItemViewMapper.ToView(item).Category != ItemCategory.Other)
+                {
+                    rows++;
+                }
+            }
+
+            return rows;
+        }
+
+        /// <summary>Removes every gear row from the roster and returns what was removed (put back with <see cref="UnparkGear"/>).</summary>
+        public static List<KeyValuePair<EquipmentElement, int>> ParkGear(ItemRoster roster)
+        {
+            var parked = new List<KeyValuePair<EquipmentElement, int>>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                if (row.EquipmentElement.Item != null && ItemViewMapper.ToView(row.EquipmentElement.Item).Category != ItemCategory.Other)
+                {
+                    parked.Add(new KeyValuePair<EquipmentElement, int>(row.EquipmentElement, row.Amount));
+                }
+            }
+
+            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
+            {
+                roster.AddToCounts(entry.Key, -entry.Value);
+            }
+
+            return parked;
+        }
+
+        public static void UnparkGear(ItemRoster roster, List<KeyValuePair<EquipmentElement, int>> parked)
+        {
+            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
+            {
+                roster.AddToCounts(entry.Key, entry.Value);
+            }
+        }
+
+        /// <summary>True when the roster holds exactly the parked gear rows again, each with its amount.</summary>
+        public static bool ParkedRestored(ItemRoster roster, List<KeyValuePair<EquipmentElement, int>> parked)
+        {
+            if (CountGearRows(roster) != parked.Count)
+            {
+                return false;
+            }
+
+            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
+            {
+                int index = roster.FindIndexOfElement(entry.Key);
+                if (index < 0 || roster.GetElementNumber(index) != entry.Value)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public static string DescribeParked(List<KeyValuePair<EquipmentElement, int>> parked)
+        {
+            return parked.Count == 0
+                ? "none"
+                : parked.Count + " row(s): " + string.Join(", ", parked.Select(p => p.Key.Item.StringId + " x" + p.Value));
         }
 
         private static CharacterObject FindTemplate()

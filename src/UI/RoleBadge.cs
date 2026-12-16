@@ -19,6 +19,7 @@ namespace CompanionSuite.UI
                 case CombatArchetype.Cavalry: return "Cav";
                 case CombatArchetype.HorseArcher: return "HA";
                 case CombatArchetype.Skirmisher: return "Skir";
+                case CombatArchetype.MountedSkirmisher: return "MSkir";
                 default: return null;
             }
         }

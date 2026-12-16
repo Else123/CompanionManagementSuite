@@ -40,6 +40,21 @@ namespace CompanionSuite.Tests
             Assert.NotNull(RoleBadge.Tag(CombatArchetype.Cavalry));
             Assert.NotNull(RoleBadge.Tag(CombatArchetype.HorseArcher));
             Assert.NotNull(RoleBadge.Tag(CombatArchetype.Skirmisher));
+            Assert.Equal("[MSkir] Lyn", RoleBadge.Decorate("Lyn", CombatArchetype.MountedSkirmisher));
+        }
+
+        [Fact]
+        public void EveryDefinedRoleExceptUndefinedHasATag()
+        {
+            foreach (CombatArchetype archetype in System.Enum.GetValues(typeof(CombatArchetype)))
+            {
+                if (archetype == CombatArchetype.Undefined)
+                {
+                    continue;
+                }
+
+                Assert.False(string.IsNullOrEmpty(RoleBadge.Tag(archetype)), archetype + " has no badge tag");
+            }
         }
     }
 }

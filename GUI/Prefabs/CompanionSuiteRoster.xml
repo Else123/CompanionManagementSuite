@@ -204,13 +204,13 @@
                             <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Top" MarginLeft="270" MarginRight="10" StackLayout.LayoutMethod="VerticalTopToBottom">
                               <Children>
 
-                                <!--Combat role: six roles and Automatic, two rows of four-->
+                                <!--Combat role: seven roles and Automatic, two full rows of four; 16 px text keeps the longest German names on one line-->
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionRoleText" />
                                 <GridWidget Id="DetailRoleGrid" DataSource="{RoleOptions}" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="800" HorizontalAlignment="Left" DefaultCellWidth="200" DefaultCellHeight="46" ColumnCount="4">
                                   <ItemTemplate>
-                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="192" SuggestedHeight="40" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="ButtonBrush2" IsSelected="@IsSelected" Command.Click="ExecutePick" UpdateChildrenStates="true">
+                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="40" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="ButtonBrush2" IsSelected="@IsSelected" Command.Click="ExecutePick" UpdateChildrenStates="true">
                                       <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@Text" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="16" Text="@Text" />
                                       </Children>
                                     </ButtonWidget>
                                   </ItemTemplate>

@@ -12,8 +12,6 @@ using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.Core;
 using TaleWorlds.ObjectSystem;
 using TestRig.Harness.Logic;
-// Vanilla also defines an ItemCategory (trade goods); alias ours to keep both usable here.
-using ItemCategory = CompanionSuite.Equip.ItemCategory;
 using DailyEquipSummary = CompanionSuite.Equip.DailyEquipSummary;
 
 namespace CompanionManagementSuite.Scenarios
@@ -90,10 +88,10 @@ namespace CompanionManagementSuite.Scenarios
                     previousSummary != null ? "ok" : "field not found");
 
                 // Leftover gear from earlier scenarios is parked and put back in finally, not required to be absent.
-                parkedGear = ParkGear(roster);
+                parkedGear = CompanionFixture.ParkGear(roster);
                 ctx.Check("setup.parked-gear", true, "informational: gear rows parked from the main inventory",
-                    DescribeParked(parkedGear));
-                int gearRows = CountGearRows(roster);
+                    CompanionFixture.DescribeParked(parkedGear));
+                int gearRows = CompanionFixture.CountGearRows(roster);
                 ctx.Check("setup.clean-inventory", gearRows == 0, "no armor, weapon or mount rows after parking", gearRows + " gear row(s)");
                 if (gearRows != 0)
                 {
@@ -209,11 +207,11 @@ namespace CompanionManagementSuite.Scenarios
                 // 6. Put everything back, synchronously: the hired hero and its profile, the test items, the
                 // locks, the other profiles.
                 Restore(behavior, tracker, roster, originalProfiles, originalLocks, hero, worn, better, helmet, legs);
-                gearRowsAfter = CountGearRows(roster);
-                UnparkGear(roster, parkedGear);
+                gearRowsAfter = CompanionFixture.CountGearRows(roster);
+                CompanionFixture.UnparkGear(roster, parkedGear);
             }
 
-            bool parkedBack = ParkedRestored(roster, parkedGear);
+            bool parkedBack = CompanionFixture.ParkedRestored(roster, parkedGear);
             ctx.Check("cleanup.parked-gear-restored", parkedBack, parkedGear.Count + " parked gear row(s) back with their amounts",
                 parkedBack ? "ok" : "counts differ");
 
@@ -230,61 +228,6 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("cleanup.inventory-clean", gearRowsAfter == 0, "no gear rows left (before the parked rows go back)", gearRowsAfter + " gear row(s)");
         }
 
-        /// <summary>Removes every gear row from the roster and returns what was removed.</summary>
-        private static List<KeyValuePair<EquipmentElement, int>> ParkGear(ItemRoster roster)
-        {
-            var parked = new List<KeyValuePair<EquipmentElement, int>>();
-            for (int i = 0; i < roster.Count; i++)
-            {
-                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
-                if (row.EquipmentElement.Item != null && ItemViewMapper.ToView(row.EquipmentElement.Item).Category != ItemCategory.Other)
-                {
-                    parked.Add(new KeyValuePair<EquipmentElement, int>(row.EquipmentElement, row.Amount));
-                }
-            }
-
-            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
-            {
-                roster.AddToCounts(entry.Key, -entry.Value);
-            }
-
-            return parked;
-        }
-
-        private static void UnparkGear(ItemRoster roster, List<KeyValuePair<EquipmentElement, int>> parked)
-        {
-            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
-            {
-                roster.AddToCounts(entry.Key, entry.Value);
-            }
-        }
-
-        private static bool ParkedRestored(ItemRoster roster, List<KeyValuePair<EquipmentElement, int>> parked)
-        {
-            if (CountGearRows(roster) != parked.Count)
-            {
-                return false;
-            }
-
-            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
-            {
-                int index = roster.FindIndexOfElement(entry.Key);
-                if (index < 0 || roster.GetElementNumber(index) != entry.Value)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        private static string DescribeParked(List<KeyValuePair<EquipmentElement, int>> parked)
-        {
-            return parked.Count == 0
-                ? "none"
-                : parked.Count + " row(s): " + string.Join(", ", parked.Select(p => p.Key.Item.StringId + " x" + p.Value));
-        }
-
         /// <summary>Best item of a type with no skill gate, ties broken by id, so the choice is stable.</summary>
         private static ItemObject FindBest(ItemObject.ItemTypeEnum type)
         {
@@ -293,21 +236,6 @@ namespace CompanionManagementSuite.Scenarios
                 .OrderByDescending(i => i.Effectiveness)
                 .ThenBy(i => i.StringId, StringComparer.Ordinal)
                 .FirstOrDefault();
-        }
-
-        private static int CountGearRows(ItemRoster roster)
-        {
-            int rows = 0;
-            for (int i = 0; i < roster.Count; i++)
-            {
-                ItemObject item = roster.GetElementCopyAtIndex(i).EquipmentElement.Item;
-                if (item != null && ItemViewMapper.ToView(item).Category != ItemCategory.Other)
-                {
-                    rows++;
-                }
-            }
-
-            return rows;
         }
 
         private static string MainHeroEquipment()

@@ -46,6 +46,30 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void DominantThrowing_Mounted_YieldsMountedSkirmisher()
+        {
+            var stats = new FakeHeroStats().With(Skills.Throwing, 120).With(Skills.OneHanded, 100)
+                .With(Skills.Riding, 150).With(Skills.Athletics, 80);
+            ArchetypeSuggestion s = _advisor.Suggest(stats);
+
+            Assert.Equal(CombatArchetype.MountedSkirmisher, s.Archetype);
+            Assert.Equal(Skills.Throwing, s.SkillId);
+            Assert.Equal(120, s.SkillValue);
+            Assert.True(s.Mounted);
+            Assert.False(s.Kept);
+        }
+
+        [Fact]
+        public void DominantThrowing_NotMounted_StaysSkirmisher()
+        {
+            var stats = new FakeHeroStats().With(Skills.Throwing, 120).With(Skills.Riding, 40).With(Skills.Athletics, 90);
+            ArchetypeSuggestion s = _advisor.Suggest(stats);
+
+            Assert.Equal(CombatArchetype.Skirmisher, s.Archetype);
+            Assert.False(s.Mounted);
+        }
+
+        [Fact]
         public void DominantMelee_OnFoot_YieldsInfantry()
         {
             var stats = new FakeHeroStats().With(Skills.Polearm, 160)
@@ -151,6 +175,64 @@ namespace CompanionSuite.Tests
             Assert.Equal(CombatArchetype.HorseArcher, plain.Archetype);
             Assert.NotEqual(CombatArchetype.Infantry, result.Archetype);
             Assert.NotEqual(plain.Archetype, result.Archetype);
+            Assert.False(result.Kept);
+        }
+
+        [Fact]
+        public void Skirmisher_BarelyMountedSuggestion_StaysSkirmisherByHysteresis()
+        {
+            // Plain suggestion is MountedSkirmisher, but riding is below Minimum + margin: an on-foot hero keeps the foot role.
+            int margin = CombatArchetypeAdvisor.SwitchMargin;
+            var stats = new FakeHeroStats().With(Skills.Throwing, 120).With(Skills.OneHanded, 100)
+                .With(Skills.Riding, CombatArchetypeAdvisor.MinimumRidingForMounted + margin - 1).With(Skills.Athletics, 0);
+
+            ArchetypeSuggestion plain = _advisor.Suggest(stats);
+            ArchetypeSuggestion result = _advisor.Suggest(stats, CombatArchetype.Skirmisher);
+
+            Assert.Equal(CombatArchetype.MountedSkirmisher, plain.Archetype);
+            Assert.Equal(CombatArchetype.Skirmisher, result.Archetype);
+            Assert.True(result.Kept);
+        }
+
+        [Fact]
+        public void Skirmisher_ClearlyMountedSuggestion_SwitchesToMountedSkirmisher()
+        {
+            int margin = CombatArchetypeAdvisor.SwitchMargin;
+            var stats = new FakeHeroStats().With(Skills.Throwing, 120).With(Skills.OneHanded, 100)
+                .With(Skills.Riding, CombatArchetypeAdvisor.MinimumRidingForMounted + margin).With(Skills.Athletics, 0);
+
+            ArchetypeSuggestion result = _advisor.Suggest(stats, CombatArchetype.Skirmisher);
+
+            Assert.Equal(CombatArchetype.MountedSkirmisher, result.Archetype);
+            Assert.False(result.Kept);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_RidingSlightlyBelowMinimum_StaysMountedByHysteresis()
+        {
+            // Plain suggestion is Skirmisher (riding below the minimum), but a mounted hero keeps the role within the margin.
+            int margin = CombatArchetypeAdvisor.SwitchMargin;
+            var stats = new FakeHeroStats().With(Skills.Throwing, 120).With(Skills.OneHanded, 100)
+                .With(Skills.Riding, CombatArchetypeAdvisor.MinimumRidingForMounted - margin).With(Skills.Athletics, 0);
+
+            ArchetypeSuggestion plain = _advisor.Suggest(stats);
+            ArchetypeSuggestion result = _advisor.Suggest(stats, CombatArchetype.MountedSkirmisher);
+
+            Assert.Equal(CombatArchetype.Skirmisher, plain.Archetype);
+            Assert.Equal(CombatArchetype.MountedSkirmisher, result.Archetype);
+            Assert.True(result.Kept);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_RidingFarBelowMinimum_SwitchesToSkirmisher()
+        {
+            int margin = CombatArchetypeAdvisor.SwitchMargin;
+            var stats = new FakeHeroStats().With(Skills.Throwing, 120).With(Skills.OneHanded, 100)
+                .With(Skills.Riding, CombatArchetypeAdvisor.MinimumRidingForMounted - margin - 1).With(Skills.Athletics, 0);
+
+            ArchetypeSuggestion result = _advisor.Suggest(stats, CombatArchetype.MountedSkirmisher);
+
+            Assert.Equal(CombatArchetype.Skirmisher, result.Archetype);
             Assert.False(result.Kept);
         }
 

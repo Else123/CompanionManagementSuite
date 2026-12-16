@@ -602,7 +602,7 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
   top-left of the portrait; a hero holding party roles shows the vanilla skill icon of each role (scouting, steward =
   quartermaster, engineering, medicine = surgeon) stacked top-right. This replaces the party-job text tag. Vanilla has
   no dedicated party-role icons and no crossbow or skirmisher formation icon, so the crossbow uses the bow icon and the
-  skirmisher the infantry icon; the hover text names the exact role and the mode. The player tile keeps its "You"
+  skirmisher the infantry icon (the mounted skirmisher, added in T-0672, uses the cavalry icon); the hover text names the exact role and the mode. The player tile keeps its "You"
   marker, now on the status line. (2) Colour = mode: the name colour shows Auto (gold, `Clan.Tuple.Name.Text`), Mixed
   (cream, `Clan.Tuple.Location.Text`) or Manual (grey, `Clan.Management.PartyStrength.Text`); the status line always also
   says the word, and a localized legend line under the grid explains colours and icons. (3) Dynamic grid: the columns

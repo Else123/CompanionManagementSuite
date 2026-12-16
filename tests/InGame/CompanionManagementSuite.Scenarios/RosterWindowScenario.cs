@@ -874,10 +874,14 @@ namespace CompanionManagementSuite.Scenarios
 
                 // ---- Role: a role other than the current one pins it, Automatic drops the pin again.
                 Widget roleGrid = r.Find("DetailRoleGrid");
-                bool sevenRoles = roleGrid != null && roleGrid.ChildCount == 7 && r.Vm.RoleOptions.Count == 7;
-                ctx.Check(r.Id("role-grid"), sevenRoles, "the role grid holds 7 buttons, one per role option",
+                // One button per assignable role plus Automatic (last); derived so a new role can't silently break this.
+                int roleButtons = HeroDetailRules.AssignableArchetypes.Count + 1;
+                int resetAt = roleButtons - 1;
+                bool allRoles = roleGrid != null && roleGrid.ChildCount == roleButtons && r.Vm.RoleOptions.Count == roleButtons
+                    && r.Vm.RoleOptions[resetAt].IsReset;
+                ctx.Check(r.Id("role-grid"), allRoles, "the role grid holds " + roleButtons + " buttons, one per role option, Automatic last",
                     roleGrid == null ? "grid missing" : "buttons " + roleGrid.ChildCount + ", options " + r.Vm.RoleOptions.Count);
-                if (sevenRoles)
+                if (allRoles)
                 {
                     CompanionProfile current = behavior.GetProfile(hero);
                     int pickIndex = r.Vm.RoleOptions[0].Archetype != current.Archetype ? 0 : 1;
@@ -897,15 +901,15 @@ namespace CompanionManagementSuite.Scenarios
                         yield return step;
                     }
 
-                    HeroRoleOptionVM reset = r.Vm.RoleOptions[6];
-                    foreach (ScenarioStep step in ClickInDetail(r, "role-automatic", roleGrid.GetChild(6),
+                    HeroRoleOptionVM reset = r.Vm.RoleOptions[resetAt];
+                    foreach (ScenarioStep step in ClickInDetail(r, "role-automatic", roleGrid.GetChild(resetAt),
                         () =>
                         {
                             CompanionProfile p = behavior.GetProfile(hero);
                             return p.ArchetypeSource == ValueSource.Suggested && reset.IsReset && reset.IsSelected && !option.IsSelected
                                 ? null : "profile source " + p.ArchetypeSource + ", Automatic selected " + reset.IsSelected + ", pinned option selected " + option.IsSelected;
                         },
-                        () => ((ButtonWidget)roleGrid.GetChild(6)).IsSelected ? null : "the Automatic button does not show IsSelected",
+                        () => ((ButtonWidget)roleGrid.GetChild(resetAt)).IsSelected ? null : "the Automatic button does not show IsSelected",
                         "UI click: hero detail role automatic " + name,
                         "UI result: hero detail role automatic " + name + ": " + option.Archetype + " -> "))
                     {
