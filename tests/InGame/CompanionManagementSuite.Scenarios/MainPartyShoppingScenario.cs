@@ -151,8 +151,13 @@ namespace CompanionManagementSuite.Scenarios
             CharacterObject addedTroop = null;
             int addedTroops = 0;
 
+            // OnDailyTick and RunPayday below touch the stored accounts of ALL heroes (credit, default accounts), not only A and B:
+            // every account is snapshot first and put back exactly. Other heroes' gear is safe: all of them are parked at Equip Off.
+            Dictionary<Hero, AllowanceAccount> accountsBefore = SnapshotAccounts(allowance);
+
             try
             {
+                undo.Add(Step("all stored accounts", () => RestoreAccounts(allowance, accountsBefore)));
                 undo.Add(Step("MCM values", () => { mcmStart.Write(mcm); SettingsBridge.Apply(); }));
                 undo.Add(Step("player gold", () => SetPlayerGold(playerGoldStart)));
                 undo.Add(Step("town gold and stock", () => RestoreTown(town, townGoldStart, townRoster, townBaseline, townElements)));
@@ -629,6 +634,10 @@ namespace CompanionManagementSuite.Scenarios
             bool heroesGone = (a == null || (a.Clan != Clan.PlayerClan && !profiles.ManagedHeroes().Contains(a) && StoredAccount(service, a) == null))
                 && (b == null || (b.Clan != Clan.PlayerClan && !profiles.ManagedHeroes().Contains(b) && StoredAccount(service, b) == null));
             ctx.Check("cleanup.companions-removed", heroesGone, "both hired companions left the clan, are not managed and hold no account", heroesGone ? "ok" : "still present");
+            string accountDiff = DescribeAccountDiff(accountsBefore, SnapshotAccounts(allowance));
+            ctx.Check("cleanup.accounts-restored", accountDiff.Length == 0,
+                "every stored allowance account (all heroes) is exactly as before the scenario, none added, none lost",
+                accountDiff.Length == 0 ? "ok" : accountDiff);
             ctx.Check("cleanup.player-gold", Hero.MainHero.Gold == playerGoldStart, "player gold back at " + playerGoldStart, Hero.MainHero.Gold.ToString());
             bool townBack = town.SettlementComponent.Gold == townGoldStart && Same(Snapshot(townRoster, null), townBaseline);
             ctx.Check("cleanup.town-restored", townBack, "town gold and full stock as before", townBack ? "ok" : "gold " + town.SettlementComponent.Gold + " (was " + townGoldStart + "), stock differs " + !Same(Snapshot(townRoster, null), townBaseline));
@@ -801,6 +810,73 @@ namespace CompanionManagementSuite.Scenarios
         private static KeyValuePair<string, Action> Step(string name, Action action)
         {
             return new KeyValuePair<string, Action>(name, action);
+        }
+
+        /// <summary>Every stored account of every hero, read raw (no eligibility filter), as copies.</summary>
+        private static Dictionary<Hero, AllowanceAccount> SnapshotAccounts(AllowanceBehavior behavior)
+        {
+            var map = new Dictionary<Hero, AllowanceAccount>();
+            foreach (Hero hero in Hero.AllAliveHeroes.Concat(Hero.DeadOrDisabledHeroes).ToList())
+            {
+                AllowanceAccount account;
+                if (behavior.TryGetAccount(hero, out account))
+                {
+                    map[hero] = account;
+                }
+            }
+
+            return map;
+        }
+
+        /// <summary>Puts the stored accounts back to the snapshot: rewrites the saved ones, removes every other one.</summary>
+        private static void RestoreAccounts(AllowanceBehavior behavior, Dictionary<Hero, AllowanceAccount> saved)
+        {
+            foreach (Hero hero in Hero.AllAliveHeroes.Concat(Hero.DeadOrDisabledHeroes).ToList())
+            {
+                AllowanceAccount current;
+                bool has = behavior.TryGetAccount(hero, out current);
+                AllowanceAccount wanted;
+                if (saved.TryGetValue(hero, out wanted))
+                {
+                    behavior.SetAccount(hero, new AllowanceAccount(wanted.WeeklyAmount, wanted.Unlimited, wanted.Balance, wanted.ShopsOnOwn));
+                }
+                else if (has)
+                {
+                    behavior.RemoveAccount(hero);
+                }
+            }
+        }
+
+        private static string DescribeAccountDiff(Dictionary<Hero, AllowanceAccount> expected, Dictionary<Hero, AllowanceAccount> actual)
+        {
+            var diffs = new List<string>();
+            foreach (KeyValuePair<Hero, AllowanceAccount> entry in expected)
+            {
+                AllowanceAccount now;
+                if (!actual.TryGetValue(entry.Key, out now))
+                {
+                    diffs.Add(entry.Key.StringId + " lost");
+                }
+                else if (AccountText(now) != AccountText(entry.Value))
+                {
+                    diffs.Add(entry.Key.StringId + " " + AccountText(entry.Value) + " -> " + AccountText(now));
+                }
+            }
+
+            foreach (Hero hero in actual.Keys)
+            {
+                if (!expected.ContainsKey(hero))
+                {
+                    diffs.Add(hero.StringId + " added (" + AccountText(actual[hero]) + ")");
+                }
+            }
+
+            return string.Join("; ", diffs);
+        }
+
+        private static string AccountText(AllowanceAccount a)
+        {
+            return "weekly " + a.WeeklyAmount + ", unlimited " + a.Unlimited + ", balance " + a.Balance + ", shops " + a.ShopsOnOwn;
         }
 
         private static AllowanceAccount StoredAccount(AllowanceService service, Hero hero)

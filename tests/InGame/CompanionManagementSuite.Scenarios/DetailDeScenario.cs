@@ -232,6 +232,19 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
 
+                // ---- D19: the shopping row texts fit their widgets in German (one line, not wider than the widget). The hired companion
+                // is in the main party, so the row must be visible; flipping the toggle would open an account, so the current state is checked.
+                Widget shoppingRow = detail == null ? null : detail.FindChild("DetailAllowanceRow", true);
+                Widget shoppingButton = detail == null ? null : detail.FindChild("DetailShoppingButton", true);
+                TextWidget shoppingButtonText = shoppingButton == null ? null : shoppingButton.GetAllChildrenOfTypeRecursive<TextWidget>().FirstOrDefault();
+                TextWidget allowanceText = detail == null ? null : detail.FindChild("DetailAllowanceText", true) as TextWidget;
+                bool shoppingShown = shoppingRow != null && shoppingRow.IsRecursivelyVisible() && shoppingButton != null && shoppingButton.IsRecursivelyVisible();
+                string buttonFit = !shoppingShown ? "shopping row not visible" : shoppingButtonText == null ? "button text widget missing" : TextFitProblem(shoppingButtonText);
+                string allowanceFit = !shoppingShown ? "shopping row not visible" : allowanceText == null ? "allowance text widget missing" : TextFitProblem(allowanceText);
+                ctx.Check("de.shopping.text-fits", buttonFit == null && allowanceFit == null,
+                    "the shopping button text '" + vm.ShoppingText + "' and the allowance text '" + vm.AllowanceText + "' are one line and not wider than their widgets",
+                    "button " + (buttonFit ?? "ok") + "; allowance " + (allowanceFit ?? "ok"));
+
                 // ---- Develop (German): arm with a real click, screenshot, the Apply text must fit its button, Cancel applies nothing.
                 if (!vm.DevelopEnabled)
                 {

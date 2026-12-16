@@ -779,6 +779,9 @@ namespace CompanionManagementSuite.Scenarios
             public int AccountBalance;
             public bool AccountShops;
 
+            /// <summary>The player's gold before the shopping checks changed it; -1 = not changed. Put back in the finally.</summary>
+            public int GoldStart = -1;
+
             public HeroDetailVM Vm
             {
                 get { return O.Vm.HeroDetail; }
@@ -868,6 +871,7 @@ namespace CompanionManagementSuite.Scenarios
             ItemRoster inventory = MobileParty.MainParty.ItemRoster;
             Dictionary<string, ItemRosterElement> inventoryBefore = RosterRows(inventory);
             EquipmentElement[] gearBefore = GearOf(hero);
+            string accountRestoreError = null;
             try
             {
                 CompanionFixture.GivePoints(hero, 3, 1);
@@ -1191,11 +1195,35 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
-                RestoreAccount(r);
+                try
+                {
+                    RestoreAccount(r);
+                }
+                catch (Exception ex)
+                {
+                    accountRestoreError = ex.GetType().Name + " " + ex.Message;
+                }
+
+                try
+                {
+                    if (r.GoldStart >= 0)
+                    {
+                        SetPlayerGold(r.GoldStart);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    accountRestoreError = (accountRestoreError == null ? string.Empty : accountRestoreError + "; ") + "gold " + ex.GetType().Name + " " + ex.Message;
+                }
+
                 behavior.SetProfile(hero, original);
                 RestoreRoster(inventory, inventoryBefore);
                 RestoreGear(hero, gearBefore);
             }
+
+            ctx.Check(r.Id("shopping.account-restore-ran"), accountRestoreError == null && (r.GoldStart < 0 || Hero.MainHero.Gold == r.GoldStart),
+                "putting the allowance account and the player's gold back raised no error and the gold is as found",
+                accountRestoreError ?? "ok");
 
             string inventoryDiff = DescribeRosterDiff(inventoryBefore, RosterRows(inventory));
             bool gearSame = GearOf(hero).Select(ItemKey).SequenceEqual(gearBefore.Select(ItemKey));
@@ -1219,11 +1247,26 @@ namespace CompanionManagementSuite.Scenarios
                 now.Archetype + "/" + now.ArchetypeSource + ", equip " + now.EquipAutomation + ", dev " + now.DevelopmentAutomation + ", party " + now.PartyRoleAutomation);
         }
 
-        /// <summary>The stored allowance account of a hero (a copy), or null; never creates one.</summary>
+        private static void SetPlayerGold(int target)
+        {
+            int diff = Hero.MainHero.Gold - target;
+            if (diff > 0)
+            {
+                GiveGoldAction.ApplyBetweenCharacters(Hero.MainHero, null, diff, true);
+            }
+            else if (diff < 0)
+            {
+                GiveGoldAction.ApplyBetweenCharacters(null, Hero.MainHero, -diff, true);
+            }
+        }
+
+        /// <summary>The stored allowance account of a hero (a copy), or null; never creates one, ignores eligibility.</summary>
         private static AllowanceAccount ReadAccount(Hero hero)
         {
+            // Raw store, no eligibility filter: a stored account of a hero who is not eligible must still read as stored.
+            AllowanceBehavior behavior = Campaign.Current != null ? Campaign.Current.GetCampaignBehavior<AllowanceBehavior>() : null;
             AllowanceAccount account;
-            return SuiteServices.AllowanceService != null && SuiteServices.AllowanceService.TryGetAccount(hero, out account) ? account : null;
+            return behavior != null && behavior.TryGetAccount(hero, out account) ? account : null;
         }
 
         /// <summary>Puts the account back to what <see cref="DetailRun"/> found, including "no account".</summary>
@@ -1372,16 +1415,49 @@ namespace CompanionManagementSuite.Scenarios
                 yield return step;
             }
 
-            // Empty balance: something blocks buying, so the note shows; the geometry check then covers the row plus the note.
+            // The note depends on Equip level, balance and the player's gold against the reserve, so all three are arranged (put back in the
+            // finally of CheckDetailForHero): Equip Auto, gold well above the reserve.
+            CompanionProfile arranged = behavior.GetProfile(r.Hero);
+            arranged.EquipAutomation = AutomationLevel.Auto;
+            behavior.SetProfile(r.Hero, arranged);
+            if (r.GoldStart < 0)
+            {
+                r.GoldStart = Hero.MainHero.Gold;
+            }
+
+            SetPlayerGold(PlayerReserve.Current() + 20000);
+
+            // Negative case: something saved, gold above the reserve, Equip Auto -> nothing blocks buying, no note.
+            foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 400, true))
+            {
+                yield return step;
+            }
+
+            Widget quietNote = r.Find("DetailShoppingNote");
+            ctx.Check(r.Id("shopping.no-note"), !r.Vm.ShowShoppingNote && r.Vm.ShoppingNoteText.Length == 0 && (quietNote == null || !quietNote.IsRecursivelyVisible()),
+                "with a balance above 0, gold above the reserve and Equip Auto no note shows",
+                "'" + r.Vm.ShoppingNoteText + "', show " + r.Vm.ShowShoppingNote);
+
+            // Empty balance: the one thing that blocks buying is the balance, so exactly that note shows; the geometry check then covers row plus note.
             foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 0, true))
             {
                 yield return step;
             }
 
+            string expectedNote = new TextObject("{=CMS_Detail_ShopNoteEmpty}Nothing saved yet: the next allowance day adds {AMOUNT} gold.")
+                .SetTextVariable("AMOUNT", 1000).ToString();
             Widget note = r.Find("DetailShoppingNote");
-            ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText.Length > 0,
-                "an empty balance (or the reserve, or auto-equip off) shows a note line", "'" + r.Vm.ShoppingNoteText + "', visible " + (note != null && note.IsRecursivelyVisible()));
+            ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText == expectedNote,
+                "an empty balance (1000 weekly, gold above the reserve, Equip Auto) shows exactly the 'nothing saved yet' note '" + expectedNote + "'",
+                "'" + r.Vm.ShoppingNoteText + "', visible " + (note != null && note.IsRecursivelyVisible()));
             CheckDetailGeometry(ctx, r.Id("geometry.detail-shopping-note"), r.O.Root, "shopping row with note");
+            if (r.Tag == "first")
+            {
+                foreach (ScenarioStep step in ctx.Screenshot("roster-detail-shopping"))
+                {
+                    yield return step;
+                }
+            }
         }
 
         /// <summary>Opens view C by a real click on the hero's tile (in a fresh window or the open one), checking the hit, the effect and the log.</summary>
