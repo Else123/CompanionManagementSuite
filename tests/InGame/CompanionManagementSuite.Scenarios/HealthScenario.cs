@@ -110,6 +110,14 @@ namespace CompanionManagementSuite.Scenarios
         /// </summary>
         private void CheckSessionStart(IScenarioContext ctx)
         {
+            if (!SuiteLog.ProofLogging || _logPath == null || !File.Exists(_logPath))
+            {
+                ctx.Log("session-start check skipped: " + (!SuiteLog.ProofLogging
+                    ? "proof logging (VerboseLog) is off, the proof lines are not written"
+                    : "no mod log file (path " + (_logPath ?? "unknown") + ")"));
+                return;
+            }
+
             string whole;
             try
             {

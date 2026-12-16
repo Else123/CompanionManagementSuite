@@ -1,3 +1,4 @@
+using System;
 using TaleWorlds.Core;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.GameState;
@@ -30,6 +31,11 @@ namespace CompanionSuite
         private PartyRoleService _roleService;
         private DevelopmentService _developmentService;
         private CompanionSuiteBehavior _behavior;
+
+        // Settle time on the map before the session start runs, so the chat line is not dropped while the
+        // screen is still fading in. Real time, not frames: frame rate varies a lot while a save opens.
+        private const int SessionStartSettleMs = 1500;
+        private int _mapReadySince;
 
         protected override void OnSubModuleLoad()
         {
@@ -88,10 +94,28 @@ namespace CompanionSuite
             // done). Chosen over an hourly campaign tick because it also fires while the game is paused,
             // which is how a save usually opens; the cost is one bool test per frame until it has run.
             // _behavior belongs to the campaign being built/loaded, so a reloaded session starts afresh.
-            if (_behavior != null && !_behavior.SessionStartDone && IsOnMap())
+            if (_behavior != null && !_behavior.SessionStartDone)
             {
-                _behavior.RunSessionStart();
+                if (!IsOnMap() || TaleWorlds.Engine.LoadingWindow.IsLoadingWindowActive)
+                {
+                    _mapReadySince = 0;
+                }
+                else if (_mapReadySince == 0)
+                {
+                    _mapReadySince = Environment.TickCount | 1;
+                }
+                else if (unchecked(Environment.TickCount - _mapReadySince) >= SessionStartSettleMs)
+                {
+                    _behavior.RunSessionStart();
+                }
             }
+        }
+
+        public override void OnGameEnd(Game game)
+        {
+            _behavior = null;
+            _mapReadySince = 0;
+            base.OnGameEnd(game);
         }
 
         private static bool IsOnMap()

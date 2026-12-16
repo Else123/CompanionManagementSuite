@@ -91,24 +91,41 @@ namespace CompanionSuite.Persistence
 
             _sessionStartDone = true;
             SuiteLog.Section("Session start");
+            SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
+
+            // Separate try blocks: a fault in one step must not skip the roster dump or the chat line.
+            // Governor shopping is excluded here (money safety, see the spec); the daily tick does it.
             try
             {
-                SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
-
-                RoundResult round = RunAutomationRound();
-                LogRoster();
-
+                RoundResult round = RunAutomationRound(false);
                 SuiteLog.Decision("session-start", "round", "first map tick of the session",
                     "automation round " + (round.Ran ? "ran" : "skipped (no equip service)"),
                     null, round.ChangedHeroes + " hero(es) re-equipped, " + round.ChangedSlots + " slot(s)");
-                ShowSessionStartLine();
-                SuiteLog.EndSection();
             }
             catch (Exception ex)
             {
-                SuiteLog.Error("session start", ex);
-                SuiteLog.EndSection("aborted after error");
+                SuiteLog.Error("session start round", ex);
             }
+
+            try
+            {
+                LogRoster();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("session start roster", ex);
+            }
+
+            try
+            {
+                ShowSessionStartLine();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("session start chat line", ex);
+            }
+
+            SuiteLog.EndSection();
         }
 
         private void ShowSessionStartLine()
@@ -129,7 +146,7 @@ namespace CompanionSuite.Persistence
                 return;
             }
 
-            string text = new TextObject("{=CMS_Auto_SessionStart}Companion Suite: auto-equip on for {EQUIP} of {TOTAL} companions, party roles on for {ROLES}. Alt+A opens the companion window.")
+            string text = new TextObject("{=CMS_Auto_SessionStart}Companion Suite: auto-equip on for {EQUIP} of {TOTAL} heroes, party roles on for {ROLES}. Alt+A opens the companion window.")
                 .SetTextVariable("EQUIP", counts.EquipOn)
                 .SetTextVariable("TOTAL", counts.Total)
                 .SetTextVariable("ROLES", counts.RolesOn).ToString();
@@ -162,7 +179,7 @@ namespace CompanionSuite.Persistence
         {
             try
             {
-                RunAutomationRound();
+                RunAutomationRound(true);
             }
             catch (Exception ex)
             {
@@ -183,7 +200,7 @@ namespace CompanionSuite.Persistence
         /// and record the changes in the daily summary - which shows the day's one line only once, so a
         /// session-start round and the same day's daily tick never produce two equip lines.
         /// </summary>
-        private RoundResult RunAutomationRound()
+        private RoundResult RunAutomationRound(bool allowShopping)
         {
             var result = new RoundResult();
             SettingsBridge.Apply();
@@ -210,7 +227,7 @@ namespace CompanionSuite.Persistence
             // Auto heroes outside the main party (clan party members and leaders, governors) feed the same
             // list, so the day still gets exactly one summary line.
             int day = (int)CampaignTime.Now.ToDays;
-            SuiteServices.AwayEquipService?.RunDaily(day, changes);
+            SuiteServices.AwayEquipService?.RunDaily(day, changes, allowShopping);
 
             foreach (EquipChange change in changes)
             {

@@ -47,7 +47,7 @@ namespace CompanionSuite.Integration
         /// One pass over all managed heroes. Reports each hero's changed slots in <paramref name="changes"/>
         /// and returns the counts per path. Faults are logged, never thrown into the daily tick.
         /// </summary>
-        public AwayTally RunDaily(int day, List<EquipChange> changes)
+        public AwayTally RunDaily(int day, List<EquipChange> changes, bool allowShopping = true)
         {
             var tally = new AwayTally();
             if (Campaign.Current == null)
@@ -99,7 +99,7 @@ namespace CompanionSuite.Integration
                             continue;
                         }
 
-                        changed = RunPath(hero, profile, path, day, tally, locked);
+                        changed = RunPath(hero, profile, path, day, tally, locked, allowShopping);
                     }
                     catch (Exception ex)
                     {
@@ -136,10 +136,17 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>Slots changed for the hero, or -1 when the hero was not handled today (governor not due or skipped).</summary>
-        private int RunPath(Hero hero, CompanionProfile profile, AwayPath path, int day, AwayTally tally, HashSet<string> locked)
+        private int RunPath(Hero hero, CompanionProfile profile, AwayPath path, int day, AwayTally tally, HashSet<string> locked, bool allowShopping)
         {
             if (path == AwayPath.Governor)
             {
+                // Session start never buys: the cadence is stateless per day, so a save/reload on a due day
+                // would let the governor spend money a second time. The daily tick does the shopping.
+                if (!allowShopping)
+                {
+                    return -1;
+                }
+
                 if (!AwayCadence.IsDue(day, hero.StringId, AwayCadence.GovernorIntervalDays))
                 {
                     tally.NoteGovernorNotDue();
