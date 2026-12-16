@@ -208,6 +208,8 @@ namespace CompanionManagementSuite.Scenarios
 
                 ctx.Check("de.autoequip.restored", vm.IsAutoEquipOn == startOn, "the auto-equip flag is back to " + startOn, "flag " + vm.IsAutoEquipOn);
 
+                RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
+
                 // ---- Develop (German): arm with a real click, screenshot, the Apply text must fit its button, Cancel applies nothing.
                 if (!vm.DevelopEnabled)
                 {
@@ -228,6 +230,7 @@ namespace CompanionManagementSuite.Scenarios
                         string rawPreview = CompanionFixture.RawSkillIdsIn(vm.PreviewText);
                         ctx.Check("de.develop.preview-no-raw-skill-id", rawPreview.Length == 0, "the armed PreviewText has no raw skill StringId",
                             rawPreview.Length == 0 ? "ok" : "raw id(s) " + rawPreview);
+                        RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-armed", o.Root, "armed development state");
                         foreach (ScenarioStep step in ctx.Screenshot("roster-detail-de-develop-armed"))
                         {
                             yield return step;
@@ -267,7 +270,11 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
-                CompanionFixture.CloseRosterWindows();
+                string closeError = CompanionFixture.CloseRosterWindows();
+                if (closeError != null)
+                {
+                    ctx.Log("CloseRosterWindows failed: " + closeError);
+                }
 
                 if (hero != null)
                 {

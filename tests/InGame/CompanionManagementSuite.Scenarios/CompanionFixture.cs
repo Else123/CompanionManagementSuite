@@ -28,19 +28,29 @@ namespace CompanionManagementSuite.Scenarios
     {
         /// <summary>
         /// Pops the roster window (a RosterState since T-0670) and a Muster window left on the state stack by a
-        /// failed path, newest first; bounded so a broken stack never loops.
+        /// failed path, newest first; bounded so a broken stack never loops. Never throws: returns the error text of a
+        /// failing PopState (null when all went well) so the callers' cleanup always continues.
         /// </summary>
-        internal static void CloseRosterWindows()
+        internal static string CloseRosterWindows()
         {
-            for (int guard = 0; guard < 4 && Game.Current != null; guard++)
+            try
             {
-                GameState active = Game.Current.GameStateManager.ActiveState;
-                if (!(active is CompanionSuite.UI.Gauntlet.RosterState) && !(active is CompanionSuite.UI.Gauntlet.MusterState))
+                for (int guard = 0; guard < 4 && Game.Current != null; guard++)
                 {
-                    break;
+                    GameState active = Game.Current.GameStateManager.ActiveState;
+                    if (!(active is CompanionSuite.UI.Gauntlet.RosterState) && !(active is CompanionSuite.UI.Gauntlet.MusterState))
+                    {
+                        break;
+                    }
+
+                    Game.Current.GameStateManager.PopState(0);
                 }
 
-                Game.Current.GameStateManager.PopState(0);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.GetType().Name + ": " + ex.Message;
             }
         }
 

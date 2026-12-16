@@ -9,6 +9,7 @@ using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ViewModelCollection;
 using TaleWorlds.Core.ViewModelCollection.ImageIdentifiers;
+using TaleWorlds.Core.ViewModelCollection.Information;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
 
@@ -68,8 +69,8 @@ namespace CompanionSuite.UI.Gauntlet
             EquipNowText = new TextObject("{=CMS_Detail_EquipNow}Equip now").ToString();
             DevelopWarningText = new TextObject("{=CMS_Detail_DevWarning}This cannot be undone in a save. The suite will apply:").ToString();
             DevelopCancelText = new TextObject("{=CMS_Detail_DevCancel}Cancel").ToString();
-            CycleHintText = new TextObject("{=CMS_Detail_DevCycleHint}Off: never. Suggest: proposals go to the log only. Auto: spends points, cannot be undone.").ToString();
-            PartyAutoHintText = new TextObject("{=CMS_Detail_PartyAutoHint}Auto: the daily pass may give this hero a free party role. Off: this hero's party roles are left untouched.").ToString();
+            CycleHint = new HintViewModel(new TextObject("{=CMS_Detail_DevCycleHint}Off: never. Suggest: proposals go to the log only. Auto: spends points, cannot be undone."));
+            PartyAutoHint = new HintViewModel(new TextObject("{=CMS_Detail_PartyAutoHint}Auto: the daily pass may give this hero a free party role. Off: this hero's party roles are left untouched."));
             MusterText = new TextObject("{=CMS_Muster_ButtonOpen}Muster plan...").ToString();
             BackText = new TextObject("{=CMS_Roster_PlayerBack}Back").ToString();
         }
@@ -91,8 +92,11 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string EquipNowText { get; }
         [DataSourceProperty] public string DevelopWarningText { get; }
         [DataSourceProperty] public string DevelopCancelText { get; }
-        [DataSourceProperty] public string CycleHintText { get; }
-        [DataSourceProperty] public string PartyAutoHintText { get; }
+
+        // Help sentences as hover tooltips (vanilla HintWidget overlay on the button). The text is set in Rebuild where it varies.
+        [DataSourceProperty] public HintViewModel EquipHint { get; } = new HintViewModel();
+        [DataSourceProperty] public HintViewModel CycleHint { get; }
+        [DataSourceProperty] public HintViewModel PartyAutoHint { get; }
         [DataSourceProperty] public string MusterText { get; }
         [DataSourceProperty] public string BackText { get; }
 
@@ -130,10 +134,13 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string PartyJobText { get { return _partyJobText; } private set { SetText(ref _partyJobText, value, "PartyJobText"); } }
         [DataSourceProperty] public string PartyRoleLinesText { get { return _partyRoleLinesText; } private set { SetText(ref _partyRoleLinesText, value, "PartyRoleLinesText"); } }
         [DataSourceProperty] public string PartyReasonText { get { return _partyReasonText; } private set { SetText(ref _partyReasonText, value, "PartyReasonText"); } }
-        [DataSourceProperty] public bool HasPartyReason { get { return _partyReasonText.Length > 0; } }
+
+        /// <summary>The reason line is a Party-section widget: hidden with the section while the development is armed.</summary>
+        [DataSourceProperty] public bool ShowPartyReason { get { return _partyReasonText.Length > 0 && !_isDevelopArmed; } }
         [DataSourceProperty] public string ResultText { get { return _resultText; } private set { SetText(ref _resultText, value, "ResultText"); } }
         [DataSourceProperty] public string AutoEquipText { get { return _autoEquipText; } private set { SetText(ref _autoEquipText, value, "AutoEquipText"); } }
         [DataSourceProperty] public string EquipNote { get { return _equipNote; } private set { SetText(ref _equipNote, value, "EquipNote"); } }
+        [DataSourceProperty] public bool HasEquipNote { get { return _equipNote.Length > 0; } }
         [DataSourceProperty] public string DevelopHint { get { return _developHint; } private set { SetText(ref _developHint, value, "DevelopHint"); } }
         [DataSourceProperty] public string CycleText { get { return _cycleText; } private set { SetText(ref _cycleText, value, "CycleText"); } }
         [DataSourceProperty] public string AutoNoteText { get { return _autoNoteText; } private set { SetText(ref _autoNoteText, value, "AutoNoteText"); } }
@@ -164,6 +171,7 @@ namespace CompanionSuite.UI.Gauntlet
                     _isDevelopArmed = value;
                     OnPropertyChangedWithValue(value, "IsDevelopArmed");
                     OnPropertyChanged("IsDevelopNotArmed");
+                    OnPropertyChanged("ShowPartyReason");
                 }
             }
         }
@@ -201,9 +209,13 @@ namespace CompanionSuite.UI.Gauntlet
                 {
                     OnPropertyChanged("HasResult");
                 }
+                else if (name == "EquipNote")
+                {
+                    OnPropertyChanged("HasEquipNote");
+                }
                 else if (name == "PartyReasonText")
                 {
-                    OnPropertyChanged("HasPartyReason");
+                    OnPropertyChanged("ShowPartyReason");
                 }
             }
         }
@@ -306,8 +318,13 @@ namespace CompanionSuite.UI.Gauntlet
             // Equipment.
             EquipAvailability equip = HeroDetailRules.EquipOf(AutoEquipService.CanEquip(_hero));
             EquipNowEnabled = equip == EquipAvailability.Ready;
+
+            // Ready: the explanation is a tooltip. Not in the party: the reason stays visible, it blocks Equip now.
+            EquipHint.HintText = equip == EquipAvailability.Ready
+                ? new TextObject("{=CMS_Detail_EquipReady}Fills battle gear from the party inventory. Auto-equip repeats it whenever you open the inventory.")
+                : TextObject.GetEmpty();
             EquipNote = equip == EquipAvailability.Ready
-                ? new TextObject("{=CMS_Detail_EquipReady}Fills battle gear from the party inventory. Auto-equip repeats it whenever you open the inventory.").ToString()
+                ? string.Empty
                 : new TextObject("{=CMS_Detail_EquipNotInParty}Not travelling with your party: the party inventory cannot reach this hero.").ToString();
             IsAutoEquipOn = profile.EquipAutomation == AutomationLevel.Auto;
             AutoEquipText = profile.EquipAutomation == AutomationLevel.Auto
@@ -401,8 +418,12 @@ namespace CompanionSuite.UI.Gauntlet
             switch (entry.Action)
             {
                 case RolePlanAction.KeptForPlayer:
-                    return new TextObject("{=CMS_Detail_PartyLineKept}{ROLE}: kept for you (you still gain XP)")
-                        .SetTextVariable("ROLE", role).ToString();
+                    // A companion holds it now but the automation releases it at the next daily pass.
+                    return entry.Release && entry.LiveHolderId != null
+                        ? new TextObject("{=CMS_Detail_PartyLineKeptRelease}{ROLE}: back to you at the next daily pass ({HOLDER} holds it now; you still gain XP)")
+                            .SetTextVariable("ROLE", role).SetTextVariable("HOLDER", preview.NameOf(entry.LiveHolderId)).ToString()
+                        : new TextObject("{=CMS_Detail_PartyLineKept}{ROLE}: kept for you (you still gain XP)")
+                            .SetTextVariable("ROLE", role).ToString();
                 case RolePlanAction.Assign:
                 case RolePlanAction.Keep:
                     return new TextObject("{=CMS_Detail_PartyLineHolder}{ROLE}: {HOLDER} (you gain no XP here)")
@@ -435,8 +456,8 @@ namespace CompanionSuite.UI.Gauntlet
                         .SetTextVariable("CAP", preview != null ? preview.RoleCap : info.HeldRoles.Count)
                         .SetTextVariable("ROLES", string.Join(", ", info.HeldRoles.Select(RosterItemVM.JobLabel).ToArray())).ToString();
                 case PartyJobState.KeptForPlayer:
-                    return new TextObject("{=CMS_Detail_PartyWhyKept}{ROLE} stays with you: you still gain XP from it")
-                        .SetTextVariable("ROLE", role).ToString();
+                    // The per-role lines already say it.
+                    return string.Empty;
                 case PartyJobState.OthersBetter:
                     return new TextObject("{=CMS_Detail_PartyWhyOthers}{ROLE}: {OTHER} fits better")
                         .SetTextVariable("ROLE", role).SetTextVariable("OTHER", other).ToString();

@@ -36,6 +36,7 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _loadedClanCategory;
         private bool _layerAdded;
         private bool _failed;
+        private bool _windowClosingDone;
         private Widget _clipRect;
         private GridWidget _grid;
         private int _appliedLayoutVersion = -1;
@@ -57,7 +58,8 @@ namespace CompanionSuite.UI.Gauntlet
         /// active state (a mission is its own state, so battles and scenes are excluded) and nothing that vanilla
         /// blocks its panel hotkeys for is going on: no loading window, saving, map conversation, battle simulation,
         /// dead hero, open escape menu, or an overlay holding the time lock (army management, heir popup, cheats,
-        /// map incident).
+        /// map incident). Other vanilla map overlays (for example the recruitment or town management overlays) are
+        /// not detected here.
         /// </summary>
         public static bool IsHotkeyContext()
         {
@@ -140,7 +142,6 @@ namespace CompanionSuite.UI.Gauntlet
 
                 SuiteLog.Line("opening companion roster screen");
                 states.PushState(state);
-                SuiteLog.Line("UI window: roster opened (time paused, was " + mode + ")");
             }
             catch (System.Exception ex)
             {
@@ -190,6 +191,7 @@ namespace CompanionSuite.UI.Gauntlet
                 AddLayer(_layer);
                 _layerAdded = true;
                 ScreenManager.TrySetFocus(_layer);
+                SuiteLog.Line("UI window: roster opened (time paused, was " + _state.TimeModeAtOpen + ")");
             }
             catch (System.Exception ex)
             {
@@ -266,6 +268,20 @@ namespace CompanionSuite.UI.Gauntlet
 
         protected override void OnFinalize()
         {
+            // Also reached when the state is popped from outside (game end, PopState elsewhere), not only via Close().
+            if (!_windowClosingDone)
+            {
+                _windowClosingDone = true;
+                _dataSource?.OnWindowClosing();
+                if (_layerAdded)
+                {
+                    // Pairs with the "opened" line, which is only written for a window that really initialized.
+                    Campaign current = Campaign.Current;
+                    SuiteLog.Line("UI window: roster closed (time mode "
+                        + (current == null ? "n/a" : current.TimeControlMode.ToString()) + ", was " + _state.TimeModeAtOpen + " at open)");
+                }
+            }
+
             if (_layer != null)
             {
                 if (_layerAdded)
@@ -302,12 +318,7 @@ namespace CompanionSuite.UI.Gauntlet
             GameStateManager states = Game.Current?.GameStateManager;
             if (states != null && states.ActiveState == _state)
             {
-                _dataSource?.OnWindowClosing();
-                CampaignTimeControlMode atOpen = _state.TimeModeAtOpen;
                 states.PopState();
-                Campaign campaign = Campaign.Current;
-                SuiteLog.Line("UI window: roster closed (time mode "
-                    + (campaign == null ? "n/a" : campaign.TimeControlMode.ToString()) + ", was " + atOpen + " at open)");
             }
         }
 

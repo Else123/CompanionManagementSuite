@@ -51,7 +51,7 @@ namespace CompanionManagementSuite.Scenarios
             public Hero B;
             public Hero C;
 
-            /// <summary>Who must win a tie in Engineering (150 each): the one with the Engineering perk.</summary>
+            /// <summary>Who must win a tie in Engineering (150 each): the one with more Engineering perks. Null when the perk setup was impossible (tie checks are skipped).</summary>
             public Hero TieWinner;
         }
 
@@ -165,25 +165,30 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
-                foreach (ScenarioStep step in PhaseKept(env))
+                // Every phase runs on its own: an exception or a failed setup in one never stops the later ones.
+                foreach (ScenarioStep step in Guarded(ctx, "auto-kept", PhaseKept(env)))
                 {
                     yield return step;
                 }
 
-                PhaseNoXp(env);
-                PhaseRelease(env);
-                PhaseManual(env);
-                PhaseLegacy(env);
+                Guarded(ctx, "auto-noxp", () => PhaseNoXp(env));
+                Guarded(ctx, "auto-release", () => PhaseRelease(env));
+                Guarded(ctx, "auto-manual", () => PhaseManual(env));
+                Guarded(ctx, "auto-legacy", () => PhaseLegacy(env));
 
-                foreach (ScenarioStep step in PhaseCap(env))
+                foreach (ScenarioStep step in Guarded(ctx, "auto-cap", PhaseCap(env)))
                 {
                     yield return step;
                 }
             }
             finally
             {
-                // A window left open by a failed path would keep a screen on top.
-                CompanionFixture.CloseRosterWindows();
+                // A window left open by a failed path would keep a screen on top; a failing pop must not skip the cleanup.
+                string closeError = CompanionFixture.CloseRosterWindows();
+                if (closeError != null)
+                {
+                    ctx.Log("CloseRosterWindows failed: " + closeError);
+                }
 
                 Cleanup(ctx, behavior, hired, previousHolders, previousLedger, previousSkills);
             }
@@ -191,7 +196,7 @@ namespace CompanionManagementSuite.Scenarios
 
         // ------------------------------------------------------------------ setup
 
-        /// <summary>A, B and C are Auto for party roles, hold no War Sails role, and the Engineering tie is made decidable by a perk.</summary>
+        /// <summary>A, B and C are Auto for party roles, hold no War Sails role, and the Engineering tie is made decidable by more perks.</summary>
         private static bool PrepareAutomation(Env env)
         {
             IScenarioContext ctx = env.Ctx;
@@ -221,24 +226,52 @@ namespace CompanionManagementSuite.Scenarios
                 other = env.A;
             }
 
-            PerkObject perk = PerkObject.All.FirstOrDefault(p => p.Skill == DefaultSkills.Engineering);
-            if (perk != null)
+            // Fresh companions already own several Engineering perks, so the winner gets perks it does not own until
+            // its count (counted like the mod: perk.Skill == Engineering and GetPerkValue) exceeds the other's.
+            // A failure here only skips the tie checks (TieWinner stays null); it never aborts the other phases.
+            int winnerPerks = 0;
+            int otherPerks = 0;
+            bool perkSetup = false;
+            string perkInfo;
+            try
             {
-                env.TieWinner.HeroDeveloper.AddPerk(perk);
+                otherPerks = PartyRoleGateway.PerkCounts(other)[PartySupportRole.Engineer];
+                winnerPerks = PartyRoleGateway.PerkCounts(env.TieWinner)[PartySupportRole.Engineer];
+                foreach (PerkObject perk in PerkObject.All.Where(p => p.Skill == DefaultSkills.Engineering))
+                {
+                    if (winnerPerks > otherPerks)
+                    {
+                        break;
+                    }
+
+                    if (!env.TieWinner.GetPerkValue(perk))
+                    {
+                        env.TieWinner.HeroDeveloper.AddPerk(perk);
+                        winnerPerks = PartyRoleGateway.PerkCounts(env.TieWinner)[PartySupportRole.Engineer];
+                    }
+                }
+
+                otherPerks = PartyRoleGateway.PerkCounts(other)[PartySupportRole.Engineer];
+                perkSetup = winnerPerks > otherPerks;
+                perkInfo = "winner perks " + winnerPerks + ", other perks " + otherPerks;
+            }
+            catch (Exception ex)
+            {
+                perkInfo = "exception " + ex.GetType().Name + ": " + ex.Message;
+            }
+
+            if (perkSetup)
+            {
+                ctx.Check("auto.setup-perk-tie", true, "the tie winner owns more Engineering perks than the other", perkInfo);
             }
             else
             {
-                // Without a perk the advisor falls back to the id order: the smaller id wins.
-                env.TieWinner = other;
+                env.TieWinner = null;
+                ctx.Log("SKIP tie-break checks (auto.setup-perk-tie): " + perkInfo);
+                ctx.Check("auto.setup-perk-tie", false, "the tie winner owns more Engineering perks than the other (tie checks are skipped otherwise)", perkInfo);
             }
 
-            int winnerPerks = PartyRoleGateway.PerkCounts(env.TieWinner)[PartySupportRole.Engineer];
-            int otherPerks = PartyRoleGateway.PerkCounts(other)[PartySupportRole.Engineer];
-            bool perkSetup = perk == null || (winnerPerks >= 1 && otherPerks == 0);
-            ctx.Check("auto.setup-perk-tie", perkSetup,
-                "the tie winner owns an Engineering perk, the other none (or no Engineering perk exists)",
-                "perk " + (perk == null ? "none" : perk.StringId) + ", winner perks " + winnerPerks + ", other perks " + otherPerks);
-            return auto && unmanaged == 0 && perkSetup;
+            return auto && unmanaged == 0;
         }
 
         /// <summary>
@@ -361,8 +394,17 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("auto-noxp.changed", pass == 1, "1 role changed (Engineer)", pass.ToString());
 
             Hero engineer = PartyRoleGateway.GetHolder(PartySupportRole.Engineer);
+            if (env.TieWinner == null)
+            {
+                ctx.Log("SKIP auto-noxp tie checks (engineer holder, ledger, decision line): perk tie-break setup failed");
+                ctx.Check("auto-noxp.engineer-any", engineer == env.A || engineer == env.C,
+                    "A or C holds Engineer (tie-break not checked)", NameOf(engineer));
+                SecondNoXpPass(env);
+                return;
+            }
+
             ctx.Check("auto-noxp.engineer", engineer == env.TieWinner,
-                "the tie winner " + NameOf(env.TieWinner) + " (Engineering 150 each, he owns the perk)", NameOf(engineer));
+                "the tie winner " + NameOf(env.TieWinner) + " (Engineering 150 each, he owns more Engineering perks)", NameOf(engineer));
             bool restNobody = new[] { PartySupportRole.Scout, PartySupportRole.Quartermaster, PartySupportRole.Surgeon }
                 .All(role => PartyRoleGateway.GetHolder(role) == null);
             ctx.Check("auto-noxp.rest-kept", restNobody, "Scout, Quartermaster and Surgeon stay free for the player", HolderText(env));
@@ -379,6 +421,12 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("log.noxp-no-other-line", log != null && CountDecisionLines(log) == 1,
                 "no decision line for the three unchanged roles", log == null ? "no mod log file" : CountDecisionLines(log) + " decision line(s)");
 
+            SecondNoXpPass(env);
+        }
+
+        private static void SecondNoXpPass(Env env)
+        {
+            IScenarioContext ctx = env.Ctx;
             long secondOffset = CompanionFixture.LogLength();
             int again = SuiteServices.RoleService.RunAutomaticPass();
             string secondLog = CompanionFixture.ReadLogSince(secondOffset);
@@ -429,8 +477,9 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             int first = SuiteServices.RoleService.RunAutomaticPass();
-            ctx.Check("auto-manual.setup-assigned", first == 1 && PartyRoleGateway.GetHolder(PartySupportRole.Engineer) == env.TieWinner,
-                "the automation put " + NameOf(env.TieWinner) + " into Engineer (setup)", first + " changed, holder " + NameOf(PartyRoleGateway.GetHolder(PartySupportRole.Engineer)));
+            Hero firstHolder = PartyRoleGateway.GetHolder(PartySupportRole.Engineer);
+            ctx.Check("auto-manual.setup-assigned", first == 1 && (env.TieWinner == null ? firstHolder != null : firstHolder == env.TieWinner),
+                "the automation put " + (env.TieWinner == null ? "a companion (tie-break not checked)" : NameOf(env.TieWinner)) + " into Engineer (setup)", first + " changed, holder " + NameOf(PartyRoleGateway.GetHolder(PartySupportRole.Engineer)));
 
             // What the vanilla party-role dialog does for "No Assignee".
             MobileParty.MainParty.SetHeroPartyRole(null, PartyRoleGateway.ToVanilla(PartySupportRole.Engineer));
@@ -656,6 +705,47 @@ namespace CompanionManagementSuite.Scenarios
         }
 
         // ------------------------------------------------------------------ helpers
+
+        /// <summary>Runs one phase; an exception becomes a failed check and the next phase still runs.</summary>
+        private static void Guarded(IScenarioContext ctx, string phase, Action body)
+        {
+            try
+            {
+                body();
+            }
+            catch (Exception ex)
+            {
+                ctx.Check(phase + ".exception", false, "the phase runs without an exception", ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        /// <summary>Iterator variant: MoveNext sits in the try, the yield outside it (C# forbids yield in try/catch).</summary>
+        private static IEnumerable<ScenarioStep> Guarded(IScenarioContext ctx, string phase, IEnumerable<ScenarioStep> steps)
+        {
+            using (IEnumerator<ScenarioStep> e = steps.GetEnumerator())
+            {
+                while (true)
+                {
+                    bool moved;
+                    try
+                    {
+                        moved = e.MoveNext();
+                    }
+                    catch (Exception ex)
+                    {
+                        ctx.Check(phase + ".exception", false, "the phase runs without an exception", ex.GetType().Name + ": " + ex.Message);
+                        yield break;
+                    }
+
+                    if (!moved)
+                    {
+                        yield break;
+                    }
+
+                    yield return e.Current;
+                }
+            }
+        }
 
         private static string NameOf(Hero hero)
         {

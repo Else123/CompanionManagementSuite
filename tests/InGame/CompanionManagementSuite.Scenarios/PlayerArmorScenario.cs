@@ -469,7 +469,11 @@ namespace CompanionManagementSuite.Scenarios
 
                 try
                 {
-                    CompanionFixture.CloseRosterWindows();
+                    string closeError = CompanionFixture.CloseRosterWindows();
+                    if (closeError != null)
+                    {
+                        restoreErrors.Add("window: " + closeError);
+                    }
                 }
                 catch (Exception ex)
                 {

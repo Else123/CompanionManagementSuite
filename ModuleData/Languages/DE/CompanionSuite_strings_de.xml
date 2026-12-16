@@ -281,6 +281,7 @@
     <string id="CMS_Detail_PartyAutoSuggest" text="Gruppenrollen-Automatik: Vorschlag" />
     <string id="CMS_Detail_PartyAutoHint" text="Auto: Die tägliche Runde darf diesem Helden eine freie Gruppenrolle geben. Aus: Die Gruppenrollen dieses Helden bleiben unangetastet." />
     <string id="CMS_Detail_PartyLineKept" text="{ROLE}: bleibt bei dir (du bekommst noch EP)" />
+    <string id="CMS_Detail_PartyLineKeptRelease" text="{ROLE}: wieder bei dir ab der nächsten Tagesrunde ({HOLDER} hat sie jetzt; du bekommst noch EP)" />
     <string id="CMS_Detail_PartyLineHolder" text="{ROLE}: {HOLDER} (du bekommst hier keine EP)" />
     <string id="CMS_Detail_PartyLineByYou" text="{ROLE}: {HOLDER} (von dir gesetzt)" />
     <string id="CMS_Detail_PartyLineByYouNobody" text="{ROLE}: niemand (von dir gesetzt)" />
@@ -288,7 +289,6 @@
     <string id="CMS_Detail_PartyWhyNotInParty" text="Reist nicht mit deiner Gruppe, daher keine Gruppenrolle." />
     <string id="CMS_Detail_PartyWhyOff" text="Gruppenrollen-Automatik steht nicht auf Auto: Die Gruppenrollen dieses Helden bleiben dir überlassen." />
     <string id="CMS_Detail_PartyWhyCap" text="{ROLE}: {OTHER} - dieser Held hat schon {CAP} Rollen: {ROLES}" />
-    <string id="CMS_Detail_PartyWhyKept" text="{ROLE} bleibt bei dir: du bekommst dafür noch EP" />
     <string id="CMS_Detail_PartyWhyOthers" text="{ROLE}: {OTHER} passt besser" />
     <string id="CMS_Detail_PartyWhyTaken" text="{ROLE} ist schon vergeben (von dir gesetzt oder bei einem Helden ohne Automatik)." />
     <string id="CMS_Detail_PartyWhyNoSkill" text="Dieser Held hat keine Fertigkeit für eine Gruppenrolle." />

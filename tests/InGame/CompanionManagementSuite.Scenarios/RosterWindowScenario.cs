@@ -332,13 +332,13 @@ namespace CompanionManagementSuite.Scenarios
                     Game.Current.GameStateManager.PopState(0);
                 }
 
-                // A window left open by a failed path would keep a screen on top and its focus layer on the input.
-                for (int guard = 0; guard < 4 && Game.Current != null && Game.Current.GameStateManager.ActiveState is MusterState; guard++)
+                // A window left open by a failed path would keep a screen on top and its focus layer on the input
+                // (the roster window and the Muster window; a failing pop is only logged).
+                string closeError = CompanionFixture.CloseRosterWindows();
+                if (closeError != null)
                 {
-                    Game.Current.GameStateManager.PopState(0);
+                    ctx.Log("CloseRosterWindows failed: " + closeError);
                 }
-
-                CompanionFixture.CloseRosterWindows();
 
                 foreach (KeyValuePair<PartySupportRole, Hero> previous in previousHolders)
                 {
@@ -864,6 +864,8 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
+                CheckDetailGeometry(ctx, r.Id("geometry.detail-normal"), r.O.Root, "normal state");
+
                 // ---- Suggestion text: the skill is named in the game language, never by its raw StringId (T-0670).
                 string rawInSuggestion = CompanionFixture.RawSkillIdsIn(r.Vm.SuggestionText);
                 ctx.Check(r.Id("suggestion.no-raw-skill-id"), rawInSuggestion.Length == 0,
@@ -974,6 +976,8 @@ namespace CompanionManagementSuite.Scenarios
                     {
                         yield return step;
                     }
+
+                    CheckDetailGeometry(ctx, r.Id("geometry.detail-armed"), r.O.Root, "armed development state");
 
                     string rawInPreview = CompanionFixture.RawSkillIdsIn(r.Vm.PreviewText);
                     string previewFlat = r.Vm.PreviewText.Replace("\n", " | ");
@@ -1739,6 +1743,110 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// geometry.*: the visible controls column of the hero detail view (the ListPanel with MarginLeft 270 under "HeroDetail")
+        /// must end above RosterCloseFooter. Walks only visible widgets (IsVisible chain); a ScrollablePanel counts with its own
+        /// bounds (its content may scroll). Text widgets without text are ignored. Returns null when it fits, else the problem
+        /// (offending widget Id/type/text start and the two y values).
+        /// </summary>
+        internal static string DetailContentFitsAboveFooter(Widget root)
+        {
+            Widget detail = FindVisible(root, "HeroDetail");
+            Widget footer = root == null ? null : root.FindChild("RosterCloseFooter", true);
+            if (detail == null || footer == null)
+            {
+                return "HeroDetail visible " + (detail != null) + ", RosterCloseFooter present " + (footer != null);
+            }
+
+            Widget column = detail.GetAllChildrenOfTypeRecursive<ListPanel>(p => System.Math.Abs(p.MarginLeft - 270f) < 0.5f).FirstOrDefault();
+            if (column == null)
+            {
+                return "controls column (ListPanel, MarginLeft 270) not found under HeroDetail";
+            }
+
+            float footerTop = footer.GlobalPosition.Y;
+            float footerBottom = footerTop + footer.Size.Y;
+            float footerLeft = footer.GlobalPosition.X;
+            float footerRight = footerLeft + footer.Size.X;
+            var problems = new List<string>();
+            float maxBottom = float.MinValue;
+            Widget maxWidget = null;
+            var stack = new Stack<Widget>();
+            stack.Push(column);
+            while (stack.Count > 0)
+            {
+                Widget w = stack.Pop();
+                if (!w.IsVisible)
+                {
+                    continue;
+                }
+
+                var text = w as TextWidget;
+                var button = w as ButtonWidget;
+                if ((text != null && !string.IsNullOrEmpty(text.Text)) || button != null)
+                {
+                    float top = w.GlobalPosition.Y;
+                    float bottom = top + w.Size.Y;
+                    if (bottom > maxBottom)
+                    {
+                        maxBottom = bottom;
+                        maxWidget = w;
+                    }
+
+                    bool overlap = button != null && bottom > footerTop + 0.5f && top < footerBottom
+                        && w.GlobalPosition.X < footerRight && w.GlobalPosition.X + w.Size.X > footerLeft;
+                    if (overlap)
+                    {
+                        problems.Add("button overlaps footer: " + DescribeWidget(w) + " y " + top + ".." + bottom + ", footer top " + footerTop);
+                    }
+                }
+
+                if (w is ScrollablePanel)
+                {
+                    float top = w.GlobalPosition.Y;
+                    float bottom = top + w.Size.Y;
+                    if (bottom > maxBottom)
+                    {
+                        maxBottom = bottom;
+                        maxWidget = w;
+                    }
+
+                    continue;
+                }
+
+                for (int i = 0; i < w.ChildCount; i++)
+                {
+                    stack.Push(w.GetChild(i));
+                }
+            }
+
+            if (maxWidget != null && maxBottom > footerTop + 0.5f)
+            {
+                problems.Insert(0, "lowest visible widget " + DescribeWidget(maxWidget) + " bottom y " + maxBottom + " > footer top y " + footerTop);
+            }
+
+            return problems.Count == 0 ? null : string.Join("; ", problems.ToArray());
+        }
+
+        private static string DescribeWidget(Widget w)
+        {
+            string text = w is TextWidget ? ((TextWidget)w).Text : null;
+            if (text != null && text.Length > 30)
+            {
+                text = text.Substring(0, 30);
+            }
+
+            return (string.IsNullOrEmpty(w.Id) ? "(no id)" : w.Id) + " [" + w.GetType().Name + "]" + (text == null ? string.Empty : " '" + text.Replace("\n", " ") + "'");
+        }
+
+        /// <summary>Reports geometry.&lt;state&gt; for the open detail view.</summary>
+        internal static void CheckDetailGeometry(IScenarioContext ctx, string name, Widget root, string state)
+        {
+            string problem = DetailContentFitsAboveFooter(root);
+            ctx.Check(name, problem == null, "every visible text/button of the detail controls column ends above RosterCloseFooter and no button overlaps it (" + state + ")",
+                problem ?? "ok");
         }
 
         internal static Widget FindVisible(Widget root, string id)
