@@ -160,6 +160,18 @@ parallel in its own worktree based on main.
 Rules for every equip path: inventory first, buying only as the addition (D19); never take locked items or the items
 the player is wearing; never downgrade.
 
+### S1 session start (adopted per standing approval, 2026-12-16)
+
+After a save is loaded the automation no longer waits for the next daily tick: at the first application tick with the
+campaign on the map (character creation finished, `MapState` active; once per session, a plain non-serialized flag,
+no save data) the suite runs the same round as the daily tick (catch-up defaults, suggestions, main-party and away
+equip pass) through one shared method, recorded in the same daily summary so a day still gets one equip line. It also
+writes one chat line when the clan has a managed companion ("auto-equip on for X of Y companions, party roles on for Z,
+Alt+A opens the companion window") and two proof lines (`session-start round`, `session-chat clan`). The application
+tick was chosen over an hourly campaign tick because it also fires while the game is paused, as a save usually opens.
+Q3 (done here): the roster dump and the player clan line moved from the session-launched event, where a new campaign
+still has a placeholder hero and clan, to this map-ready point.
+
 ## Ansatz + Architektur
 
 Same Logic + Connector split as the rest of the suite. All decisions above are engine-free and

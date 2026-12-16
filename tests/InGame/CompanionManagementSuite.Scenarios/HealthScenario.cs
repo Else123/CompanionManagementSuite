@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
@@ -97,6 +98,39 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("log.no-errors", errors.Count == 0,
                 "no '" + ErrorMarker.Trim() + "' lines in the " + appended.Length + " chars appended since day-0 baseline",
                 errors.Count == 0 ? "none" : errors.Count + ", first: " + errors[0]);
+
+            CheckSessionStart(ctx);
+        }
+
+        /// <summary>
+        /// S1: since this session was loaded, the session-start round ran exactly once and wrote its proof
+        /// line and its chat decision line (also written when the clan has no companion). Reads the whole
+        /// log from the last "Game initialization finished" section, because the round runs on the first
+        /// map tick, before the day-0 baseline.
+        /// </summary>
+        private void CheckSessionStart(IScenarioContext ctx)
+        {
+            string whole;
+            try
+            {
+                whole = ReadFrom(_logPath, 0);
+            }
+            catch (IOException ex)
+            {
+                ctx.Check("session-start.log-readable", false, "mod log readable", ex.Message);
+                return;
+            }
+
+            int from = whole.LastIndexOf("=== Game initialization finished ===", StringComparison.Ordinal);
+            string[] lines = (from >= 0 ? whole.Substring(from) : whole).Split('\n');
+            int rounds = lines.Count(l => l.Contains("session-start round:"));
+            int chats = lines.Count(l => l.Contains("session-chat clan:"));
+            int sections = lines.Count(l => l.Contains("=== Session start ==="));
+            ctx.Check("session-start.round-once", rounds == 1 && sections == 1,
+                "exactly 1 'session-start round:' line and 1 Session start section since the load",
+                rounds + " line(s), " + sections + " section(s)");
+            ctx.Check("session-start.chat-decision-once", chats == 1,
+                "exactly 1 'session-chat clan:' line since the load", chats.ToString());
         }
 
         private static long GetLength(string path)

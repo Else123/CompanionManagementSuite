@@ -125,6 +125,7 @@
     <string id="CMS_Auto_DailySummary" text="Companion Suite: Gefährten neu ausgerüstet: {LIST}" />
     <string id="CMS_Auto_DailyEntryOne" text="{NAME} (1 Platz)" />
     <string id="CMS_Auto_DailyEntryMany" text="{NAME} ({COUNT} Plätze)" />
+    <string id="CMS_Auto_SessionStart" text="Companion Suite: Automatische Ausrüstung aktiv für {EQUIP} von {TOTAL} Gefährten, Truppenrollen aktiv für {ROLES}. Mit Alt+A öffnest du das Gefährtenfenster." />
     <!-- Allowance (converted from the older keys) -->
     <string id="CMS_Allowance_HintAmount" text="Gold, das du jede Woche für diesen Anführer zurücklegst. Der Anführer gibt nie etwas unter deiner Mindestreserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus." />
     <string id="CMS_Allowance_HintBalance" text="Gold, das du für diesen Anführer zurückgelegt hast. Es bleibt in deiner Börse, bis der Anführer etwas kauft." />

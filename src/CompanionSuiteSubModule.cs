@@ -29,6 +29,7 @@ namespace CompanionSuite
         private AutoEquipService _equipService;
         private PartyRoleService _roleService;
         private DevelopmentService _developmentService;
+        private CompanionSuiteBehavior _behavior;
 
         protected override void OnSubModuleLoad()
         {
@@ -82,6 +83,15 @@ namespace CompanionSuite
             }
 
             _rosterHotkeyDown = combo;
+
+            // Session start: the first application tick with the campaign on the map (character creation
+            // done). Chosen over an hourly campaign tick because it also fires while the game is paused,
+            // which is how a save usually opens; the cost is one bool test per frame until it has run.
+            // _behavior belongs to the campaign being built/loaded, so a reloaded session starts afresh.
+            if (_behavior != null && !_behavior.SessionStartDone && IsOnMap())
+            {
+                _behavior.RunSessionStart();
+            }
         }
 
         private static bool IsOnMap()
@@ -108,6 +118,7 @@ namespace CompanionSuite
         {
             // Single registration seam; later slices add their behaviors alongside this one.
             var behavior = new CompanionSuiteBehavior();
+            _behavior = behavior;
             campaignStarter.AddBehavior(behavior);
 
             var applier = new EquipApplier(new ArmorSelector(), new WeaponSelector());

@@ -23,6 +23,7 @@ namespace CompanionSuite.Persistence
         private Dictionary<Hero, CompanionProfileData> _profiles = new Dictionary<Hero, CompanionProfileData>();
         private readonly CombatArchetypeAdvisor _advisor = new CombatArchetypeAdvisor();
         private readonly DailyEquipSummary _dailySummary = new DailyEquipSummary();
+        private bool _sessionStartDone;
 
         public override void RegisterEvents()
         {
@@ -54,11 +55,11 @@ namespace CompanionSuite.Persistence
             {
                 // Nothing of a governor visit may leak from another save into this session.
                 MarketGateway.ClearTransit();
-                SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
                 SuiteLog.Kv("stored profiles", _profiles.Count);
                 PruneStaleProfiles();
-                RefreshSuggestions();
-                LogRoster();
+
+                // The player hero and clan are still placeholders in a new campaign (character creation comes
+                // after this event), so the roster dump and the suggestions wait for the session-start round.
                 SuiteLog.EndSection();
             }
             catch (Exception ex)
@@ -67,6 +68,74 @@ namespace CompanionSuite.Persistence
                 SuiteLog.Count("profiles", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
             }
+        }
+
+        /// <summary>
+        /// True once the session-start round has run (or was attempted). Plain field on purpose: the behavior
+        /// is created anew for every loaded session, so this is a per-session flag and is never saved.
+        /// </summary>
+        public bool SessionStartDone => _sessionStartDone;
+
+        /// <summary>
+        /// Session-start round: the same automation round as the daily tick, run once at the first moment the
+        /// campaign is on the map (so character creation is finished), plus the roster dump and the one
+        /// chat line telling the player the suite is active. The caller checks the map state; later calls
+        /// do nothing.
+        /// </summary>
+        public void RunSessionStart()
+        {
+            if (_sessionStartDone)
+            {
+                return;
+            }
+
+            _sessionStartDone = true;
+            SuiteLog.Section("Session start");
+            try
+            {
+                SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
+
+                RoundResult round = RunAutomationRound();
+                LogRoster();
+
+                SuiteLog.Decision("session-start", "round", "first map tick of the session",
+                    "automation round " + (round.Ran ? "ran" : "skipped (no equip service)"),
+                    null, round.ChangedHeroes + " hero(es) re-equipped, " + round.ChangedSlots + " slot(s)");
+                ShowSessionStartLine();
+                SuiteLog.EndSection();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("session start", ex);
+                SuiteLog.EndSection("aborted after error");
+            }
+        }
+
+        private void ShowSessionStartLine()
+        {
+            var profiles = new List<CompanionProfile>();
+            foreach (Hero hero in ManagedHeroes())
+            {
+                if (hero != Hero.MainHero)
+                {
+                    profiles.Add(GetProfile(hero));
+                }
+            }
+
+            SessionStartCounts counts = SessionStartCounts.From(profiles);
+            if (!counts.ShowLine)
+            {
+                SuiteLog.Decision("session-chat", "clan", "no managed companion", "no chat line", null, null);
+                return;
+            }
+
+            string text = new TextObject("{=CMS_Auto_SessionStart}Companion Suite: auto-equip on for {EQUIP} of {TOTAL} companions, party roles on for {ROLES}. Alt+A opens the companion window.")
+                .SetTextVariable("EQUIP", counts.EquipOn)
+                .SetTextVariable("TOTAL", counts.Total)
+                .SetTextVariable("ROLES", counts.RolesOn).ToString();
+            SuiteLog.Decision("session-chat", "clan", "equip " + counts.EquipOn + "/" + counts.Total + ", roles " + counts.RolesOn,
+                "one chat line", null, null);
+            InformationManager.DisplayMessage(new InformationMessage(text, Colors.Green));
         }
 
         /// <summary>A companion joined the clan: give a never-configured hero the auto defaults right away.</summary>
@@ -93,42 +162,65 @@ namespace CompanionSuite.Persistence
         {
             try
             {
-                SettingsBridge.Apply();
-
-                foreach (Hero hero in new List<Hero>(ManagedHeroes()))
-                {
-                    EnsureDefaults(hero, AutoDefaultsTrigger.CatchUp);
-                }
-
-                // Persist the (hysteresis-damped) suggestions first, so the UI and the gear worn after the
-                // pass below name the same role.
-                RefreshSuggestions();
-
-                AutoEquipService equip = SuiteServices.EquipService;
-                if (equip == null)
-                {
-                    return;
-                }
-
-                var changes = new List<EquipChange>();
-                equip.RunDailyPass(changes);
-
-                // Auto heroes outside the main party (clan party members and leaders, governors) feed the same
-                // list, so the day still gets exactly one summary line.
-                int day = (int)CampaignTime.Now.ToDays;
-                SuiteServices.AwayEquipService?.RunDaily(day, changes);
-
-                foreach (EquipChange change in changes)
-                {
-                    _dailySummary.Record(day, change.HeroName, change.Slots);
-                }
-
-                ShowDailySummary(_dailySummary.TakeReport(day), day);
+                RunAutomationRound();
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("daily tick", ex);
             }
+        }
+
+        private struct RoundResult
+        {
+            public bool Ran;
+            public int ChangedHeroes;
+            public int ChangedSlots;
+        }
+
+        /// <summary>
+        /// The automation round shared by the daily tick and the session start: catch up the auto defaults,
+        /// refresh the suggestions, run the equip pass for the main party and for the heroes away from it,
+        /// and record the changes in the daily summary - which shows the day's one line only once, so a
+        /// session-start round and the same day's daily tick never produce two equip lines.
+        /// </summary>
+        private RoundResult RunAutomationRound()
+        {
+            var result = new RoundResult();
+            SettingsBridge.Apply();
+
+            foreach (Hero hero in new List<Hero>(ManagedHeroes()))
+            {
+                EnsureDefaults(hero, AutoDefaultsTrigger.CatchUp);
+            }
+
+            // Persist the (hysteresis-damped) suggestions first, so the UI and the gear worn after the
+            // pass below name the same role.
+            RefreshSuggestions();
+
+            AutoEquipService equip = SuiteServices.EquipService;
+            if (equip == null)
+            {
+                return result;
+            }
+
+            result.Ran = true;
+            var changes = new List<EquipChange>();
+            equip.RunDailyPass(changes);
+
+            // Auto heroes outside the main party (clan party members and leaders, governors) feed the same
+            // list, so the day still gets exactly one summary line.
+            int day = (int)CampaignTime.Now.ToDays;
+            SuiteServices.AwayEquipService?.RunDaily(day, changes);
+
+            foreach (EquipChange change in changes)
+            {
+                _dailySummary.Record(day, change.HeroName, change.Slots);
+                result.ChangedHeroes++;
+                result.ChangedSlots += change.Slots;
+            }
+
+            ShowDailySummary(_dailySummary.TakeReport(day), day);
+            return result;
         }
 
         private static void ShowDailySummary(IReadOnlyList<EquipChange> report, int day)
