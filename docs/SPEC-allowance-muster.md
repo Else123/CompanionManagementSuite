@@ -126,7 +126,7 @@ then M2, then G3, then G4):
 | G1 | Archetype and development automation level become selectors in the per-leader Muster window, so a leader is set up in one place. |
 | G2 | Muster plan default = composition shares per troop class + culture; the planner picks the troop lines itself. Per-troop counts stay as "advanced". Built as its own slice on top of M1; `MusterPlanData` reserves the fields now (no later save migration). |
 | G3 | Later slice after M1: light loadout preferences per hero on top of the archetype (shield vs two-hander, polearm yes/no, armor light/medium/heavy). Ticket T-0598. |
-| G4 | Later slice: main-party companions also re-equip autonomously from a per-hero allowance, same mechanism as A2 (never through the player's inventory, D17); default off per hero. Ticket T-0599. |
+| G4 | Later slice: main-party companions also re-equip autonomously from a per-hero allowance, same mechanism as A2 (never through the player's inventory, D17); default off per hero. Ticket T-0599. **Superseded by D19** (default on, see "D19 main-party shopping"). |
 | G5 | One-step opt-in: an "Autonomous" toggle per companion turns on allowance (sensible default amount), development Auto and self-shopping together; the global irreversible-automation switch still asks once via MCM. Built with G1. |
 | D18 | Companion hub: adopted as recommended (a), a separate slice after M2 with its own spec. |
 | A3 steering | AI behaviour score via `AiHourlyTickEvent` instead of the `DoNotMakeNewDecisions` lock (keeps flee/avoid, nothing locked is ever saved) - adopted per standing approval after the A3 review. |
@@ -152,6 +152,7 @@ parallel in its own worktree based on main.
 | # | Decision |
 |---|----------|
 | Q4b+ | In addition to Q4b: an automatic equip pass daily or on an inventory change (debounced), not only when the inventory screen opens; at most one summary chat line per day. |
+| D19 | Companions in the main party shop for themselves on town entry: inventory first, then the market, from their own allowance; on by default for never-touched companions. Details: "D19 main-party shopping". |
 | E-away (a) | Governors buy at the market of the town they govern, paid from their allowance. |
 | E-away (b) | Companions who are members (not leaders) of another clan party equip from that party's roster. |
 | E-away (c) | Party leaders also get a daily loot-only pass, not only on town entry. |
@@ -537,6 +538,61 @@ working across the clan. Triggered by the same `DailyTickEvent` handler, after t
   Governor shopping has unit tests for eligibility, cadence and the no-downgrade planner rules only; the market mechanics
   (direct trade against the town, price lookup with the main party) are unverified in game and no rig scenario covers
   them (the campaign fixture owns no governed town).
+
+### D19 main-party shopping (coordinator decision 2026-12-16, details adopted per standing approval)
+
+Goal: companions who travel with the player keep their gear up to date in every town without a click, from their own
+allowance. Supersedes G4 ("default off per hero"). Ticket T-0599. Coordinator guards: the reserve is a floor, one chat
+line per town visit, inventory first, purchases straight onto the hero, no coupling to AutoTrader.
+
+- **Who:** managed heroes (companions and family) of the player clan in the main party, never `Hero.MainHero`
+  (`HeroEligibility.IsMainPartyCompanion`). `AllowanceService.IsEligible` accepts them next to own-party leaders and
+  governors in place. A hero shops when all of this holds (`MainPartyShoppingRules`, engine-free): allowance master switch
+  on, Equip = Auto, an account with "shops on own" on.
+- **Default, once per hero:** the automation round (daily tick and session start, after `EnsureDefaults`) opens an account
+  for a main-party companion whose Equip is Auto and who has **no account yet**: weekly amount = MCM "Autonomous default
+  allowance" (1000), balance 0, self-shopping on. Development stays as Q4 set it; nothing irreversible is switched on.
+  **The account itself is the "already considered" marker**: switching self-shopping off in view C keeps the account, so
+  the default never comes back. That needs no new save field. Equip not on Auto (a deliberate Off) = no account.
+- **Consequence, accepted:** a companion keeps the account when they later lead a party or govern a town, and then shops
+  under the rules of that path (leaders: town entry and trips; governors: every 3 days). The Clan panel shows and edits it.
+- **Payday:** main-party companions with an account are credited like leaders and governors; still one chat line. The
+  payday never opens a main-party account (the round does).
+- **Trigger:** `BeforeSettlementEnteredEvent` of the main party at a town, once per visit (`_shoppedThisVisit`, so an alley
+  entry inside the town does not repeat it). It fires before AutoTrader's `AfterSettlementEntered`, so companions see the
+  loot before it is sold. Skipped while at war with the town, besieged, in a map event or with the player a prisoner.
+- **Order inside a visit** (`MainPartyShoppingService.RunTownVisit`): first every shopping companion takes better pieces from
+  the party inventory (the existing `AutoEquipService` path, trigger `town`), then each one shops. All inventory steps run
+  before the first purchase, so a piece one companion hands back can still serve the next one.
+- **Player first (T-0630):** this path never touches the player. While the player's armor switch is on, armor in the
+  inventory that is an upgrade for a player slot without a hand lock is withheld from the companions in this step; the
+  next regular pass (player first) decides about it.
+- **Buying:** `LeaderShoppingService.ShopAsMainPartyMember`: same planner, margin, per-item share, locks and no-downgrade
+  rules as leaders. **D17:** a main-party hero's `PartyBelongedTo.ItemRoster` is the player's inventory, so this path
+  uses the governor mechanics (direct trade against the town through a per-visit scratch roster). Loot is not offered to
+  the planner here, the inventory step already took it. The replaced piece is sold to the town and credited to the
+  allowance; if the town cannot pay, it goes to the party inventory instead of being lost. A budget of 0 ends the hero's
+  visit before the market is read, also when a sale alone could have paid for a swap.
+- **Reserve** (`AllowanceReserve`, engine-free): `max(PlayerMinimumReserve, WageDays x daily wage of the main party)`, a
+  floor, not an allocation. MCM "Keep wages (days)" (group 6, 0-30, default 3). It applies to every spender: main-party
+  companions, leaders, governors and the trip budget. With the default 5000 a player with 300-800 gold has a budget of 0
+  for everyone. AutoTrader's own setting is not read (no reflection, no coupling); revisit once when T-0628 ships its getter.
+- **Output:** at most one chat line per visit for all companions, naming the buyers, their items and the net gold, with the
+  inventory changes appended; nothing when nothing changed, and no line when the reserve stops a purchase (log only, else
+  every town in the early game would repeat it). "Show allowance messages" mutes it. No popup.
+- **View C:** a row in the equipment section for main-party companions (hidden for everyone else and while the allowance is off):
+  self-shopping toggle, weekly amount with minus/plus (steps of 500), saved balance, and a note when Auto-equip is off or
+  the reserve currently blocks buying. Switching on without an account opens one with the default amount. An unlimited
+  account shows "unlimited"; minus turns that off.
+- **Proof log:** per hero one `shopping` decision or a stable skip reason, one `equip` line per change (inputs `main party,
+  bought in <town>`), one `town-visit` decision per visit, one `allowance` decision per opened account.
+- **Save safety:** no new saveable type, field or `SyncData` key; main-party heroes are further entries in the existing
+  `CompanionManagementSuite_Allowances` dictionary. Older saves load unchanged; removing the mod drops the dictionary as before.
+- **Release note:** "Companions in your own party now shop for themselves: when you enter a town they first take better
+  gear from your inventory, then buy from their own weekly allowance (1000 by default). Change it or switch it off per hero
+  in the Alt+A window. Nobody spends below your reserve, which is now the larger of the minimum reserve and three days
+  of wages. Note for old saves (since the automatic defaults): a companion you had deliberately left on Off was switched to Auto
+  once; set it back to Off and it stays Off, and such a companion does not shop either."
 
 ## Originaltext
 
