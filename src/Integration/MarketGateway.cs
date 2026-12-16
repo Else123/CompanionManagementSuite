@@ -26,15 +26,17 @@ namespace CompanionSuite.Integration
     /// <c>MobileParty.MainParty.ItemRoster</c> is never touched.
     /// </para>
     /// <para>
-    /// A governor in place has no party and so no roster. Their purchases transit a scratch roster
-    /// (<see cref="RosterOf"/>) that only lives for one visit, and the trade runs straight against the
-    /// town's own roster and gold, with the player's purse paying and receiving exactly as for a leader.
+    /// A hero without a party roster of their own trades directly (<see cref="TradesDirectly"/>): a governor in
+    /// place (no party) and a companion in the main party (whose party roster IS the player's inventory, D17).
+    /// Their purchases transit a scratch roster (<see cref="RosterOf"/>) that only lives for one visit, and the
+    /// trade runs straight against the town's own roster and gold, with the player's purse paying and receiving
+    /// exactly as for a leader.
     /// </para>
     /// </summary>
     public sealed class MarketGateway
     {
-        // Scratch roster of the governor visit in progress; empty before and after every visit.
-        private static readonly ItemRoster GovernorTransit = new ItemRoster();
+        // Scratch roster of the direct-trade visit in progress; empty before and after every visit.
+        private static readonly ItemRoster VisitTransit = new ItemRoster();
 
         private static readonly EquipSlot[] ArmorSlots =
         {
@@ -143,25 +145,30 @@ namespace CompanionSuite.Integration
             return WornLockRule.BlockedCategories(lockedArmor, weaponLocked);
         }
 
-        /// <summary>Empties the governor scratch roster without paying out (a new session must not inherit items).</summary>
+        /// <summary>Empties the visit scratch roster without paying out (a new session must not inherit items).</summary>
         public static void ClearTransit()
         {
-            GovernorTransit.Clear();
+            VisitTransit.Clear();
         }
 
         /// <summary>
-        /// The roster the hero's items transit: the leader's own party roster, or for a hero without a party
-        /// (a governor in place) the scratch roster of the visit in progress.
+        /// The roster the hero's items transit: the leader's own party roster, or for a hero who trades directly
+        /// (a governor in place, a companion in the main party) the scratch roster of the visit in progress. Never
+        /// the player's inventory: for a main-party hero this is NOT <c>PartyBelongedTo.ItemRoster</c>.
         /// </summary>
         public static ItemRoster RosterOf(Hero hero)
         {
-            return hero.PartyBelongedTo != null ? hero.PartyBelongedTo.ItemRoster : GovernorTransit;
+            return TradesDirectly(hero) ? VisitTransit : hero.PartyBelongedTo.ItemRoster;
         }
 
-        /// <summary>Whether the hero trades without a party of their own (a governor in place).</summary>
-        public static bool IsPartyless(Hero hero)
+        /// <summary>
+        /// Whether the hero has no party roster of their own and so trades directly against the town through the
+        /// scratch roster: a governor in place (no party) or a companion whose party is the player's main party.
+        /// </summary>
+        public static bool TradesDirectly(Hero hero)
         {
-            return hero.PartyBelongedTo == null;
+            MobileParty party = hero.PartyBelongedTo;
+            return party == null || party == MobileParty.MainParty;
         }
 
         /// <summary>The party whose trade skills set the price: the leader's own, else the player's (who pays).</summary>
@@ -171,24 +178,24 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Hands whatever is still in the governor scratch roster (a displaced item the town could not pay
+        /// Hands whatever is still in the visit scratch roster (a displaced item the town could not pay
         /// for) to the player's party inventory, so nothing is lost; returns how many units moved.
         /// </summary>
         public static int ReleaseTransit()
         {
             int moved = 0;
-            for (int i = GovernorTransit.Count - 1; i >= 0; i--)
+            for (int i = VisitTransit.Count - 1; i >= 0; i--)
             {
-                ItemRosterElement row = GovernorTransit.GetElementCopyAtIndex(i);
+                ItemRosterElement row = VisitTransit.GetElementCopyAtIndex(i);
                 if (row.Amount <= 0 || row.EquipmentElement.Item == null)
                 {
                     continue;
                 }
 
                 MobileParty.MainParty.ItemRoster.AddToCounts(row.EquipmentElement, row.Amount);
-                GovernorTransit.AddToCounts(row.EquipmentElement, -row.Amount);
+                VisitTransit.AddToCounts(row.EquipmentElement, -row.Amount);
                 moved += row.Amount;
-                SuiteLog.Warn("governor transit: " + Describe(row.EquipmentElement) + " x" + row.Amount
+                SuiteLog.Warn("visit transit: " + Describe(row.EquipmentElement) + " x" + row.Amount
                     + " could not be sold - moved to the player's party inventory");
             }
 
@@ -245,7 +252,7 @@ namespace CompanionSuite.Integration
                 return false;
             }
 
-            if (party == null)
+            if (TradesDirectly(leader))
             {
                 return BuyDirect(settlement, player, element, price, out paid, out failure);
             }
@@ -281,7 +288,7 @@ namespace CompanionSuite.Integration
             if (!InStock(RosterOf(leader), element))
             {
                 SuiteLog.Warn("cannot sell " + Describe(element) + " - not in " + leader.Name + "'s "
-                    + (party != null ? "party roster" : "transit roster"));
+                    + (TradesDirectly(leader) ? "transit roster" : "party roster"));
                 return false;
             }
 
@@ -299,7 +306,7 @@ namespace CompanionSuite.Integration
             int leaderBefore = leader.Gold;
             int playerBefore = player.Gold;
 
-            if (party == null)
+            if (TradesDirectly(leader))
             {
                 return SellDirect(settlement, player, element, offered, out received);
             }
@@ -311,7 +318,7 @@ namespace CompanionSuite.Integration
             }
             finally
             {
-                Reconcile(leader, leaderBefore, CompanionSuite.Allowance.AllowanceSettings.Current.PlayerMinimumReserve, "sell " + element.Item.StringId);
+                Reconcile(leader, leaderBefore, PlayerReserve.Current(), "sell " + element.Item.StringId);
             }
 
             received = player.Gold - playerBefore;
@@ -320,7 +327,7 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Governor purchase against the town: the player pays, the unit moves from the town's stock into the
+        /// Direct purchase against the town (governor or main-party companion): the player pays, the unit moves from the town's stock into the
         /// scratch roster, and the town books the vanilla trade tax like <c>SellItemsAction</c> does when a party
         /// buys from a settlement. All steps are undone if a later one throws; the gold delta is re-read and logged.
         /// </summary>
@@ -342,7 +349,7 @@ namespace CompanionSuite.Integration
                 goldPaid = true;
                 settlement.ItemRoster.AddToCounts(element, -1);
                 taken = true;
-                GovernorTransit.AddToCounts(element, 1);
+                VisitTransit.AddToCounts(element, 1);
                 added = true;
 
                 tax = MBRandom.RoundRandomized(price * Campaign.Current.Models.SettlementTaxModel.GetTownTaxRatio(town));
@@ -353,35 +360,35 @@ namespace CompanionSuite.Integration
             }
             catch (System.Exception ex)
             {
-                SuiteLog.Error("governor buy " + Describe(element), ex);
+                SuiteLog.Error("direct buy " + Describe(element), ex);
                 TryUndo(() => { if (taxBooked) { settlement.SettlementComponent.ChangeGold(tax); } });
-                TryUndo(() => { if (added) { GovernorTransit.AddToCounts(element, -1); } });
+                TryUndo(() => { if (added) { VisitTransit.AddToCounts(element, -1); } });
                 TryUndo(() => { if (taken) { settlement.ItemRoster.AddToCounts(element, 1); } });
                 TryUndo(() => { if (goldPaid) { GiveGoldAction.ApplyForSettlementToCharacter(settlement, player, price, true); } });
                 paid = before - player.Gold;
-                failure = "governor purchase of " + element.Item.StringId + " failed and was reversed (player gold delta " + paid + ")";
+                failure = "direct purchase of " + element.Item.StringId + " failed and was reversed (player gold delta " + paid + ")";
                 if (paid != 0)
                 {
-                    SuiteLog.Warn("    governor buy reversal left a player gold delta of " + paid);
+                    SuiteLog.Warn("    direct buy reversal left a player gold delta of " + paid);
                 }
 
                 return false;
             }
 
             paid = before - player.Gold;
-            SuiteLog.Detail("governor bought " + Describe(element) + " for " + price + " (player paid " + paid + ", tax " + tax + ")");
+            SuiteLog.Detail("direct bought " + Describe(element) + " for " + price + " (player paid " + paid + ", tax " + tax + ")");
             return true;
         }
 
         /// <summary>
-        /// Governor sale to the town: the unit moves from the scratch roster into the town's stock and the town
+        /// Direct sale to the town (governor or main-party companion): the unit moves from the scratch roster into the town's stock and the town
         /// pays the player. If the payment step throws before any gold moved, the unit is taken back.
         /// </summary>
         private static bool SellDirect(Settlement settlement, Hero player, EquipmentElement element, int offered, out int received)
         {
             received = 0;
             int before = player.Gold;
-            GovernorTransit.AddToCounts(element, -1);
+            VisitTransit.AddToCounts(element, -1);
             settlement.ItemRoster.AddToCounts(element, 1);
             try
             {
@@ -389,21 +396,21 @@ namespace CompanionSuite.Integration
             }
             catch (System.Exception ex)
             {
-                SuiteLog.Error("governor sell " + Describe(element), ex);
+                SuiteLog.Error("direct sell " + Describe(element), ex);
                 received = player.Gold - before;
                 if (received == 0)
                 {
                     TryUndo(() => settlement.ItemRoster.AddToCounts(element, -1));
-                    TryUndo(() => GovernorTransit.AddToCounts(element, 1));
+                    TryUndo(() => VisitTransit.AddToCounts(element, 1));
                     return false;
                 }
 
-                SuiteLog.Warn("    governor sell: gold already moved (" + received + "), keeping the sale");
+                SuiteLog.Warn("    direct sell: gold already moved (" + received + "), keeping the sale");
                 return true;
             }
 
             received = player.Gold - before;
-            SuiteLog.Detail("governor sold " + Describe(element) + " to the town (player received " + received + ")");
+            SuiteLog.Detail("direct sold " + Describe(element) + " to the town (player received " + received + ")");
             return true;
         }
 
@@ -415,7 +422,7 @@ namespace CompanionSuite.Integration
             }
             catch (System.Exception ex)
             {
-                SuiteLog.Error("governor trade reversal", ex);
+                SuiteLog.Error("direct trade reversal", ex);
             }
         }
 

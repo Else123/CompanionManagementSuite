@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CompanionSuite.Allowance;
+using CompanionSuite.Shopping;
 using CompanionSuite.Trips;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -28,7 +29,7 @@ namespace CompanionSuite.UI
                 return;
             }
 
-            var text = new TextObject("{=CMS_Allowance_Payday}Allowance day: {TOTAL} gold set aside for {COUNT} party leader(s).");
+            var text = new TextObject("{=CMS_Allowance_Payday}Allowance day: {TOTAL} gold set aside for {COUNT} hero(es).");
             text.SetTextVariable("TOTAL", result.TotalCredited);
             text.SetTextVariable("COUNT", result.Recipients);
             Info(text, enabled);
@@ -100,6 +101,65 @@ namespace CompanionSuite.UI
             }
 
             InformationManager.DisplayMessage(new InformationMessage(string.Join(" ", parts), Colors.Green));
+        }
+
+        /// <summary>
+        /// The one chat line of a main-party town visit (D19): who bought what for how much net, plus the slots companions
+        /// took from the inventory. Silent when nothing changed or when muted. Returns whether a line was shown.
+        /// </summary>
+        public static bool MainPartyVisit(string town, MainPartyVisitLine line, bool enabled)
+        {
+            if (!enabled || line == null || line.Kind == MainPartyLineKind.None)
+            {
+                return false;
+            }
+
+            var inventory = new List<string>();
+            foreach (KeyValuePair<string, int> entry in line.InventoryEntries)
+            {
+                TextObject slots = entry.Value == 1
+                    ? new TextObject("{=CMS_Auto_DailyEntryOne}{NAME} (1 slot)")
+                    : new TextObject("{=CMS_Auto_DailyEntryMany}{NAME} ({COUNT} slots)")
+                        .SetTextVariable("COUNT", entry.Value);
+                inventory.Add(slots.SetTextVariable("NAME", entry.Key).ToString());
+            }
+
+            TextObject text;
+            if (line.Kind == MainPartyLineKind.InventoryOnly)
+            {
+                text = new TextObject("{=CMS_Shopping_VisitInventoryOnly}Companion Suite: in {TOWN}, companions took better gear from your inventory: {LIST}.")
+                    .SetTextVariable("LIST", string.Join(", ", inventory));
+            }
+            else
+            {
+                if (line.NetCost > 0)
+                {
+                    text = new TextObject("{=CMS_Shopping_VisitCost}Companion Suite: companions shopped in {TOWN} for {COST} gold net: {LIST}.")
+                        .SetTextVariable("COST", line.NetCost);
+                }
+                else if (line.NetCost == 0)
+                {
+                    text = new TextObject("{=CMS_Shopping_VisitEven}Companion Suite: companions shopped in {TOWN} at no net cost: {LIST}.");
+                }
+                else
+                {
+                    text = new TextObject("{=CMS_Shopping_VisitGain}Companion Suite: companions shopped in {TOWN} and came out {GAIN} gold ahead: {LIST}.")
+                        .SetTextVariable("GAIN", -line.NetCost);
+                }
+
+                text.SetTextVariable("LIST", line.Shoppers);
+            }
+
+            text.SetTextVariable("TOWN", town ?? string.Empty);
+            string message = text.ToString();
+            if (inventory.Count > 0 && line.Kind == MainPartyLineKind.Shopped)
+            {
+                message += " " + new TextObject("{=CMS_Shopping_VisitFromInventory}From your inventory: {LIST}.")
+                    .SetTextVariable("LIST", string.Join(", ", inventory)).ToString();
+            }
+
+            InformationManager.DisplayMessage(new InformationMessage(message, Colors.Green));
+            return true;
         }
 
         /// <summary>A party leader stopped shopping because the player's gold would fall below the minimum reserve (D1).</summary>

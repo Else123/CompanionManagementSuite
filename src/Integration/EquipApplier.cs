@@ -524,7 +524,7 @@ namespace CompanionSuite.Integration
         /// Ranks two roster rows of the same item so the better-modified one wins ("Fine" over plain,
         /// plain over "Rusty"). Unmodified items rank neutral.
         /// </summary>
-        private static float ModifierRank(EquipmentElement element)
+        internal static float ModifierRank(EquipmentElement element)
         {
             return element.ItemModifier?.PriceMultiplier ?? 1f;
         }

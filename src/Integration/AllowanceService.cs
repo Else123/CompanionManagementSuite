@@ -1,9 +1,11 @@
 using CompanionSuite.Allowance;
+using CompanionSuite.Diagnostics;
+using CompanionSuite.Shopping;
 using TaleWorlds.CampaignSystem;
 
 namespace CompanionSuite.Integration
 {
-    /// <summary>Gives the UI layer access to the allowance accounts of eligible party leaders.</summary>
+    /// <summary>Gives the UI layer access to the allowance accounts of eligible heroes (party leaders, governors, main-party companions).</summary>
     public sealed class AllowanceService
     {
         private readonly AllowanceBehavior _behavior;
@@ -14,12 +16,14 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Who may hold an allowance account: an own party leader, or a governor in place in a town of the
-        /// player's clan (so the governor can shop at that town's market, see <see cref="AwayEquipService"/>).
+        /// Who may hold an allowance account: an own party leader, a governor in place in a town of the
+        /// player's clan (so the governor can shop at that town's market, see <see cref="AwayEquipService"/>), or a
+        /// companion who travels with the main party (D19, they shop at the town they enter).
         /// </summary>
         public bool IsEligible(Hero hero)
         {
             return HeroEligibility.IsOwnPartyLeader(hero)
+                || HeroEligibility.IsMainPartyCompanion(hero)
                 || (hero != Hero.MainHero && HeroEligibility.IsGovernorInPlace(hero) && HeroEligibility.IsManageable(hero));
         }
 
@@ -34,6 +38,32 @@ namespace CompanionSuite.Integration
         public AllowanceAccount GetOrCreate(Hero hero)
         {
             return IsEligible(hero) ? _behavior.GetOrCreateAccount(hero) : null;
+        }
+
+        /// <summary>
+        /// D19 default, once per hero: opens the account of a companion in the main party whose Equip level is Auto and who
+        /// has none yet - weekly amount = MCM "Autonomous default allowance", balance 0, not unlimited, shops on own. The
+        /// account itself is the "already considered" marker (no new save field): switching self-shopping off keeps the
+        /// account, so the default does not come back. Returns true when an account was opened.
+        /// </summary>
+        public bool OpenMainPartyDefault(Hero hero, bool equipIsAuto)
+        {
+            AllowanceAccount existing;
+            if (!MainPartyShoppingRules.ShouldOpenDefaultAccount(
+                AllowanceSettings.Current.Enabled,
+                equipIsAuto,
+                _behavior.TryGetAccount(hero, out existing),
+                HeroEligibility.IsMainPartyCompanion(hero)))
+            {
+                return false;
+            }
+
+            int weekly = AllowanceSettings.Current.AutonomousDefaultWeeklyAmount;
+            _behavior.SetAccount(hero, new AllowanceAccount(weekly, false, 0, true));
+            SuiteLog.Decision("allowance", hero.Name.ToString(), "main party companion, equip Auto, no account",
+                "open default account", "no account", "weekly " + weekly + ", balance 0, shops on own");
+            SuiteLog.Count("allowance", ProofOutcome.Changed);
+            return true;
         }
 
         /// <summary>Removes the hero's stored account; false if none existed.</summary>

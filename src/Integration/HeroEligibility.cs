@@ -32,6 +32,18 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// A companion or family member of the player clan who travels with the main party, never the player hero.
+        /// The heroes that shop for themselves from their own allowance in a town (D19).
+        /// </summary>
+        public static bool IsMainPartyCompanion(Hero hero)
+        {
+            return hero != null
+                && hero != Hero.MainHero
+                && IsInMainParty(hero)
+                && hero.Clan == Clan.PlayerClan;
+        }
+
+        /// <summary>
         /// A governor has to be free to travel and take up residence, and must not already be tied up
         /// leading a party.
         /// </summary>

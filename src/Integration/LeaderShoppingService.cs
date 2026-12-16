@@ -49,7 +49,7 @@ namespace CompanionSuite.Integration
         /// </summary>
         public ShoppingResult ShopNow(Hero leader, Settlement settlement)
         {
-            return Shop(leader, settlement, false);
+            return Shop(leader, settlement, ShopMode.Leader);
         }
 
         /// <summary>
@@ -63,7 +63,7 @@ namespace CompanionSuite.Integration
             ShoppingResult result = null;
             try
             {
-                result = Shop(governor, town, true);
+                result = Shop(governor, town, ShopMode.Governor);
             }
             finally
             {
@@ -78,12 +78,62 @@ namespace CompanionSuite.Integration
             return result;
         }
 
-        private ShoppingResult Shop(Hero leader, Settlement settlement, bool governor)
+        /// <summary>
+        /// One market visit of a companion who travels with the main party (D19), paid from their allowance like a
+        /// leader's. Their party roster is the player's inventory, so this uses the governor mechanics: a per-visit scratch
+        /// roster and a direct trade against the town. No chat line of its own (the town-visit service folds the results
+        /// into one). Never creates an account. A budget of 0 ends the visit before the market is read.
+        /// </summary>
+        public ShoppingResult ShopAsMainPartyMember(Hero hero, Settlement settlement)
+        {
+            ShoppingResult result = null;
+            try
+            {
+                result = Shop(hero, settlement, ShopMode.MainParty);
+            }
+            finally
+            {
+                // A displaced item the town could not pay for goes to the party inventory, whatever happened.
+                int moved = MarketGateway.ReleaseTransit();
+                if (result != null)
+                {
+                    result.ItemsMovedToInventory = moved;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Which path a shopping visit runs on; decides the eligibility rules, the chat lines and the log wording.</summary>
+        private enum ShopMode
+        {
+            /// <summary>A leader of an own party of the clan: items transit the leader's own party roster.</summary>
+            Leader = 0,
+
+            /// <summary>A governor in place: no party, direct trade at the town they govern.</summary>
+            Governor = 1,
+
+            /// <summary>A companion in the main party: direct trade, the player's inventory is never used.</summary>
+            MainParty = 2,
+        }
+
+        private ShoppingResult Shop(Hero leader, Settlement settlement, ShopMode mode)
         {
             AllowanceAccount account;
-            string skip = governor
-                ? CheckGovernorEligibility(leader, settlement, out account)
-                : CheckEligibility(leader, settlement, out account);
+            string skip;
+            switch (mode)
+            {
+                case ShopMode.Governor:
+                    skip = CheckGovernorEligibility(leader, settlement, out account);
+                    break;
+                case ShopMode.MainParty:
+                    skip = CheckMainPartyEligibility(leader, settlement, out account);
+                    break;
+                default:
+                    skip = CheckEligibility(leader, settlement, out account);
+                    break;
+            }
+
             if (skip != null)
             {
                 SuiteLog.Skip("shopping", leader != null ? leader.Name.ToString() : "(null hero)", skip);
@@ -91,9 +141,21 @@ namespace CompanionSuite.Integration
             }
 
             AllowanceSettings allowanceSettings = AllowanceSettings.Current;
-            int reserve = allowanceSettings.PlayerMinimumReserve;
+            int reserve = PlayerReserve.Current();
             int playerStart = Hero.MainHero.Gold;
             int budget = account.AvailableBudget(playerStart, reserve);
+
+            if (mode == ShopMode.MainParty)
+            {
+                // Nothing to spend: end the visit before the market is read, also when a sale alone could have paid for a swap.
+                string budgetSkip = MainPartyShoppingRules.Text(
+                    MainPartyShoppingRules.SkipForBudget(account.Unlimited, account.Balance, playerStart, reserve));
+                if (budgetSkip != null)
+                {
+                    SuiteLog.Skip("shopping", leader.Name.ToString(), budgetSkip);
+                    return ShoppingResult.Skipped(budgetSkip);
+                }
+            }
 
             // The player's reserve, not the allowance, is what limits the budget (D1: "says so" when it stops).
             bool reserveBound = account.Unlimited || Math.Max(0, playerStart - reserve) < account.Balance;
@@ -154,7 +216,7 @@ namespace CompanionSuite.Integration
                         int spentSoFar = playerStart - Hero.MainHero.Gold;
                         string detail;
                         StopKind stop = ExecuteStep(
-                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, result, inFlight, emptiedSlots, out detail);
+                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, out detail);
                         if (stop != StopKind.None)
                         {
                             result.StopReason = detail;
@@ -218,8 +280,10 @@ namespace CompanionSuite.Integration
                 }
                 else if (!failed)
                 {
+                    // The main-party skip line must be stable text (SPEC 8d); the detail is in the trace line above.
                     SuiteLog.Skip("shopping", leader.Name.ToString(),
-                        result.StopReason != null ? "stopped: " + result.StopReason : "nothing worth buying");
+                        result.StopReason == null ? "nothing worth buying"
+                            : mode == ShopMode.MainParty ? "stopped by budget or reserve" : "stopped: " + result.StopReason);
                     SuiteLog.Trace("shopping skip detail: budget " + budget + ", " + offerCount + " offer(s) in " + settlement.Name);
                 }
 
@@ -231,9 +295,13 @@ namespace CompanionSuite.Integration
                 scope.Dispose();
             }
 
-            if (result.BoughtItemIds.Count > 0 && !governor)
+            if (result.BoughtItemIds.Count > 0 && mode != ShopMode.Governor)
             {
                 _allowance.NotePurchase(leader);
+            }
+
+            if (result.BoughtItemIds.Count > 0 && mode == ShopMode.Leader)
+            {
                 PlayerMessages.LeaderPurchase(
                     leader.Name.ToString(),
                     string.Join(", ", result.BoughtNames),
@@ -251,13 +319,13 @@ namespace CompanionSuite.Integration
                 reserveStop = true;
             }
 
-            if (failed && netCost != 0 && !governor)
+            if (failed && netCost != 0 && mode == ShopMode.Leader)
             {
                 PlayerMessages.LeaderShoppingFailed(
                     leader.Name.ToString(), settlement.Name.ToString(), netCost, allowanceSettings.ShowMessages);
             }
 
-            if (reserveStop && !failed && !governor)
+            if (reserveStop && !failed && mode == ShopMode.Leader)
             {
                 PlayerMessages.LeaderShoppingStopped(
                     leader.Name.ToString(), settlement.Name.ToString(), reserve, allowanceSettings.ShowMessages);
@@ -430,6 +498,68 @@ namespace CompanionSuite.Integration
             return null;
         }
 
+        /// <summary>
+        /// Null if the companion may shop in this town now, else the stable reason why not (no names, no numbers: the
+        /// skip dedupe relies on it). Never creates an account. The budget is checked by the caller.
+        /// </summary>
+        private string CheckMainPartyEligibility(Hero hero, Settlement settlement, out AllowanceAccount account)
+        {
+            account = null;
+            if (hero == null || settlement == null || hero == Hero.MainHero)
+            {
+                return "no companion or town";
+            }
+
+            if (!HeroEligibility.IsManageable(hero) || !HeroEligibility.IsMainPartyCompanion(hero))
+            {
+                return "not a companion of the player clan in the main party";
+            }
+
+            bool hasAccount = _allowance.TryGetAccount(hero, out account);
+            MainPartyShoppingSkip reason = MainPartyShoppingRules.SkipForHero(
+                AllowanceSettings.Current.Enabled,
+                _profiles.GetProfile(hero).EquipAutomation == AutomationLevel.Auto,
+                hasAccount,
+                hasAccount && account.ShopsOnOwn);
+            if (reason != MainPartyShoppingSkip.None)
+            {
+                return MainPartyShoppingRules.Text(reason);
+            }
+
+            MobileParty party = MobileParty.MainParty;
+            if (!settlement.IsTown || settlement.Town == null)
+            {
+                return "not a town";
+            }
+
+            if (party == null || party.CurrentSettlement != settlement)
+            {
+                return "main party is not in the town";
+            }
+
+            if (FactionManager.IsAtWarAgainstFaction(party.MapFaction, settlement.MapFaction))
+            {
+                return "at war with the town";
+            }
+
+            if (settlement.IsUnderSiege)
+            {
+                return "town under siege";
+            }
+
+            if (party.MapEvent != null)
+            {
+                return "main party is in a battle";
+            }
+
+            if (Hero.MainHero.IsPrisoner)
+            {
+                return "player is a prisoner";
+            }
+
+            return null;
+        }
+
         /// <summary>Pinned archetype, else the live suggestion (same fallback as Auto-Equip).</summary>
         private CombatArchetype ResolveArchetype(Hero leader)
         {
@@ -461,6 +591,7 @@ namespace CompanionSuite.Integration
             Purchase purchase,
             int remainingBudget,
             int reserve,
+            ShopMode mode,
             ShoppingResult result,
             List<EquipmentElement> inFlight,
             List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots,
@@ -586,11 +717,11 @@ namespace CompanionSuite.Integration
                 }
 
                 inFlight.Remove(acquired[i]);
-                if (MarketGateway.IsPartyless(leader))
+                if (MarketGateway.TradesDirectly(leader))
                 {
-                    // One equip decision per change (governor path); leaders keep their own shopping decisions.
+                    // One equip decision per change (governor and main-party path); leaders keep their own shopping decisions.
                     SuiteLog.Decision("equip", leader.Name.ToString(),
-                        "governor, " + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
+                        (mode == ShopMode.MainParty ? "main party, " : "governor, ") + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
                             + " in " + settlement.Name + " (" + purchase.Step + ")",
                         "swap " + targets[i],
                         displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
@@ -636,7 +767,7 @@ namespace CompanionSuite.Integration
                 else
                 {
                     inFlight.Remove(old);
-                    SuiteLog.Warn("    " + MarketGateway.Describe(old) + (MarketGateway.IsPartyless(leader)
+                    SuiteLog.Warn("    " + MarketGateway.Describe(old) + (MarketGateway.TradesDirectly(leader)
                         ? " not sold - the town cannot pay, it goes to the player's inventory"
                         : " not sold - it stays in the party inventory"));
                 }

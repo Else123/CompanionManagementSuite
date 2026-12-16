@@ -257,6 +257,7 @@ namespace CompanionSuite.Persistence
             foreach (Hero hero in new List<Hero>(ManagedHeroes()))
             {
                 EnsureDefaults(hero, AutoDefaultsTrigger.CatchUp);
+                OpenMainPartyAccount(hero);
             }
 
             // Persist the (hysteresis-damped) suggestions first, so the UI and the gear worn after the
@@ -287,6 +288,23 @@ namespace CompanionSuite.Persistence
 
             ShowDailySummary(_dailySummary.TakeReport(day), day);
             return result;
+        }
+
+        /// <summary>
+        /// D19: a companion in the main party whose Equip is Auto and who has no allowance account gets the default one
+        /// (once: the account is the marker). One hero's failure is logged and never stops the round.
+        /// </summary>
+        private void OpenMainPartyAccount(Hero hero)
+        {
+            try
+            {
+                SuiteServices.AllowanceService?.OpenMainPartyDefault(hero, GetProfile(hero).EquipAutomation == AutomationLevel.Auto);
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("main party default account of " + hero?.Name, ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
+            }
         }
 
         private static void ShowDailySummary(IReadOnlyList<EquipChange> report, int day)

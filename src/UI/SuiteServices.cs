@@ -29,6 +29,9 @@ namespace CompanionSuite.UI
         /// <summary>Set during module init; runs market shopping of party leaders (also called by the in-game test rig).</summary>
         public static LeaderShoppingService ShoppingService { get; set; }
 
+        /// <summary>Set during module init; the town visit of the companions in the main party (D19; also called by the in-game test rig).</summary>
+        public static MainPartyShoppingService MainPartyShoppingService { get; set; }
+
         /// <summary>Set during module init; sends leaders to market, cancels and reads their shopping trips (dialog, Clan panel button, test rig).</summary>
         public static TripService TripService { get; set; }
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using CompanionSuite.Allowance;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Muster;
+using CompanionSuite.Config;
 using CompanionSuite.Persistence;
 using CompanionSuite.Trips;
 using CompanionSuite.UI;
@@ -31,6 +32,9 @@ namespace CompanionSuite.Integration
 
         /// <summary>Set during module init; runs market shopping when a leader's party enters a town.</summary>
         public LeaderShoppingService Shopping { get; set; }
+
+        /// <summary>Set during module init; runs the shopping of the main-party companions when the main party enters a town (D19).</summary>
+        public MainPartyShoppingService MainPartyShopping { get; set; }
 
         /// <summary>Set during module init; runs the trip watchdog, automatic trips and arrival handling (slice A3).</summary>
         public TripService Trips { get; set; }
@@ -333,6 +337,13 @@ namespace CompanionSuite.Integration
         {
             try
             {
+                // The main party first: its companions shop (D19). Before the leader filters, which exclude it.
+                if (party != null && party == MobileParty.MainParty)
+                {
+                    OnMainPartyEnteredSettlement(settlement);
+                    return;
+                }
+
                 // Cheap filter first: this fires for every party entering any settlement.
                 if (Shopping == null || party == null || settlement == null || !settlement.IsTown
                     || party == MobileParty.MainParty || party.LeaderHero == null
@@ -361,6 +372,35 @@ namespace CompanionSuite.Integration
                 SuiteLog.Error("allowance before settlement entered", ex);
                 SuiteLog.Count("allowance", ProofOutcome.Failed);
             }
+        }
+
+        /// <summary>
+        /// The main party entered a settlement: in a town the managed companions take better gear from the inventory and
+        /// shop, once per visit (<c>_shoppedThisVisit</c>, cleared when the party leaves, so an alley entry inside the town
+        /// does not repeat it). Runs before AutoTrader's after-entered hook, so companions see the loot before it is sold.
+        /// </summary>
+        private void OnMainPartyEnteredSettlement(Settlement settlement)
+        {
+            if (MainPartyShopping == null || settlement == null || !settlement.IsTown)
+            {
+                return;
+            }
+
+            // Spends gold and reads the MCM values: make sure they are current, like the daily and inventory rounds do.
+            SettingsBridge.Apply();
+            if (!AllowanceSettings.Current.Enabled)
+            {
+                return;
+            }
+
+            Settlement shopped;
+            if (_shoppedThisVisit.TryGetValue(MobileParty.MainParty, out shopped) && shopped == settlement)
+            {
+                return;
+            }
+
+            _shoppedThisVisit[MobileParty.MainParty] = settlement;
+            MainPartyShopping.RunTownVisit(settlement);
         }
 
         private void OnSettlementLeft(MobileParty party, Settlement settlement)
@@ -413,7 +453,11 @@ namespace CompanionSuite.Integration
             }
         }
 
-        /// <summary>One payday: credits every eligible own-party leader of the player clan. The weekly tick calls it; public so the in-game test rig can trigger it.</summary>
+        /// <summary>
+        /// One payday: credits every eligible hero of the player clan that holds an account - own-party leaders, governors in
+        /// place and companions in the main party. The weekly tick calls it; public so the in-game test rig can trigger it.
+        /// Only leaders and governors get an account here (with a default amount above 0); a main-party companion never does.
+        /// </summary>
         public void RunPayday()
         {
             AllowanceSettings settings = AllowanceSettings.Current;
@@ -426,11 +470,11 @@ namespace CompanionSuite.Integration
             try
             {
                 var accounts = new List<AllowanceAccount>();
-                var leaders = new List<Hero>();
+                var heroes = new List<Hero>();
                 foreach (WarPartyComponent component in Clan.PlayerClan.WarPartyComponents)
                 {
                     Hero leader = component.MobileParty != null ? component.MobileParty.LeaderHero : null;
-                    if (!HeroEligibility.IsOwnPartyLeader(leader) || leaders.Contains(leader))
+                    if (!HeroEligibility.IsOwnPartyLeader(leader) || heroes.Contains(leader))
                     {
                         continue;
                     }
@@ -447,7 +491,7 @@ namespace CompanionSuite.Integration
                         account = GetOrCreateAccount(leader);
                     }
 
-                    leaders.Add(leader);
+                    heroes.Add(leader);
                     accounts.Add(account);
                 }
 
@@ -456,7 +500,7 @@ namespace CompanionSuite.Integration
                 foreach (Settlement settlement in Clan.PlayerClan.Settlements)
                 {
                     Hero governor = settlement?.Town?.Governor;
-                    if (governor == null || leaders.Contains(governor) || governor == Hero.MainHero
+                    if (governor == null || heroes.Contains(governor) || governor == Hero.MainHero
                         || !HeroEligibility.IsGovernorInPlace(governor) || !HeroEligibility.IsManageable(governor))
                     {
                         continue;
@@ -473,25 +517,36 @@ namespace CompanionSuite.Integration
                         account = GetOrCreateAccount(governor);
                     }
 
-                    leaders.Add(governor);
+                    heroes.Add(governor);
                     accounts.Add(account);
                 }
 
-                PaydayResult result = AllowancePayday.CreditAll(accounts, settings.AllowanceCap);
-                for (int i = 0; i < leaders.Count; i++)
+                // Companions in the main party are credited when they HAVE an account; the daily round opens it, never the payday.
+                foreach (Hero companion in MainPartyCompanionsWithAccount(heroes))
                 {
-                    SetAccount(leaders[i], accounts[i]);
+                    AllowanceAccount account;
+                    if (TryGetAccount(companion, out account))
+                    {
+                        heroes.Add(companion);
+                        accounts.Add(account);
+                    }
+                }
+
+                PaydayResult result = AllowancePayday.CreditAll(accounts, settings.AllowanceCap);
+                for (int i = 0; i < heroes.Count; i++)
+                {
+                    SetAccount(heroes[i], accounts[i]);
                 }
 
                 if (result.Recipients > 0)
                 {
-                    SuiteLog.Decision("allowance", "clan", leaders.Count + " party leader(s), cap " + settings.AllowanceCap,
+                    SuiteLog.Decision("allowance", "clan", heroes.Count + " hero(es) with an account, cap " + settings.AllowanceCap,
                         "payday", "balances unchanged", "credited " + result.TotalCredited + " to " + result.Recipients + " recipient(s)");
                     SuiteLog.Count("allowance", ProofOutcome.Changed);
                 }
                 else
                 {
-                    SuiteLog.Skip("allowance", "clan", "payday: no recipients (" + leaders.Count + " party leader(s))");
+                    SuiteLog.Skip("allowance", "clan", "payday: no recipients (" + heroes.Count + " hero(es))");
                 }
 
                 PlayerMessages.AllowancePayday(result, settings.ShowMessages);
@@ -503,6 +558,35 @@ namespace CompanionSuite.Integration
                 SuiteLog.Count("allowance", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
             }
+        }
+
+        /// <summary>Companions of the player clan in the main party that are not in <paramref name="already"/> yet.</summary>
+        private static List<Hero> MainPartyCompanionsWithAccount(List<Hero> already)
+        {
+            var result = new List<Hero>();
+            Clan clan = Clan.PlayerClan;
+            if (clan == null)
+            {
+                return result;
+            }
+
+            foreach (Hero hero in clan.Heroes)
+            {
+                if (HeroEligibility.IsMainPartyCompanion(hero) && !already.Contains(hero) && !result.Contains(hero))
+                {
+                    result.Add(hero);
+                }
+            }
+
+            foreach (Hero hero in clan.Companions)
+            {
+                if (HeroEligibility.IsMainPartyCompanion(hero) && !already.Contains(hero) && !result.Contains(hero))
+                {
+                    result.Add(hero);
+                }
+            }
+
+            return result;
         }
 
         #region Muster plans (slice M1)

@@ -137,11 +137,13 @@
     <string id="CMS_Allowance_SetAside" text="Zurückgelegt: {BALANCE}" />
     <string id="CMS_Allowance_UnlimitedLabel" text="Aus der Kasse zahlen" />
     <string id="CMS_Allowance_ShopsLabel" text="Kauft auf eigene Faust" />
-    <string id="CMS_Allowance_Payday" text="Budgettag: {TOTAL} Gold für {COUNT} Anführer zurückgelegt." />
+    <string id="CMS_Allowance_Payday" text="Budgettag: {TOTAL} Gold für {COUNT} Held(en) zurückgelegt." />
     <string id="CMS_Allowance_RemainingUnlimited" text="Budget: unbegrenzt." />
     <string id="CMS_Allowance_Remaining" text="Verbleibendes Budget: {BUDGET} Gold." />
     <string id="CMS_Allowance_McmAutonomousDefault" text="Standardbudget für Autonom" />
-    <string id="CMS_Allowance_McmAutonomousDefaultHint" text="Wochenbetrag, den der Schalter Autonom für einen Anführer setzt, der noch kein Budget hat. Wer schon eines hat, behält es." />
+    <string id="CMS_Allowance_McmAutonomousDefaultHint" text="Wochenbetrag, den der Schalter Autonom setzt, und mit dem ein Gefährte in deiner Gruppe startet, der noch kein Budget hat. Wer schon eines hat, behält es." />
+    <string id="CMS_Allowance_McmWageDays" text="Löhne in Reserve (Tage)" />
+    <string id="CMS_Allowance_McmWageDaysHint" text="Deine Reserve ist der größere Wert aus der Mindestreserve und so vielen Tagen Lohn deiner Gruppe. 0 behält nur die Mindestreserve." />
     <!-- Diagnostics (MCM) -->
     <string id="CMS_Diag_McmProofLog" text="Nachweis-Protokoll" />
     <string id="CMS_Diag_McmProofLogHint" text="Schreibt ins Sitzungsprotokoll, was belegt, dass ein Feature funktioniert: Entscheidungen, Ergebnisse (vorher -> nachher), Klicks, Gründe fürs Überspringen. Eine Zeile pro echtem Ereignis. Aus: nur Kopfzeile, Warnungen, Fehler und die Tageszusammenfassungen." />
@@ -158,6 +160,11 @@
     <string id="CMS_Shopping_ResaleGain" text="Der Verkauf alter Ausrüstung brachte {GAIN} Gold." />
     <string id="CMS_Shopping_Stopped" text="{LEADER} hat das Einkaufen in {TOWN} beendet: Dein Gold würde unter die Reserve von {RESERVE} fallen." />
     <string id="CMS_Shopping_ShopFailed" text="Das Einkaufen von {LEADER} in {TOWN} wurde durch einen Fehler unterbrochen; {COST} Gold netto wurden dem Budget abgezogen." />
+    <string id="CMS_Shopping_VisitCost" text="Companion Suite: Gefährten haben in {TOWN} für netto {COST} Gold eingekauft: {LIST}." />
+    <string id="CMS_Shopping_VisitEven" text="Companion Suite: Gefährten haben in {TOWN} ohne Nettokosten eingekauft: {LIST}." />
+    <string id="CMS_Shopping_VisitGain" text="Companion Suite: Gefährten haben in {TOWN} eingekauft und {GAIN} Gold im Plus abgeschlossen: {LIST}." />
+    <string id="CMS_Shopping_VisitFromInventory" text="Aus deinem Inventar: {LIST}." />
+    <string id="CMS_Shopping_VisitInventoryOnly" text="Companion Suite: Gefährten haben sich in {TOWN} aus deinem Inventar besser ausgerüstet: {LIST}." />
     <string id="CMS_Shopping_McmMaxShare" text="Höchstanteil pro Gegenstand" />
     <string id="CMS_Shopping_McmMaxShareHint" text="Höchster Anteil des verfügbaren Budgets eines Anführers, den ein einzelner Kauf kosten darf, damit ein teures Stück nicht das ganze Budget frisst." />
     <string id="CMS_Shopping_McmMargin" text="Verbesserungsschwelle" />

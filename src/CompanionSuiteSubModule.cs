@@ -169,6 +169,9 @@ namespace CompanionSuite
                 new LeaderEquipApplier(),
                 new Shopping.ShoppingPlanner());
             allowanceBehavior.Shopping = shopping;
+            var mainPartyShopping = new MainPartyShoppingService(behavior, _equipService, shopping, SuiteServices.AllowanceService);
+            allowanceBehavior.MainPartyShopping = mainPartyShopping;
+            SuiteServices.MainPartyShoppingService = mainPartyShopping;
             SuiteServices.AwayEquipService = new AwayEquipService(behavior, _equipService, applier, shopping);
             var troopTree = new CultureTroopTree();
             SuiteServices.MusterService = new MusterService(allowanceBehavior, troopTree, new MusterPresetStore(troopTree));

@@ -120,9 +120,9 @@ namespace CompanionSuite.Config
         // --- 6. Allowance ----------------------------------------------------
 
         [SettingPropertyBool("Enable allowance", Order = 0, RequireRestart = false,
-            HintText = "Master switch for the weekly allowance of your party leaders. While off, no new "
-                       + "allowance is set aside; balances already saved stay as they are. The allowance panel in the Clan screen is hidden "
-                       + "while this is off.")]
+            HintText = "Master switch for the weekly allowance of your party leaders and of the companions in your party. "
+                       + "While off, no new allowance is set aside and nobody shops; balances already saved stay as they are. "
+                       + "The allowance panel in the Clan screen is hidden while this is off.")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public bool AllowanceEnabled { get; set; } = true;
 
@@ -138,19 +138,25 @@ namespace CompanionSuite.Config
         public int AllowanceCap { get; set; } = 30000;
 
         [SettingPropertyInteger("Player minimum reserve", 0, 1000000, "0", Order = 3, RequireRestart = false,
-            HintText = "Gold you always keep. Leaders never spend your purse below this amount, whatever "
-                       + "their balance says.")]
+            HintText = "Gold you always keep. No leader, governor or companion spends your purse below this amount, whatever "
+                       + "their balance says. The reserve is the larger of this and the wages you keep (see below).")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public int PlayerMinimumReserve { get; set; } = 5000;
 
-        [SettingPropertyBool("Show allowance messages", Order = 4, RequireRestart = false,
-            HintText = "Show a message on payday and when a leader spends from the allowance.")]
+        [SettingPropertyInteger("{=CMS_Allowance_McmWageDays}Keep wages (days)", 0, 30, "0", Order = 4, RequireRestart = false,
+            HintText = "{=CMS_Allowance_McmWageDaysHint}Your reserve is the larger of the minimum reserve and this many days of your "
+                       + "party's wages. 0 keeps only the minimum reserve.")]
+        [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
+        public int AllowanceWageDays { get; set; } = 3;
+
+        [SettingPropertyBool("Show allowance messages", Order = 5, RequireRestart = false,
+            HintText = "Show a message on payday and when a leader or your companions spend from the allowance.")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public bool ShowAllowanceMessages { get; set; } = true;
 
-        [SettingPropertyInteger("{=CMS_Allowance_McmAutonomousDefault}Autonomous default allowance", 500, AllowanceAccount.MaxWeeklyAmount, "0", Order = 5, RequireRestart = false,
-            HintText = "{=CMS_Allowance_McmAutonomousDefaultHint}Weekly amount the Autonomous toggle sets for a leader who has no allowance yet. "
-                       + "A leader who already has one keeps it.")]
+        [SettingPropertyInteger("{=CMS_Allowance_McmAutonomousDefault}Autonomous default allowance", 500, AllowanceAccount.MaxWeeklyAmount, "0", Order = 6, RequireRestart = false,
+            HintText = "{=CMS_Allowance_McmAutonomousDefaultHint}Weekly amount the Autonomous toggle sets, and the amount a companion in your party starts with, "
+                       + "for a hero who has no allowance yet. A hero who already has one keeps it.")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public int AllowanceAutonomousDefaultWeekly { get; set; } = 1000;
 
@@ -247,6 +253,7 @@ namespace CompanionSuite.Config
             allowance.AutonomousDefaultWeeklyAmount = (int)System.Math.Round(AllowanceAutonomousDefaultWeekly / 500.0) * 500;
             allowance.AllowanceCap = AllowanceCap;
             allowance.PlayerMinimumReserve = PlayerMinimumReserve;
+            allowance.WageDays = AllowanceWageDays;
             allowance.ShowMessages = ShowAllowanceMessages;
 
             Shopping.ShoppingSettings shopping = LeaderShoppingService.Settings;

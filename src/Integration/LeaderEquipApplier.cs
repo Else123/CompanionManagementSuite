@@ -96,8 +96,9 @@ namespace CompanionSuite.Integration
                 displaced = current;
             }
 
-            // A governor's change is logged by the shopping service as an "equip" decision with its trigger.
-            if (!MarketGateway.IsPartyless(leader))
+            // A change of a directly trading hero (governor, main-party companion) is logged by the shopping service
+            // as an "equip" decision with its trigger.
+            if (!MarketGateway.TradesDirectly(leader))
             {
                 SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + index, "equip bought/looted item",
                     MarketGateway.Describe(current), MarketGateway.Describe(element));

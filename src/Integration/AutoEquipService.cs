@@ -6,6 +6,11 @@ using CompanionSuite.Equip;
 using CompanionSuite.Persistence;
 using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.Core;
+// Vanilla also defines an ItemCategory (trade goods); alias ours to keep both usable here.
+using ItemCategory = CompanionSuite.Equip.ItemCategory;
 
 namespace CompanionSuite.Integration
 {
@@ -146,6 +151,154 @@ namespace CompanionSuite.Integration
                 SuiteLog.Decision("equip", "daily pass", checkedHeroes + " hero(es) checked", total + " slot(s) changed", null, null);
                 return total;
             });
+        }
+
+        /// <summary>
+        /// Inventory step of a main-party town visit (D19): the normal companion equip path (trigger "town") for each
+        /// hero from the party inventory, before anybody buys anything. Only heroes in the main party whose Equip level is
+        /// Auto, never the player hero; guarded like the other passes, and one hero's fault does not stop the others.
+        /// Returns the changed slots per hero (heroes that were skipped are not in the result).
+        /// <para>
+        /// Player first (T-0630): while <see cref="PlayerArmorSettings.Enabled"/> is on, armor in the inventory that is an
+        /// upgrade for a player slot the player did not change by hand is withheld from the companions here
+        /// (<see cref="LocksWithPlayerUpgrades"/>); the next regular pass, which runs the player first, decides about it.
+        /// This only reads the player and never changes them.
+        /// </para>
+        /// </summary>
+        public Dictionary<Hero, int> EquipForTownVisit(IEnumerable<Hero> heroes)
+        {
+            var result = new Dictionary<Hero, int>();
+            if (Campaign.Current == null || heroes == null)
+            {
+                return result;
+            }
+
+            Guarded("automatic equip pass (town visit)", true, () =>
+            {
+                int total = 0;
+                HashSet<string> locked = null;
+                foreach (Hero hero in new List<Hero>(heroes))
+                {
+                    if (hero == null || hero == Hero.MainHero)
+                    {
+                        continue;
+                    }
+
+                    if (!HeroEligibility.IsInMainParty(hero))
+                    {
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "not travelling with the party");
+                        continue;
+                    }
+
+                    CompanionProfile profile = _behavior.GetProfile(hero);
+                    if (profile.EquipAutomation != AutomationLevel.Auto)
+                    {
+                        SuiteLog.Skip("equip", hero.Name.ToString(), "auto-equip is " + profile.EquipAutomation + ", not Auto");
+                        continue;
+                    }
+
+                    try
+                    {
+                        // Built once for the whole visit and only when someone is actually equipped.
+                        locked = locked ?? LocksWithPlayerUpgrades();
+                        int changed = EquipWithProfile(hero, profile, "town", locked);
+                        result[hero] = changed;
+                        total += changed;
+                    }
+                    catch (Exception ex)
+                    {
+                        SuiteLog.Error("town visit equip " + hero.Name, ex);
+                        SuiteLog.Count("equip", ProofOutcome.Failed);
+                    }
+                }
+
+                return total;
+            });
+
+            return result;
+        }
+
+        /// <summary>
+        /// The inventory locks plus - while the player's armor switch is on - the id of every armor item in the party
+        /// inventory that is an upgrade (<see cref="PlayerArmorRules.IsUpgrade"/>, modifier rank included) for a player
+        /// armor slot that is not hand-locked and whose worn piece is not inventory-locked. Passed to the companion equip as
+        /// its locked ids, so those items stay in the inventory for the player. Read-only on the player: the hand locks are
+        /// asked with <see cref="PlayerArmorLocks.IsLockedFor"/>, never <c>Check</c>, which would change them.
+        /// <para>
+        /// Side effect of withholding by id: <c>EquipApplier</c> lets a locked id that a companion already WEARS keep its
+        /// slot. So a companion who wears a piece with a withheld id keeps it for this one visit step, even if the inventory
+        /// holds a different, better piece for that slot. That is acceptable: nothing is lost, the daily pass (no
+        /// withholding) upgrades the companion afterwards, and the alternative (taking the player's upgrade first) would
+        /// break the player-first rule.
+        /// </para>
+        /// </summary>
+        private HashSet<string> LocksWithPlayerUpgrades()
+        {
+            HashSet<string> locked = InventoryLocks.Ids();
+            Hero player = Hero.MainHero;
+            Equipment worn = player != null ? player.BattleEquipment : null;
+            ItemRoster roster = MobileParty.MainParty?.ItemRoster;
+            if (!PlayerArmorSettings.Enabled || worn == null || roster == null)
+            {
+                return locked;
+            }
+
+            PlayerArmorLocks handLocks = _behavior.PlayerArmor;
+            var withheld = new HashSet<string>(locked);
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                EquipmentElement candidate = row.EquipmentElement;
+                if (candidate.Item == null || row.Amount <= 0 || locked.Contains(candidate.Item.StringId))
+                {
+                    continue;
+                }
+
+                EquipSlot slot;
+                if (!TryPlayerArmorSlot(ItemViewMapper.CategoryOf(candidate.Item), out slot))
+                {
+                    continue;
+                }
+
+                EquipmentElement current = worn.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(slot));
+                ArmorMark mark = current.Item == null
+                    ? ArmorMark.Empty
+                    : new ArmorMark(current.Item.StringId, current.ItemModifier != null ? current.ItemModifier.StringId : null);
+                if (handLocks.IsLockedFor(slot, mark) || (current.Item != null && locked.Contains(current.Item.StringId)))
+                {
+                    continue;
+                }
+
+                if (PlayerArmorRules.IsUpgrade(
+                    current.Item != null ? ItemViewMapper.ToView(current.Item) : null,
+                    EquipApplier.ModifierRank(current),
+                    ItemViewMapper.ToView(candidate.Item),
+                    EquipApplier.ModifierRank(candidate)))
+                {
+                    withheld.Add(candidate.Item.StringId);
+                }
+            }
+
+            if (withheld.Count > locked.Count)
+            {
+                SuiteLog.Trace("town visit: " + (withheld.Count - locked.Count) + " inventory item id(s) withheld for the player's armor");
+            }
+
+            return withheld;
+        }
+
+        /// <summary>The player armor slot an inventory armor category belongs to; false for weapons, mounts and the rest.</summary>
+        private static bool TryPlayerArmorSlot(ItemCategory category, out EquipSlot slot)
+        {
+            switch (category)
+            {
+                case ItemCategory.HeadArmor: slot = EquipSlot.Head; return true;
+                case ItemCategory.BodyArmor: slot = EquipSlot.Body; return true;
+                case ItemCategory.LegArmor: slot = EquipSlot.Leg; return true;
+                case ItemCategory.HandArmor: slot = EquipSlot.Gloves; return true;
+                case ItemCategory.Cape: slot = EquipSlot.Cape; return true;
+                default: slot = EquipSlot.Head; return false;
+            }
         }
 
         /// <summary>
@@ -313,7 +466,7 @@ namespace CompanionSuite.Integration
             }
         }
 
-        private int EquipWithProfile(Hero hero, CompanionProfile profile, string trigger)
+        private int EquipWithProfile(Hero hero, CompanionProfile profile, string trigger, HashSet<string> lockedIds = null)
         {
             if (hero == Hero.MainHero)
             {
@@ -328,7 +481,7 @@ namespace CompanionSuite.Integration
             SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source
                 + ", equip automation " + profile.EquipAutomation);
 
-            return _applier.EquipHero(hero, archetype, trigger);
+            return _applier.EquipHero(hero, archetype, trigger, null, lockedIds);
         }
 
         /// <summary>

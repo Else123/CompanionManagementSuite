@@ -20,8 +20,11 @@ namespace CompanionSuite.Allowance
         /// <summary>Highest balance the payday builds up to; 0 = no cap.</summary>
         public int AllowanceCap { get; set; } = 30000;
 
-        /// <summary>Gold the player always keeps; leaders never spend below it.</summary>
+        /// <summary>Gold the player always keeps; nobody spends below it (see <see cref="AllowanceReserve"/>).</summary>
         public int PlayerMinimumReserve { get; set; } = 5000;
+
+        /// <summary>Days of the main party's wages the player also keeps; the reserve is the larger of this and the minimum (see <see cref="AllowanceReserve"/>).</summary>
+        public int WageDays { get; set; } = 3;
 
         /// <summary>Whether allowance messages are shown to the player.</summary>
         public bool ShowMessages { get; set; } = true;

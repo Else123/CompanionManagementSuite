@@ -271,7 +271,7 @@ namespace CompanionSuite.Integration
             bool active = state.Phase == TripPhase.Travelling || state.Phase == TripPhase.Arrived;
             double reference = Math.Max(last, state.StartedAtDays);
             int daysSince = (int)Math.Floor(now - reference);
-            int budget = account.AvailableBudget(Hero.MainHero.Gold, AllowanceSettings.Current.PlayerMinimumReserve);
+            int budget = account.AvailableBudget(Hero.MainHero.Gold, PlayerReserve.Current());
             PartySituation situation = PartyTripController.ReadSituation(leader.PartyBelongedTo);
             if (!TripPlanner.ShouldStartAutomaticTrip(settings, daysSince, budget, situation, active))
             {
