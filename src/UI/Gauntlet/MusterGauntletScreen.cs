@@ -45,7 +45,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// Opens the window for an eligible leader, unless a Muster window is already open. Never throws: a failure
         /// is logged, the player is told and no half-built window stays open.
         /// </summary>
-        public static void Open(Hero leader)
+        public static bool Open(Hero leader)
         {
             GameStateManager states = Game.Current?.GameStateManager;
             try
@@ -54,7 +54,7 @@ namespace CompanionSuite.UI.Gauntlet
                 if (Campaign.Current == null || states == null || service == null || leader == null
                     || !service.IsEligible(leader) || states.ActiveState is MusterState)
                 {
-                    return;
+                    return false;
                 }
 
                 // The game creates this screen while creating the state. Without it (screen type not collected)
@@ -65,7 +65,7 @@ namespace CompanionSuite.UI.Gauntlet
                     SuiteLog.Warn("muster window open: no screen registered for the muster state");
                     SuiteLog.Count("muster", ProofOutcome.Failed);
                     ReportOpenFailure();
-                    return;
+                    return false;
                 }
 
                 // The Clan panel rebuilds itself when it becomes active again; point it at this leader's party
@@ -77,6 +77,7 @@ namespace CompanionSuite.UI.Gauntlet
 
                 SuiteLog.UiWindow("muster window (" + leader.Name + ")", true);
                 states.PushState(state);
+                return true;
             }
             catch (System.Exception ex)
             {
@@ -95,6 +96,8 @@ namespace CompanionSuite.UI.Gauntlet
                     SuiteLog.Error("muster window open cleanup", popEx);
                     SuiteLog.Count("muster", ProofOutcome.Failed);
                 }
+
+                return false;
             }
         }
 

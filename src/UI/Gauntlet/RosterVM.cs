@@ -43,7 +43,7 @@ namespace CompanionSuite.UI.Gauntlet
         private string _legendManualText;
         private string _legendIconsText;
 
-        public RosterVM(Action onClose, Action<Hero> onOpenMuster, Action onOpenCharacterScreen)
+        public RosterVM(Action onClose, Func<Hero, bool> onOpenMuster, Action onOpenCharacterScreen)
         {
             _onClose = onClose;
             _heroDetail = new HeroDetailVM(onOpenMuster, CloseHeroDetail);
@@ -351,6 +351,12 @@ namespace CompanionSuite.UI.Gauntlet
         {
             if (hero == null)
             {
+                return;
+            }
+
+            if (hero == Hero.MainHero)
+            {
+                SuiteLog.Line("hero detail refused for the main hero (the player has their own detail view)");
                 return;
             }
 

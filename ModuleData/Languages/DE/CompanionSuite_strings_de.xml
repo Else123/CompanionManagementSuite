@@ -254,7 +254,10 @@
     <string id="CMS_Detail_PartyJobs" text="Gruppenrolle: {JOBS}" />
     <string id="CMS_Detail_PartyAutoOn" text="Gruppenrollen-Automatik: An" />
     <string id="CMS_Detail_PartyAutoOff" text="Gruppenrollen-Automatik: Aus" />
-    <string id="CMS_Detail_PartyAutoHint" text="Wenn an, darf die Suite diesem Helden selbst eine Gruppenrolle geben." />
+    <string id="CMS_Detail_PartyAutoSuggest" text="Gruppenrollen-Automatik: Vorschlag" />
+    <string id="CMS_Detail_PartyAutoHint" text="Auto: Die tägliche Runde darf diesem Helden eine freie Gruppenrolle geben. Aus: Die Gruppenrollen dieses Helden bleiben unangetastet." />
+    <string id="CMS_Detail_DevelopChanged" text="Inzwischen geändert - bitte die Vorschau erneut prüfen." />
+    <string id="CMS_Detail_MusterNotAvailable" text="Dieser Held kann den Musterplan nicht mehr nutzen." />
     <string id="CMS_Detail_ResEquipped" text="{COUNT} Ausrüstungsplatz/-plätze aktualisiert." />
     <string id="CMS_Detail_ResEquipNothing" text="Im Gruppeninventar wurde nichts Besseres gefunden." />
     <string id="CMS_Detail_ResDeveloped" text="{COUNT} Entwicklungsänderung(en) angewendet." />

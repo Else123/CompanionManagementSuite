@@ -23,7 +23,7 @@ namespace CompanionSuite.UI.Gauntlet
     {
         private const string Surface = "hero detail";
 
-        private readonly Action<Hero> _onOpenMuster;
+        private readonly Func<Hero, bool> _onOpenMuster;
         private readonly Action _onBack;
         private readonly TwoStepConfirm _confirm = new TwoStepConfirm();
         private Hero _hero;
@@ -49,7 +49,7 @@ namespace CompanionSuite.UI.Gauntlet
         private CharacterImageIdentifierVM _visual;
         private MBBindingList<HeroRoleOptionVM> _roleOptions = new MBBindingList<HeroRoleOptionVM>();
 
-        public HeroDetailVM(Action<Hero> onOpenMuster, Action onBack)
+        public HeroDetailVM(Func<Hero, bool> onOpenMuster, Action onBack)
         {
             _onOpenMuster = onOpenMuster;
             _onBack = onBack;
@@ -63,7 +63,7 @@ namespace CompanionSuite.UI.Gauntlet
             DevelopConfirmText = new TextObject("{=CMS_Detail_DevConfirm}Confirm: apply now").ToString();
             DevelopCancelText = new TextObject("{=CMS_Detail_DevCancel}Cancel").ToString();
             CycleHintText = new TextObject("{=CMS_Detail_DevCycleHint}Off: never. Suggest: proposals go to the log only. Auto: spends points, cannot be undone.").ToString();
-            PartyAutoHintText = new TextObject("{=CMS_Detail_PartyAutoHint}When on, the suite may give this hero a party role on its own.").ToString();
+            PartyAutoHintText = new TextObject("{=CMS_Detail_PartyAutoHint}Auto: the daily pass may give this hero a free party role. Off: this hero's party roles are left untouched.").ToString();
             MusterText = new TextObject("{=CMS_Muster_ButtonOpen}Muster plan...").ToString();
             BackText = new TextObject("{=CMS_Roster_PlayerBack}Back").ToString();
         }
@@ -207,6 +207,12 @@ namespace CompanionSuite.UI.Gauntlet
         /// <summary>Show this hero: fresh portrait, role grid and texts; nothing armed, no old result line.</summary>
         public void Load(Hero hero)
         {
+            if (hero != null && hero == Hero.MainHero)
+            {
+                SuiteLog.Line("hero detail load refused for the main hero");
+                return;
+            }
+
             _hero = hero;
             _confirm.Disarm();
             IsDevelopArmed = false;
@@ -259,6 +265,7 @@ namespace CompanionSuite.UI.Gauntlet
             CompanionSuiteBehavior behavior = RosterContext.Behavior();
             if (_hero == null || behavior == null)
             {
+                ClearTexts();
                 return;
             }
 
@@ -324,9 +331,34 @@ namespace CompanionSuite.UI.Gauntlet
                     .SetTextVariable("JOBS", string.Join(", ", jobs.Select(RosterItemVM.JobLabel).ToArray())).ToString();
             PartyAutoText = profile.PartyRoleAutomation == AutomationLevel.Auto
                 ? new TextObject("{=CMS_Detail_PartyAutoOn}Party-role automation: On").ToString()
-                : new TextObject("{=CMS_Detail_PartyAutoOff}Party-role automation: Off").ToString();
+                : profile.PartyRoleAutomation == AutomationLevel.Suggest
+                    ? new TextObject("{=CMS_Detail_PartyAutoSuggest}Party-role automation: Suggest").ToString()
+                    : new TextObject("{=CMS_Detail_PartyAutoOff}Party-role automation: Off").ToString();
 
             CanMuster = SuiteServices.MusterService != null && SuiteServices.MusterService.IsEligible(_hero);
+        }
+
+        /// <summary>No hero or no behavior: show nothing stale and keep the irreversible step unreachable.</summary>
+        private void ClearTexts()
+        {
+            TitleText = string.Empty;
+            RoleText = string.Empty;
+            SuggestionText = string.Empty;
+            PartyJobText = string.Empty;
+            ResultText = string.Empty;
+            AutoEquipText = string.Empty;
+            EquipNote = string.Empty;
+            DevelopHint = string.Empty;
+            CycleText = string.Empty;
+            AutoNoteText = string.Empty;
+            PreviewText = string.Empty;
+            PartyAutoText = string.Empty;
+            _preview = new List<string>();
+            EquipNowEnabled = false;
+            DevelopEnabled = false;
+            CycleEnabled = false;
+            CanMuster = false;
+            IsDevelopArmed = false;
         }
 
         private static string LevelLabel(AutomationLevel level)
@@ -435,6 +467,23 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
+            // DevelopNow recomputes from live state: apply only what the player was shown.
+            List<string> fresh = DevelopmentService.CanDevelop(_hero)
+                ? SuiteServices.DevelopmentService.Preview(_hero).ToList()
+                : new List<string>();
+            if (!HeroDetailRules.SamePreview(_preview, fresh))
+            {
+                if (fresh.Count > 0)
+                {
+                    _confirm.Arm();
+                }
+
+                Rebuild();
+                ResultText = new TextObject("{=CMS_Detail_DevelopChanged}Changed in the meantime - please check the preview again.").ToString();
+                Result("develop confirm", "nothing applied: preview changed (" + fresh.Count + " change(s) now)");
+                return;
+            }
+
             int changed = SuiteServices.DevelopmentService.DevelopNow(_hero);
             Result("develop now", changed + " change(s)");
             Rebuild();
@@ -537,8 +586,19 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
-            Result("muster plan", "opening the Muster window");
-            _onOpenMuster?.Invoke(_hero);
+            // Re-check before the roster closes: the hero may have lost eligibility since the view was built.
+            if (SuiteServices.MusterService == null || !SuiteServices.MusterService.IsEligible(_hero))
+            {
+                Rebuild();
+                ResultText = new TextObject("{=CMS_Detail_MusterNotAvailable}This hero cannot use the Muster plan any more.").ToString();
+                Result("muster plan", "refused: hero is not eligible");
+                return;
+            }
+
+            // The hand-off closes the roster (and unloads this view), so read the name first.
+            string name = HeroName;
+            bool opened = _onOpenMuster != null && _onOpenMuster(_hero);
+            SuiteLog.UiResult(Surface, "muster plan " + name, opened ? "opened" : "refused");
         }
 
         /// <summary>Bound to "Back".</summary>

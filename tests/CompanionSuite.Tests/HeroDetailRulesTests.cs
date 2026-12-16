@@ -101,6 +101,22 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void SamePreview_is_true_for_identical_lines_and_for_two_empty_previews()
+        {
+            Assert.True(HeroDetailRules.SamePreview(new[] { "a", "b" }, new[] { "a", "b" }));
+            Assert.True(HeroDetailRules.SamePreview(new string[0], null));
+        }
+
+        [Fact]
+        public void SamePreview_is_false_when_count_text_or_order_differs()
+        {
+            Assert.False(HeroDetailRules.SamePreview(new[] { "a" }, new[] { "a", "b" }));
+            Assert.False(HeroDetailRules.SamePreview(new[] { "a", "b" }, new[] { "a", "c" }));
+            Assert.False(HeroDetailRules.SamePreview(new[] { "a", "b" }, new[] { "b", "a" }));
+            Assert.False(HeroDetailRules.SamePreview(new string[0], new[] { "a" }));
+        }
+
+        [Fact]
         public void Assignable_roles_exclude_the_undefined_role_and_have_no_duplicates()
         {
             Assert.Equal(6, HeroDetailRules.AssignableArchetypes.Count);

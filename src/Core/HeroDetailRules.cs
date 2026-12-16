@@ -108,6 +108,27 @@ namespace CompanionSuite.Core
             return availability == DevelopAvailability.Ready;
         }
 
+        /// <summary>True when both previews list the same lines in the same order (null counts as empty).</summary>
+        public static bool SamePreview(IReadOnlyList<string> a, IReadOnlyList<string> b)
+        {
+            int countA = a == null ? 0 : a.Count;
+            int countB = b == null ? 0 : b.Count;
+            if (countA != countB)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < countA; i++)
+            {
+                if (!string.Equals(a[i], b[i], System.StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Off -> Suggest -> Auto -> Off. Suggest is the safe middle for irreversible changes.</summary>
         public static AutomationLevel NextDevelopmentLevel(AutomationLevel level)
         {

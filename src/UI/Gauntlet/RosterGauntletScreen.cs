@@ -225,10 +225,19 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>The Muster plan button of the hero detail: leave the roster, then open that leader's Muster window.</summary>
-        private void OnMusterSelected(Hero hero)
+        private bool OnMusterSelected(Hero hero)
         {
             Close();
-            MusterGauntletScreen.Open(hero);
+            if (MusterGauntletScreen.Open(hero))
+            {
+                return true;
+            }
+
+            // Refused after the roster was closed (state changed meanwhile): bring the roster back so the player
+            // is not dropped onto the map with nothing visible.
+            SuiteLog.Line("muster hand-off refused after closing the roster: reopening the roster");
+            Open();
+            return false;
         }
 
         /// <summary>
