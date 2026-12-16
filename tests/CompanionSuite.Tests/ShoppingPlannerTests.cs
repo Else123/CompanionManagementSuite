@@ -333,6 +333,24 @@ namespace CompanionSuite.Tests
             Assert.Empty(plan.Purchases.SelectMany(x => x.Replaced));
         }
 
+        [Fact]
+        public void MainParty_WornAmmoVariantIsKeptOnEqualRatingWhenTheBowImproves()
+        {
+            // An archer carries one ammo stack, so plain arrows at equal rating would only replace the worn ones.
+            var bow = new WornItem(Item("old_bow", ItemCategory.Bow, 20f), 10);
+            var arrows = new WornItem(Item("arrows|rusty", ItemCategory.Arrows, 10f), 5);
+            var offers = new List<MarketOffer>
+            {
+                Market(Item("new_bow", ItemCategory.Bow, 40f), 50),
+                Market(Item("arrows", ItemCategory.Arrows, 10f), 20),
+            };
+
+            var plan = _planner.Plan(Request(CombatArchetype.Bow, offers, 500, wornWeapons: new List<WornItem> { bow, arrows }));
+
+            Assert.Contains("new_bow", BoughtIds(plan));
+            Assert.DoesNotContain("arrows", BoughtIds(plan));
+        }
+
         // ---- budget, share, resale ------------------------------------------------------------
 
         [Fact]

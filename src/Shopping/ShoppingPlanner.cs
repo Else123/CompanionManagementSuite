@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CompanionSuite.Core;
 using CompanionSuite.Equip;
 using CompanionSuite.Suitability;
 
@@ -205,7 +206,7 @@ namespace CompanionSuite.Shopping
             int maxResale = worn.Sum(w => w.ResalePrice);
             var candidates = worn.Select(w => w.Item).ToList();
             candidates.AddRange(pool
-                .Where(o => IsWeapon(o.Item.Category) && run.Fits(o.BuyPrice, maxResale) && !IsNoBetterVariantOfWorn(o.Item, worn))
+                .Where(o => IsWeapon(o.Item.Category) && run.Fits(o.BuyPrice, maxResale) && !IsNoBetterVariantOfWorn(o.Item, worn, run.Request.Archetype))
                 .Select(o => o.Item));
 
             IReadOnlyList<ItemView> target =
@@ -236,10 +237,11 @@ namespace CompanionSuite.Shopping
         /// Another variant ("id|modifier" or plain "id") of a worn weapon that is not rated higher. The selector breaks such a tie by
         /// item id, which would swap the worn piece for a pointless purchase whenever another slot improves.
         /// </summary>
-        private static bool IsNoBetterVariantOfWorn(ItemView offer, IReadOnlyList<WornItem> worn)
+        private static bool IsNoBetterVariantOfWorn(ItemView offer, IReadOnlyList<WornItem> worn, CombatArchetype archetype)
         {
-            // Thrown weapons and ammo fill more than one slot: another variant may be the second stack, not a swap.
-            if (offer.Category == ItemCategory.Thrown || offer.Category == ItemCategory.Arrows || offer.Category == ItemCategory.Bolts)
+            // Only the skirmisher roles carry two thrown stacks: there another variant may be the second stack, not a swap.
+            if (offer.Category == ItemCategory.Thrown
+                && (archetype == CombatArchetype.Skirmisher || archetype == CombatArchetype.MountedSkirmisher))
             {
                 return false;
             }
