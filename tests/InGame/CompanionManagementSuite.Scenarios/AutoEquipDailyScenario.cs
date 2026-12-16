@@ -66,9 +66,7 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("setup.daily-handler", dailyHandler != null, "CompanionSuiteBehavior.OnDailyTick found", dailyHandler != null ? "ok" : "null");
 
             ItemRoster roster = MobileParty.MainParty.ItemRoster;
-            int gearRows = CountGearRows(roster);
-            ctx.Check("setup.clean-inventory", gearRows == 0, "no armor, weapon or mount rows", gearRows + " gear row(s)");
-            if (!betterRanksHigher || tracker == null || dailyHandler == null || gearRows != 0)
+            if (!betterRanksHigher || tracker == null || dailyHandler == null)
             {
                 yield break;
             }
@@ -80,8 +78,21 @@ namespace CompanionManagementSuite.Scenarios
             // A null entry means the hero had no stored profile before.
             var originalProfiles = new Dictionary<Hero, CompanionProfile>();
             Hero hero = null;
+            var parkedGear = new List<KeyValuePair<EquipmentElement, int>>();
+            int gearRowsAfter = -1;
             try
             {
+                // Leftover gear from earlier scenarios is parked and put back in finally, not required to be absent.
+                parkedGear = ParkGear(roster);
+                ctx.Check("setup.parked-gear", true, "informational: gear rows parked from the main inventory",
+                    DescribeParked(parkedGear));
+                int gearRows = CountGearRows(roster);
+                ctx.Check("setup.clean-inventory", gearRows == 0, "no armor, weapon or mount rows after parking", gearRows + " gear row(s)");
+                if (gearRows != 0)
+                {
+                    yield break;
+                }
+
                 foreach (Hero other in behavior.ManagedHeroes().ToList())
                 {
                     originalProfiles[other] = behavior.HasProfile(other) ? behavior.GetProfile(other) : null;
@@ -185,7 +196,13 @@ namespace CompanionManagementSuite.Scenarios
                 // 6. Put everything back, synchronously: the hired hero and its profile, the test items, the
                 // locks, the other profiles.
                 Restore(behavior, tracker, roster, originalProfiles, originalLocks, hero, worn, better, helmet, legs);
+                gearRowsAfter = CountGearRows(roster);
+                UnparkGear(roster, parkedGear);
             }
+
+            bool parkedBack = ParkedRestored(roster, parkedGear);
+            ctx.Check("cleanup.parked-gear-restored", parkedBack, parkedGear.Count + " parked gear row(s) back with their amounts",
+                parkedBack ? "ok" : "counts differ");
 
             if (hero == null)
             {
@@ -197,8 +214,62 @@ namespace CompanionManagementSuite.Scenarios
                 gone ? "ok" : "still present");
             bool locksBack = (tracker.GetInventoryLocks() ?? Enumerable.Empty<string>()).OrderBy(x => x).SequenceEqual(originalLocks.OrderBy(x => x));
             ctx.Check("cleanup.locks-restored", locksBack, "inventory locks as before", locksBack ? "ok" : "differ");
-            int gearRowsAfter = CountGearRows(roster);
-            ctx.Check("cleanup.inventory-clean", gearRowsAfter == 0, "no gear rows left", gearRowsAfter + " gear row(s)");
+            ctx.Check("cleanup.inventory-clean", gearRowsAfter == 0, "no gear rows left (before the parked rows go back)", gearRowsAfter + " gear row(s)");
+        }
+
+        /// <summary>Removes every gear row from the roster and returns what was removed.</summary>
+        private static List<KeyValuePair<EquipmentElement, int>> ParkGear(ItemRoster roster)
+        {
+            var parked = new List<KeyValuePair<EquipmentElement, int>>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                if (row.EquipmentElement.Item != null && ItemViewMapper.ToView(row.EquipmentElement.Item).Category != ItemCategory.Other)
+                {
+                    parked.Add(new KeyValuePair<EquipmentElement, int>(row.EquipmentElement, row.Amount));
+                }
+            }
+
+            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
+            {
+                roster.AddToCounts(entry.Key, -entry.Value);
+            }
+
+            return parked;
+        }
+
+        private static void UnparkGear(ItemRoster roster, List<KeyValuePair<EquipmentElement, int>> parked)
+        {
+            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
+            {
+                roster.AddToCounts(entry.Key, entry.Value);
+            }
+        }
+
+        private static bool ParkedRestored(ItemRoster roster, List<KeyValuePair<EquipmentElement, int>> parked)
+        {
+            if (CountGearRows(roster) != parked.Count)
+            {
+                return false;
+            }
+
+            foreach (KeyValuePair<EquipmentElement, int> entry in parked)
+            {
+                int index = roster.FindIndexOfElement(entry.Key);
+                if (index < 0 || roster.GetElementNumber(index) != entry.Value)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static string DescribeParked(List<KeyValuePair<EquipmentElement, int>> parked)
+        {
+            return parked.Count == 0
+                ? "none"
+                : parked.Count + " row(s): " + string.Join(", ", parked.Select(p => p.Key.Item.StringId + " x" + p.Value));
         }
 
         /// <summary>Best item of a type with no skill gate, ties broken by id, so the choice is stable.</summary>
@@ -273,7 +344,7 @@ namespace CompanionManagementSuite.Scenarios
                 behavior.RemoveProfile(hero);
             }
 
-            // The test items were absent at the start (setup.clean-inventory), so whatever is left goes.
+            // The test items were absent after parking (setup.clean-inventory), so whatever is left goes.
             foreach (ItemObject item in testItems)
             {
                 int left = CountOf(roster, item);
