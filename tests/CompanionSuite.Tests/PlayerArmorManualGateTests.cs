@@ -23,13 +23,6 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void ManualEquipHasNoFullEquipOutcome()
-        {
-            // The two outcomes are the whole decision space: a future "full" value would have to be added here on purpose.
-            Assert.Equal(2, System.Enum.GetValues(typeof(ManualPlayerEquip)).Length);
-        }
-
-        [Fact]
         public void ViewShowsHandChangeBeforeThePassLocksIt()
         {
             var locks = new PlayerArmorLocks();

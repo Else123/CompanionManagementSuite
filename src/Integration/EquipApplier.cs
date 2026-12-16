@@ -55,6 +55,13 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
+            // Structural guard: the player only ever gets the armor-only path, whatever the caller.
+            if (hero != null && hero == Hero.MainHero && playerArmor == null)
+            {
+                SuiteLog.Skip("equip", hero.Name.ToString(), "full equip refused for the player");
+                return 0;
+            }
+
             ItemRoster roster = source ?? MobileParty.MainParty?.ItemRoster;
             if (hero == null || roster == null || archetype == CombatArchetype.Undefined)
             {

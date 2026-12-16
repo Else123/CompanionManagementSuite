@@ -540,9 +540,27 @@ namespace CompanionSuite.UI.Gauntlet
             ShowReleaseAll = show && anyLocked;
         }
 
+        // Same notion as the slot rows: a slot counts as locked via IsLockedFor (hard lock or pending hand change).
         private static string DescribeLocks(PlayerArmorLocks locks)
         {
-            return locks.LockedSlots().Count == 0 ? "none locked" : "locked " + string.Join(",", locks.LockedSlots());
+            var lockedSlots = new System.Collections.Generic.List<EquipSlot>();
+            Hero player = Hero.MainHero;
+            if (player != null && player.BattleEquipment != null)
+            {
+                foreach (EquipSlot slot in PlayerArmorLocks.Slots)
+                {
+                    EquipmentElement worn = player.BattleEquipment.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(slot));
+                    ArmorMark mark = worn.Item == null
+                        ? ArmorMark.Empty
+                        : new ArmorMark(worn.Item.StringId, worn.ItemModifier != null ? worn.ItemModifier.StringId : null);
+                    if (locks.IsLockedFor(slot, mark))
+                    {
+                        lockedSlots.Add(slot);
+                    }
+                }
+            }
+
+            return lockedSlots.Count == 0 ? "none locked" : "locked " + string.Join(",", lockedSlots);
         }
 
         /// <summary>Bound (through the row) to a slot's Release button.</summary>

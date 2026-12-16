@@ -21,9 +21,10 @@ namespace CompanionSuite.Integration
         private readonly CompanionSuiteBehavior _behavior;
         private readonly EquipApplier _applier;
 
-        // Lock state before the last inventory pass that changed the player's armor; restored when vanilla
-        // rolls that pass back (Reset/Cancel), so a rollback is never mistaken for a hand change.
-        private string _playerArmorBeforeInventoryPass;
+        // Lock state before this inventory session's pass that changed the player's armor; restored when vanilla
+        // rolls that pass back (Reset/Cancel), so a rollback is never mistaken for a hand change. Reset at the
+        // start of every inventory pass, so a skipped pass leaves nothing to roll back.
+        private readonly PlayerArmorRollback _playerArmorRollback = new PlayerArmorRollback();
 
         public AutoEquipService(CompanionSuiteBehavior behavior, EquipApplier applier)
         {
@@ -37,6 +38,9 @@ namespace CompanionSuite.Integration
         /// </summary>
         public int RunAutomaticPass()
         {
+            // A new inventory session: no snapshot from an earlier one may survive, whatever this pass does.
+            _playerArmorRollback.Begin();
+
             // An inventory screen can be pushed outside an active campaign (other mods, custom battle);
             // without a campaign there is no player clan to manage.
             if (Campaign.Current == null)
@@ -156,6 +160,12 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
+            if (player.IsPrisoner)
+            {
+                SuiteLog.Skip("equip", player.Name.ToString(), "player is a prisoner");
+                return 0;
+            }
+
             if (!PlayerArmorSettings.Enabled)
             {
                 SuiteLog.Skip("equip", player.Name.ToString(), PlayerArmorRules.SwitchOff);
@@ -166,9 +176,9 @@ namespace CompanionSuite.Integration
             bool inventory = trigger == "inventory";
             string before = inventory ? locks.Serialize() : null;
             int changed = _applier.EquipHero(player, CombatArchetype.Infantry, trigger, null, null, locks);
-            if (inventory)
+            if (inventory && changed > 0)
             {
-                _playerArmorBeforeInventoryPass = changed > 0 ? before : null;
+                _playerArmorRollback.Capture(before);
             }
 
             return changed;
@@ -180,13 +190,13 @@ namespace CompanionSuite.Integration
         /// </summary>
         public void RollBackPlayerArmorPass()
         {
-            if (_playerArmorBeforeInventoryPass == null)
+            string snapshot = _playerArmorRollback.TakeForRollback();
+            if (snapshot == null)
             {
                 return;
             }
 
-            _behavior.PlayerArmor.Load(_playerArmorBeforeInventoryPass);
-            _playerArmorBeforeInventoryPass = null;
+            _behavior.PlayerArmor.Load(snapshot);
             SuiteLog.Line("equip: inventory pass rolled back by vanilla, player armor memory restored");
         }
 
