@@ -232,5 +232,86 @@ namespace CompanionSuite.Tests
 
             Assert.Equal("steward", HolderOf(result, PartySupportRole.Quartermaster));
         }
+
+        private static RoleCandidate WithPerks(string id, (PartySupportRole role, int perks)[] perks, params (string skill, int value)[] skills)
+        {
+            var stats = new FakeHeroStats();
+            foreach ((string skill, int value) in skills)
+            {
+                stats.With(skill, value);
+            }
+
+            var dict = new Dictionary<PartySupportRole, int>();
+            foreach ((PartySupportRole role, int count) in perks)
+            {
+                dict[role] = count;
+            }
+
+            return new RoleCandidate(id, stats, dict);
+        }
+
+        [Fact]
+        public void Optimum_BeatsGreedy_UnderTheCap()
+        {
+            // Greedy would give "a" Scout (100) and leave Surgeon empty because "a" is capped and "b" cannot
+            // heal: total 100. The optimum is a=Surgeon 99 + b=Scout 98 = 197.
+            var candidates = new List<RoleCandidate>
+            {
+                Candidate("a", (Skills.Scouting, 100), (Skills.Medicine, 99)),
+                Candidate("b", (Skills.Scouting, 98)),
+            };
+
+            var result = _advisor.Assign(candidates, 1);
+
+            Assert.Equal("a", HolderOf(result, PartySupportRole.Surgeon));
+            Assert.Equal("b", HolderOf(result, PartySupportRole.Scout));
+            Assert.Equal(197, result.Sum(x => x.Score));
+        }
+
+        [Fact]
+        public void PerkCount_BreaksTiesInSkill()
+        {
+            var candidates = new List<RoleCandidate>
+            {
+                WithPerks("a", new[] { (PartySupportRole.Scout, 0) }, (Skills.Scouting, 100)),
+                WithPerks("b", new[] { (PartySupportRole.Scout, 2) }, (Skills.Scouting, 100)),
+            };
+
+            var result = _advisor.Assign(candidates, 1);
+
+            Assert.Equal("b", HolderOf(result, PartySupportRole.Scout));
+            Assert.Equal(2, result[0].PerkCount);
+            Assert.Equal("Scouting 100, 2 perk(s)", result[0].Reason);
+        }
+
+        [Fact]
+        public void SkillBeatsPerks()
+        {
+            var candidates = new List<RoleCandidate>
+            {
+                WithPerks("a", new[] { (PartySupportRole.Scout, 0) }, (Skills.Scouting, 101)),
+                WithPerks("b", new[] { (PartySupportRole.Scout, 5) }, (Skills.Scouting, 100)),
+            };
+
+            Assert.Equal("a", HolderOf(_advisor.Assign(candidates, 1), PartySupportRole.Scout));
+        }
+
+        [Fact]
+        public void ThirtyHeroes_RunFast()
+        {
+            var candidates = new List<RoleCandidate>();
+            for (int i = 0; i < 30; i++)
+            {
+                candidates.Add(Candidate("h" + i.ToString("D2"),
+                    (Skills.Scouting, 10 + i), (Skills.Steward, 40 - i), (Skills.Engineering, 5 + i * 2), (Skills.Medicine, 1 + i)));
+            }
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = _advisor.Assign(candidates, 2);
+            watch.Stop();
+
+            Assert.Equal(4, result.Count);
+            Assert.True(watch.ElapsedMilliseconds < 100, "took " + watch.ElapsedMilliseconds + " ms");
+        }
     }
 }

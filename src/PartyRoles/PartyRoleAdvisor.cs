@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CompanionSuite.Core;
 using CompanionSuite.Suitability;
@@ -5,8 +6,9 @@ using CompanionSuite.Suitability;
 namespace CompanionSuite.PartyRoles
 {
     /// <summary>
-    /// Works out who should hold which party support role. Greedy over the best (role, hero) pairs:
-    /// the strongest single fit is locked in first, then the next, which is what a player does by hand.
+    /// Works out who should hold which party support role: the exact optimum over all assignments,
+    /// maximising total skill. Ties: (1) higher total perk count, (2) the first solution in stable
+    /// order (role order, then hero id ascending; a filled role beats an empty one).
     ///
     /// Two vanilla constraints shape the result: a role has exactly one holder, and a hero may only
     /// hold a limited number of roles (<c>ClanMemberPartyRoleModel.MaximumPartyRoleAssignmentCount</c>).
@@ -68,71 +70,138 @@ namespace CompanionSuite.PartyRoles
 
             int cap = maxRolesPerHero < 1 ? 1 : maxRolesPerHero;
 
-            var pairs = new List<RoleAssignment>();
+            // Heroes in stable id order: the first optimum found wins ties, so the outcome is deterministic.
+            var heroes = new List<RoleCandidate>(candidates);
+            heroes.Sort((x, y) => string.CompareOrdinal(x.HeroId, y.HeroId));
+
+            var roles = new List<PartySupportRole>();
             foreach (PartySupportRole role in AllRoles)
             {
-                if (lockedRoles != null && lockedRoles.Contains(role))
+                if (lockedRoles == null || !lockedRoles.Contains(role))
                 {
-                    continue;
+                    roles.Add(role);
                 }
+            }
 
-                string skillId = SkillFor(role);
-                foreach (RoleCandidate candidate in candidates)
+            // Per open role: heroes with skill > 0, plus the best skill for the bound.
+            var options = new List<RoleOption>[roles.Count];
+            var maxSkill = new int[roles.Count];
+            for (int r = 0; r < roles.Count; r++)
+            {
+                options[r] = new List<RoleOption>();
+                string skillId = SkillFor(roles[r]);
+                for (int h = 0; h < heroes.Count; h++)
                 {
-                    int score = candidate.Stats.GetSkill(skillId);
-                    if (score > 0)
+                    int skill = heroes[h].Stats.GetSkill(skillId);
+                    if (skill > 0)
                     {
-                        pairs.Add(new RoleAssignment(role, candidate.HeroId, score, skillId + " " + score));
+                        options[r].Add(new RoleOption(h, skill, heroes[h].PerkCount(roles[r])));
+                        if (skill > maxSkill[r])
+                        {
+                            maxSkill[r] = skill;
+                        }
                     }
                 }
             }
 
-            // Highest score first; ties broken by role then hero id so the outcome is deterministic
-            // and does not shuffle between passes.
-            pairs.Sort((a, b) =>
+            // Suffix sums of the per-role maxima: an upper bound on what the remaining roles can add.
+            var bound = new long[roles.Count + 1];
+            for (int r = roles.Count - 1; r >= 0; r--)
             {
-                int byScore = b.Score.CompareTo(a.Score);
-                if (byScore != 0)
-                {
-                    return byScore;
-                }
+                bound[r] = bound[r + 1] + maxSkill[r];
+            }
 
-                int byRole = ((int)a.Role).CompareTo((int)b.Role);
-                return byRole != 0 ? byRole : string.CompareOrdinal(a.HeroId, b.HeroId);
-            });
-
-            var filledRoles = new HashSet<PartySupportRole>();
-
-            // Seed with what each hero already holds, so the cap is measured against the live state
-            // rather than against this recommendation alone.
-            var rolesPerHero = new Dictionary<string, int>();
+            var used = new int[heroes.Count];
             if (rolesAlreadyHeld != null)
             {
-                foreach (KeyValuePair<string, int> held in rolesAlreadyHeld)
+                for (int h = 0; h < heroes.Count; h++)
                 {
-                    rolesPerHero[held.Key] = held.Value;
+                    rolesAlreadyHeld.TryGetValue(heroes[h].HeroId, out used[h]);
                 }
             }
 
-            foreach (RoleAssignment pair in pairs)
+            var current = new int[roles.Count];
+            var best = new int[roles.Count];
+            for (int r = 0; r < roles.Count; r++)
             {
-                if (filledRoles.Contains(pair.Role))
+                current[r] = -1;
+                best[r] = -1;
+            }
+
+            long bestSkill = -1;
+            long bestPerks = -1;
+
+            void Search(int r, long skill, long perks)
+            {
+                if (r == roles.Count)
+                {
+                    // Strictly better only: ties keep the first (lowest role/hero order) solution.
+                    if (skill > bestSkill || (skill == bestSkill && perks > bestPerks))
+                    {
+                        bestSkill = skill;
+                        bestPerks = perks;
+                        Array.Copy(current, best, current.Length);
+                    }
+
+                    return;
+                }
+
+                if (skill + bound[r] < bestSkill)
+                {
+                    return;
+                }
+
+                foreach (RoleOption option in options[r])
+                {
+                    if (used[option.HeroIndex] >= cap)
+                    {
+                        continue;
+                    }
+
+                    used[option.HeroIndex]++;
+                    current[r] = option.HeroIndex;
+                    Search(r + 1, skill + option.Skill, perks + option.Perks);
+                    current[r] = -1;
+                    used[option.HeroIndex]--;
+                }
+
+                // "Nobody" is always an option; tried last so a filled role wins an exact tie.
+                Search(r + 1, skill, perks);
+            }
+
+            Search(0, 0, 0);
+
+            for (int r = 0; r < roles.Count; r++)
+            {
+                if (best[r] < 0)
                 {
                     continue;
                 }
 
-                rolesPerHero.TryGetValue(pair.HeroId, out int held);
-                if (held >= cap)
-                {
-                    continue;
-                }
-
-                result.Add(pair);
-                filledRoles.Add(pair.Role);
-                rolesPerHero[pair.HeroId] = held + 1;
+                RoleCandidate hero = heroes[best[r]];
+                string skillId = SkillFor(roles[r]);
+                int score = hero.Stats.GetSkill(skillId);
+                int perks = hero.PerkCount(roles[r]);
+                result.Add(new RoleAssignment(roles[r], hero.HeroId, score, skillId + " " + score + ", " + perks + " perk(s)", perks));
             }
 
             return result;
+        }
+
+        private struct RoleOption
+        {
+            public RoleOption(int heroIndex, int skill, int perks)
+            {
+                HeroIndex = heroIndex;
+                Skill = skill;
+                Perks = perks;
+            }
+
+            public int HeroIndex { get; }
+
+            public int Skill { get; }
+
+            public int Perks { get; }
         }
     }
 }
