@@ -153,7 +153,7 @@ namespace CompanionManagementSuite.Scenarios
 
             // OnDailyTick and RunPayday below touch the stored accounts of ALL heroes (credit, default accounts), not only A and B:
             // every account is snapshot first and put back exactly. Other heroes' gear is safe: all of them are parked at Equip Off.
-            Dictionary<Hero, AllowanceAccount> accountsBefore = SnapshotAccounts(allowance);
+            Dictionary<Hero, AllowanceData> accountsBefore = SnapshotAccounts(allowance);
 
             try
             {
@@ -537,6 +537,54 @@ namespace CompanionManagementSuite.Scenarios
                 ParkTownGear(townRoster);
                 townRoster.AddToCounts(seedHead, 2);
 
+                // ---- modifier.*: the market snapshot rates an offer without its bonus. B (plain) is worn; the only offer is A with a positive
+                // modifier whose plain rating is below B but whose modified rating beats B by the margin. Rated with the bonus the planner
+                // would buy it (and the equip pass would hand it back later), so no purchase proves the clamp is wired into the snapshot.
+                ItemObject modA;
+                ItemObject modB;
+                ItemModifier modifier;
+                bool pairFound = FindModifierPair(town, margin, Math.Min(Balance, GoldAboveReserve), out modA, out modifier, out modB);
+                ctx.Check("modifier.precondition", pairFound,
+                    "a body piece A with a positive modifier exists whose plain rating is below a body piece B and whose modified rating beats B by the margin",
+                    pairFound ? "A " + modA.StringId + " [" + modifier.StringId + "], B " + modB.StringId : "none found in the game data");
+                if (pairFound)
+                {
+                    var modifiedA = new EquipmentElement(modA, modifier);
+                    float plainRating = ItemViewMapper.ToView(modA).Effectiveness;
+                    float modifiedRating = ItemViewMapper.ToView(modifiedA).Effectiveness;
+                    float wornRating = ItemViewMapper.ToView(modB).Effectiveness;
+                    bool plainBelow = plainRating < wornRating;
+                    bool modifiedBeats = modifiedRating >= wornRating * (1 + margin) && modifiedRating > wornRating;
+                    ctx.Check("modifier.control-ratings", plainBelow && modifiedBeats,
+                        "A rated plain (ToView(ItemObject)) is below B, and A rated with its modifier (ToView(EquipmentElement)) beats B by the margin " + margin,
+                        "plain A " + plainRating + ", modified A " + modifiedRating + ", B " + wornRating);
+
+                    ParkTownGear(townRoster);
+                    ClearGear(main);
+                    townRoster.AddToCounts(modifiedA, 1);
+                    Dress(a, P(EquipmentIndex.Body, modB));
+                    Dress(b, P(EquipmentIndex.Body, modB));
+                    SetAccount(service, a, Balance, true);
+                    SetAccount(service, b, Balance, true);
+                    SetPlayerGold(ReserveMin + GoldAboveReserve);
+                    SetTownGold(town, TownGold);
+                    Snap beforeMod = Take(a, b, service, townRoster, main);
+                    MainPartyVisitResult modVisit = visits.RunTownVisit(town);
+                    Snap afterMod = Take(a, b, service, townRoster, main);
+                    string modDiff;
+                    ctx.Check("modifier.no-purchase", modVisit.TotalBought == 0 && Unchanged(beforeMod, afterMod, out modDiff) && ItemAt(a, EquipmentIndex.Body) == modB.StringId
+                        && ItemAt(b, EquipmentIndex.Body) == modB.StringId,
+                        "neither companion buys " + modA.StringId + " [" + modifier.StringId + "]: gold, ledgers, equipment and stock identical",
+                        "bought " + modVisit.TotalBought + ", A body " + ItemAt(a, EquipmentIndex.Body) + ", B body " + ItemAt(b, EquipmentIndex.Body));
+
+                    // Back to the state the next block expects (the undo list restores the rest at the end).
+                    Dress(a);
+                    Dress(b);
+                    ClearGear(main);
+                    ParkTownGear(townRoster);
+                    townRoster.AddToCounts(seedHead, 2);
+                }
+
                 // ---- reserve.*: default settings (reserve 5000 or more), filled balances, gold 300 / 500 / 800.
                 SetAccount(service, a, Balance, true);
                 SetAccount(service, b, Balance, true);
@@ -812,47 +860,97 @@ namespace CompanionManagementSuite.Scenarios
             return new KeyValuePair<string, Action>(name, action);
         }
 
-        /// <summary>Every stored account of every hero, read raw (no eligibility filter), as copies.</summary>
-        private static Dictionary<Hero, AllowanceAccount> SnapshotAccounts(AllowanceBehavior behavior)
+        private static readonly FieldInfo AccountsField = typeof(AllowanceBehavior).GetField("_accounts", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        /// <summary>The behavior's own account dictionary (every stored entry, trip fields included); null when it cannot be reached.</summary>
+        private static Dictionary<Hero, AllowanceData> StoredEntries(AllowanceBehavior behavior)
         {
-            var map = new Dictionary<Hero, AllowanceAccount>();
-            foreach (Hero hero in Hero.AllAliveHeroes.Concat(Hero.DeadOrDisabledHeroes).ToList())
+            return AccountsField == null ? null : AccountsField.GetValue(behavior) as Dictionary<Hero, AllowanceData>;
+        }
+
+        private static AllowanceData CloneEntry(AllowanceData d)
+        {
+            return new AllowanceData
             {
-                AllowanceAccount account;
-                if (behavior.TryGetAccount(hero, out account))
+                Version = d.Version,
+                WeeklyAmount = d.WeeklyAmount,
+                Unlimited = d.Unlimited,
+                Balance = d.Balance,
+                ShopsOnOwn = d.ShopsOnOwn,
+                TripPhase = d.TripPhase,
+                TripCancelReason = d.TripCancelReason,
+                TripTargetId = d.TripTargetId,
+                TripStartedAtDays = d.TripStartedAtDays,
+                LastPurchaseDay = d.LastPurchaseDay,
+            };
+        }
+
+        /// <summary>Every stored entry of every hero with all its fields, copied from the behavior's own dictionary.</summary>
+        private static Dictionary<Hero, AllowanceData> SnapshotAccounts(AllowanceBehavior behavior)
+        {
+            var map = new Dictionary<Hero, AllowanceData>();
+            Dictionary<Hero, AllowanceData> live = StoredEntries(behavior);
+            if (live != null)
+            {
+                foreach (KeyValuePair<Hero, AllowanceData> entry in live)
                 {
-                    map[hero] = account;
+                    if (entry.Key != null && entry.Value != null)
+                    {
+                        map[entry.Key] = CloneEntry(entry.Value);
+                    }
                 }
             }
 
             return map;
         }
 
-        /// <summary>Puts the stored accounts back to the snapshot: rewrites the saved ones, removes every other one.</summary>
-        private static void RestoreAccounts(AllowanceBehavior behavior, Dictionary<Hero, AllowanceAccount> saved)
+        /// <summary>Puts the stored entries back to the snapshot, each hero in its own try; throws once with every error collected.</summary>
+        private static void RestoreAccounts(AllowanceBehavior behavior, Dictionary<Hero, AllowanceData> saved)
         {
-            foreach (Hero hero in Hero.AllAliveHeroes.Concat(Hero.DeadOrDisabledHeroes).ToList())
+            Dictionary<Hero, AllowanceData> live = StoredEntries(behavior);
+            if (live == null)
             {
-                AllowanceAccount current;
-                bool has = behavior.TryGetAccount(hero, out current);
-                AllowanceAccount wanted;
-                if (saved.TryGetValue(hero, out wanted))
-                {
-                    behavior.SetAccount(hero, new AllowanceAccount(wanted.WeeklyAmount, wanted.Unlimited, wanted.Balance, wanted.ShopsOnOwn));
-                }
-                else if (has)
+                throw new InvalidOperationException("AllowanceBehavior._accounts not reachable");
+            }
+
+            var errors = new List<string>();
+            foreach (Hero hero in live.Keys.Where(h => h != null && !saved.ContainsKey(h)).ToList())
+            {
+                try
                 {
                     behavior.RemoveAccount(hero);
+                    live.Remove(hero);
                 }
+                catch (Exception ex)
+                {
+                    errors.Add(hero.StringId + ": " + ex.GetType().Name + " " + ex.Message);
+                }
+            }
+
+            foreach (KeyValuePair<Hero, AllowanceData> entry in saved)
+            {
+                try
+                {
+                    live[entry.Key] = CloneEntry(entry.Value);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(entry.Key.StringId + ": " + ex.GetType().Name + " " + ex.Message);
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new InvalidOperationException(string.Join("; ", errors));
             }
         }
 
-        private static string DescribeAccountDiff(Dictionary<Hero, AllowanceAccount> expected, Dictionary<Hero, AllowanceAccount> actual)
+        private static string DescribeAccountDiff(Dictionary<Hero, AllowanceData> expected, Dictionary<Hero, AllowanceData> actual)
         {
             var diffs = new List<string>();
-            foreach (KeyValuePair<Hero, AllowanceAccount> entry in expected)
+            foreach (KeyValuePair<Hero, AllowanceData> entry in expected)
             {
-                AllowanceAccount now;
+                AllowanceData now;
                 if (!actual.TryGetValue(entry.Key, out now))
                 {
                     diffs.Add(entry.Key.StringId + " lost");
@@ -874,9 +972,10 @@ namespace CompanionManagementSuite.Scenarios
             return string.Join("; ", diffs);
         }
 
-        private static string AccountText(AllowanceAccount a)
+        private static string AccountText(AllowanceData d)
         {
-            return "weekly " + a.WeeklyAmount + ", unlimited " + a.Unlimited + ", balance " + a.Balance + ", shops " + a.ShopsOnOwn;
+            return "v" + d.Version + " weekly " + d.WeeklyAmount + ", unlimited " + d.Unlimited + ", balance " + d.Balance + ", shops " + d.ShopsOnOwn
+                + ", trip " + d.TripPhase + "/" + d.TripCancelReason + "/" + (d.TripTargetId ?? string.Empty) + "/" + d.TripStartedAtDays + ", last purchase " + d.LastPurchaseDay;
         }
 
         private static AllowanceAccount StoredAccount(AllowanceService service, Hero hero)
@@ -977,6 +1076,55 @@ namespace CompanionManagementSuite.Scenarios
                     && PriceOf(town, party, i) - resale <= budget)
                 .OrderBy(i => PriceOf(town, party, i)).ThenBy(i => i.StringId, StringComparer.Ordinal)
                 .FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Finds body piece A with a positive modifier M of its own group and a body piece B so that A plain &lt; B (clearly) and A with M beats B by
+        /// the margin (clearly); A must be buyable under the planner's own criteria (no skill, price within the per-item share).
+        /// </summary>
+        private static bool FindModifierPair(Settlement town, double margin, int budget, out ItemObject a, out ItemModifier modifier, out ItemObject b)
+        {
+            a = null;
+            modifier = null;
+            b = null;
+            MobileParty party = MobileParty.MainParty;
+            ShoppingSettings s = LeaderShoppingService.Settings;
+            List<ItemObject> bodies = MBObjectManager.Instance.GetObjectTypeList<ItemObject>()
+                .Where(i => i.ItemType == ItemObject.ItemTypeEnum.BodyArmor && i.Difficulty == 0 && !i.NotMerchandise && View(i).Effectiveness > 0f)
+                .OrderBy(i => i.StringId, StringComparer.Ordinal).ToList();
+            foreach (ItemObject candidate in bodies)
+            {
+                ItemModifierGroup group = candidate.ItemComponent != null ? candidate.ItemComponent.ItemModifierGroup : null;
+                if (group == null || !string.IsNullOrEmpty(View(candidate).RequiredSkillId))
+                {
+                    continue;
+                }
+
+                float plain = View(candidate).Effectiveness;
+                foreach (ItemModifier m in group.ItemModifiers.OrderBy(x => x.StringId, StringComparer.Ordinal))
+                {
+                    var element = new EquipmentElement(candidate, m);
+                    float modified = ItemViewMapper.ToView(element).Effectiveness;
+                    int price = town.Town.GetItemPrice(element, party, false);
+                    if (modified <= plain * 1.2f || price <= 0 || price > s.MaxShareOfBudgetPerItem * budget)
+                    {
+                        continue;
+                    }
+
+                    ItemObject worn = bodies
+                        .Where(w => w != candidate && View(w).Effectiveness > plain * 1.02f && View(w).Effectiveness * (1 + margin + 0.02) <= modified)
+                        .OrderByDescending(w => View(w).Effectiveness).ThenBy(w => w.StringId, StringComparer.Ordinal).FirstOrDefault();
+                    if (worn != null)
+                    {
+                        a = candidate;
+                        modifier = m;
+                        b = worn;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static int PriceOf(Settlement town, MobileParty party, ItemObject item)

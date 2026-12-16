@@ -84,6 +84,13 @@ namespace CompanionManagementSuite.Scenarios
 
             string original = MBTextManager.ActiveTextLanguage;
             Hero hero = null;
+            bool accountHad = false;
+            bool accountTouched = false;
+            int foundWeekly = 0;
+            bool foundUnlimited = false;
+            int foundBalance = 0;
+            bool foundShops = false;
+            string accountRestoreError = null;
             try
             {
                 hero = CompanionFixture.Hire(ctx, "DE1");
@@ -232,18 +239,64 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
 
-                // ---- D19: the shopping row texts fit their widgets in German (one line, not wider than the widget). The hired companion
-                // is in the main party, so the row must be visible; flipping the toggle would open an account, so the current state is checked.
-                Widget shoppingRow = detail == null ? null : detail.FindChild("DetailAllowanceRow", true);
-                Widget shoppingButton = detail == null ? null : detail.FindChild("DetailShoppingButton", true);
-                TextWidget shoppingButtonText = shoppingButton == null ? null : shoppingButton.GetAllChildrenOfTypeRecursive<TextWidget>().FirstOrDefault();
-                TextWidget allowanceText = detail == null ? null : detail.FindChild("DetailAllowanceText", true) as TextWidget;
-                bool shoppingShown = shoppingRow != null && shoppingRow.IsRecursivelyVisible() && shoppingButton != null && shoppingButton.IsRecursivelyVisible();
-                string buttonFit = !shoppingShown ? "shopping row not visible" : shoppingButtonText == null ? "button text widget missing" : TextFitProblem(shoppingButtonText);
-                string allowanceFit = !shoppingShown ? "shopping row not visible" : allowanceText == null ? "allowance text widget missing" : TextFitProblem(allowanceText);
-                ctx.Check("de.shopping.text-fits", buttonFit == null && allowanceFit == null,
-                    "the shopping button text '" + vm.ShoppingText + "' and the allowance text '" + vm.AllowanceText + "' are one line and not wider than their widgets",
-                    "button " + (buttonFit ?? "ok") + "; allowance " + (allowanceFit ?? "ok"));
+                // ---- D19: the shopping row texts fit their widgets in German (one line, not wider than the widget). The hired companion is in
+                // the main party, so the row must be visible. Every state is arranged and measured; the original account is put back in the finally.
+                CompanionSuite.Integration.AllowanceBehavior allowanceStore = Campaign.Current.GetCampaignBehavior<CompanionSuite.Integration.AllowanceBehavior>();
+                CompanionSuite.Allowance.AllowanceAccount found;
+                accountHad = allowanceStore != null && allowanceStore.TryGetAccount(hero, out found);
+                if (accountHad)
+                {
+                    allowanceStore.TryGetAccount(hero, out found);
+                    foundWeekly = found.WeeklyAmount;
+                    foundUnlimited = found.Unlimited;
+                    foundBalance = found.Balance;
+                    foundShops = found.ShopsOnOwn;
+                }
+
+                var shoppingStates = new[]
+                {
+                    new { Label = "no account (as hired)", Weekly = -1, Unlimited = false, Balance = 0, Shops = false },
+                    new { Label = "On, weekly max, balance 999999", Weekly = CompanionSuite.Allowance.AllowanceAccount.MaxWeeklyAmount, Unlimited = false, Balance = 999999, Shops = true },
+                    new { Label = "On, unlimited", Weekly = 1000, Unlimited = true, Balance = 0, Shops = true },
+                    new { Label = "Off, weekly max, balance 999999", Weekly = CompanionSuite.Allowance.AllowanceAccount.MaxWeeklyAmount, Unlimited = false, Balance = 999999, Shops = false },
+                };
+                var fitProblems = new List<string>();
+                var measured = new List<string>();
+                foreach (var state in shoppingStates)
+                {
+                    if (state.Weekly < 0)
+                    {
+                        if (accountHad)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        accountTouched = true;
+                        CompanionSuite.UI.SuiteServices.AllowanceService.Save(hero,
+                            new CompanionSuite.Allowance.AllowanceAccount(state.Weekly, state.Unlimited, state.Balance, state.Shops));
+                    }
+
+                    vm.Load(hero);
+                    yield return ScenarioStep.Ticks(3);
+                    Widget shoppingRow = detail == null ? null : detail.FindChild("DetailAllowanceRow", true);
+                    Widget shoppingButton = detail == null ? null : detail.FindChild("DetailShoppingButton", true);
+                    TextWidget shoppingButtonText = shoppingButton == null ? null : shoppingButton.GetAllChildrenOfTypeRecursive<TextWidget>().FirstOrDefault();
+                    TextWidget allowanceText = detail == null ? null : detail.FindChild("DetailAllowanceText", true) as TextWidget;
+                    bool shoppingShown = shoppingRow != null && shoppingRow.IsRecursivelyVisible() && shoppingButton != null && shoppingButton.IsRecursivelyVisible();
+                    string buttonFit = !shoppingShown ? "shopping row not visible" : shoppingButtonText == null ? "button text widget missing" : TextFitProblem(shoppingButtonText);
+                    string allowanceFit = !shoppingShown ? "shopping row not visible" : allowanceText == null ? "allowance text widget missing" : TextFitProblem(allowanceText);
+                    measured.Add(state.Label + ": '" + vm.ShoppingText + "' / '" + vm.AllowanceText + "'");
+                    if (buttonFit != null || allowanceFit != null)
+                    {
+                        fitProblems.Add(state.Label + " - button " + (buttonFit ?? "ok") + "; allowance " + (allowanceFit ?? "ok"));
+                    }
+                }
+
+                ctx.Check("de.shopping.text-fits", fitProblems.Count == 0,
+                    "the shopping button text and the allowance text are one line and not wider than their widgets in every state (no account, On with the maximum weekly amount and balance 999999, unlimited, Off)",
+                    fitProblems.Count == 0 ? "ok: " + string.Join(" | ", measured) : string.Join(" | ", fitProblems));
 
                 // ---- Develop (German): arm with a real click, screenshot, the Apply text must fit its button, Cancel applies nothing.
                 if (!vm.DevelopEnabled)
@@ -311,6 +364,26 @@ namespace CompanionManagementSuite.Scenarios
                     ctx.Log("CloseRosterWindows failed: " + closeError);
                 }
 
+                if (hero != null && accountTouched)
+                {
+                    try
+                    {
+                        if (accountHad)
+                        {
+                            CompanionSuite.UI.SuiteServices.AllowanceService.Save(hero,
+                                new CompanionSuite.Allowance.AllowanceAccount(foundWeekly, foundUnlimited, foundBalance, foundShops));
+                        }
+                        else
+                        {
+                            CompanionSuite.UI.SuiteServices.AllowanceService.RemoveAccount(hero);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        accountRestoreError = ex.GetType().Name + " " + ex.Message;
+                    }
+                }
+
                 if (hero != null)
                 {
                     if (hero.Clan == Clan.PlayerClan)
@@ -323,6 +396,23 @@ namespace CompanionManagementSuite.Scenarios
                 bool restored = MBTextManager.ChangeLanguage(original);
                 ctx.Check("restore.language", restored && MBTextManager.ActiveTextLanguage == original,
                     "active language back to " + original, restored + ", active = " + MBTextManager.ActiveTextLanguage);
+            }
+
+            if (accountTouched)
+            {
+                CompanionSuite.Allowance.AllowanceAccount nowAccount;
+                CompanionSuite.Integration.AllowanceBehavior store = Campaign.Current.GetCampaignBehavior<CompanionSuite.Integration.AllowanceBehavior>();
+                bool has = store != null && store.TryGetAccount(hero, out nowAccount);
+                bool same = accountRestoreError == null && has == accountHad;
+                if (same && has)
+                {
+                    store.TryGetAccount(hero, out nowAccount);
+                    same = nowAccount.WeeklyAmount == foundWeekly && nowAccount.Unlimited == foundUnlimited
+                        && nowAccount.Balance == foundBalance && nowAccount.ShopsOnOwn == foundShops;
+                }
+
+                ctx.Check("cleanup.account-restored", same, "the companion's allowance account is back to what it was before the text checks (" + (accountHad ? "an account" : "none") + ")",
+                    accountRestoreError ?? (same ? "ok" : "differs (has account " + has + ")"));
             }
 
             bool noWindow = !(ScreenManager.TopScreen is RosterGauntletScreen);

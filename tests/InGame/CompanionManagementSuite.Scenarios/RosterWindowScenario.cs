@@ -782,6 +782,9 @@ namespace CompanionManagementSuite.Scenarios
             /// <summary>The player's gold before the shopping checks changed it; -1 = not changed. Put back in the finally.</summary>
             public int GoldStart = -1;
 
+            /// <summary>True while the player's gold is the arranged value (not yet put back).</summary>
+            public bool GoldChanged;
+
             public HeroDetailVM Vm
             {
                 get { return O.Vm.HeroDetail; }
@@ -1206,9 +1209,10 @@ namespace CompanionManagementSuite.Scenarios
 
                 try
                 {
-                    if (r.GoldStart >= 0)
+                    if (r.GoldChanged)
                     {
                         SetPlayerGold(r.GoldStart);
+                        r.GoldChanged = false;
                     }
                 }
                 catch (Exception ex)
@@ -1418,6 +1422,7 @@ namespace CompanionManagementSuite.Scenarios
             // The note depends on Equip level, balance and the player's gold against the reserve, so all three are arranged (put back in the
             // finally of CheckDetailForHero): Equip Auto, gold well above the reserve.
             CompanionProfile arranged = behavior.GetProfile(r.Hero);
+            AutomationLevel equipFound = arranged.EquipAutomation;
             arranged.EquipAutomation = AutomationLevel.Auto;
             behavior.SetProfile(r.Hero, arranged);
             if (r.GoldStart < 0)
@@ -1425,6 +1430,7 @@ namespace CompanionManagementSuite.Scenarios
                 r.GoldStart = Hero.MainHero.Gold;
             }
 
+            r.GoldChanged = true;
             SetPlayerGold(PlayerReserve.Current() + 20000);
 
             // Negative case: something saved, gold above the reserve, Equip Auto -> nothing blocks buying, no note.
@@ -1434,8 +1440,9 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             Widget quietNote = r.Find("DetailShoppingNote");
-            ctx.Check(r.Id("shopping.no-note"), !r.Vm.ShowShoppingNote && r.Vm.ShoppingNoteText.Length == 0 && (quietNote == null || !quietNote.IsRecursivelyVisible()),
-                "with a balance above 0, gold above the reserve and Equip Auto no note shows",
+            Widget quietRow = r.Find("DetailAllowanceRow");
+            ctx.Check(r.Id("shopping.no-note"), quietRow != null && quietRow.IsRecursivelyVisible() && !r.Vm.ShowShoppingNote && r.Vm.ShoppingNoteText.Length == 0 && (quietNote == null || !quietNote.IsRecursivelyVisible()),
+                "with the row visible, a balance above 0, gold above the reserve and Equip Auto no note shows",
                 "'" + r.Vm.ShoppingNoteText + "', show " + r.Vm.ShowShoppingNote);
 
             // Empty balance: the one thing that blocks buying is the balance, so exactly that note shows; the geometry check then covers row plus note.
@@ -1458,6 +1465,19 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
             }
+
+            // Put the arranged state back here (the finally of CheckDetailForHero stays as the safety net).
+            CompanionProfile back = behavior.GetProfile(r.Hero);
+            back.EquipAutomation = equipFound;
+            behavior.SetProfile(r.Hero, back);
+            if (r.GoldChanged)
+            {
+                SetPlayerGold(r.GoldStart);
+                r.GoldChanged = false;
+            }
+
+            r.Vm.Load(r.Hero);
+            yield return ScenarioStep.Ticks(2);
         }
 
         /// <summary>Opens view C by a real click on the hero's tile (in a fresh window or the open one), checking the hit, the effect and the log.</summary>
