@@ -200,15 +200,17 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
+                // First, so a throwing restore below cannot leave the scenario's summary in place for later scenarios.
+                if (previousSummary != null)
+                {
+                    CompanionFixture.SwapDailySummary(behavior, previousSummary);
+                }
+
                 // 6. Put everything back, synchronously: the hired hero and its profile, the test items, the
                 // locks, the other profiles.
                 Restore(behavior, tracker, roster, originalProfiles, originalLocks, hero, worn, better, helmet, legs);
                 gearRowsAfter = CountGearRows(roster);
                 UnparkGear(roster, parkedGear);
-                if (previousSummary != null)
-                {
-                    CompanionFixture.SwapDailySummary(behavior, previousSummary);
-                }
             }
 
             bool parkedBack = ParkedRestored(roster, parkedGear);

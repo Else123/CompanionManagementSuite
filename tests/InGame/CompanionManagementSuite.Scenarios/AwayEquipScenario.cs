@@ -250,13 +250,15 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
-                Restore(behavior, tracker, mainRoster, originalProfiles, originalLocks, leader, member, party, worn, better, helmet, legs);
-                gearRowsAfter = CountGearRows(mainRoster);
-                UnparkGear(mainRoster, parkedGear);
+                // First, so a throwing restore below cannot leave the scenario's summary in place for later scenarios.
                 if (previousSummary != null)
                 {
                     CompanionFixture.SwapDailySummary(behavior, previousSummary);
                 }
+
+                Restore(behavior, tracker, mainRoster, originalProfiles, originalLocks, leader, member, party, worn, better, helmet, legs);
+                gearRowsAfter = CountGearRows(mainRoster);
+                UnparkGear(mainRoster, parkedGear);
             }
 
             // Also reached from every early exit inside the try (goto), so the cleanup checks always run.

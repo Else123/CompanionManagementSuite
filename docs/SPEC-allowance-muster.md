@@ -508,7 +508,9 @@ working across the clan. Triggered by the same `DailyTickEvent` handler, after t
   feed the same `DailyEquipSummary`, so a day still shows at most one summary line ("Companions re-equipped: ..."). Log: one
   line per change starting with `equip ` (`equip <hero> | <slot> | old -> new | <away|loot|governor>: ...`), plus one count
   line per pass `equip away pass: T slot(s) changed [members N checked/M slot(s), leaders ..., governors ... (K not due, S skipped); I item(s) moved to your inventory]`
-  (written only on a day with a change; the daily count is in `summary daily equip: ...`; a skipped governor is logged once by the shopping service as `skip shopping <hero>: <reason>`). The governor's own
+  (written only on a day with a change; the daily count is in `summary daily equip: ...`; a skipped governor is logged once by the shopping service as `skip shopping <hero>: <reason>`). Clan heroes that fit
+  neither the main-party pass nor an away path (idle in a town without governor duty, in a foreign party, prisoners, children)
+  are out of scope of both passes and write no skip line and no count, by design (noise cut). The governor's own
   purchase chat lines (`PlayerMessages.Leader*`) are suppressed on the governor path.
 - **Save safety**: no new saved type or field. Governor accounts use the existing `AllowanceData` entries.
 - **Release note**: "Companions who are away from your party now keep their gear up to date too: members and leaders
