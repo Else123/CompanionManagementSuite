@@ -473,6 +473,65 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("off.no-purchase", Unchanged(beforeOff, afterOff, out offDiff) && off.TotalBought == 0 && !off.ChatShown,
                     "nothing bought, gold/ledgers/equipment/stock identical, no chat line", offDiff + ", bought " + off.TotalBought + ", chat " + off.ChatShown);
 
+                // ---- player-first.*: armor switch ON, the player wears a poor head piece (no hand lock), the inventory holds exactly one
+                // better head piece that would also be an upgrade for A. B wears that same best piece (no wish), the market has no gear,
+                // so A has nothing to buy and the only thing in play is the inventory step.
+                string armorLocksStart = profiles.PlayerArmor.Serialize();
+                EquipmentElement playerHead = Hero.MainHero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Head);
+                undo.Add(Step("player head and armor locks", () =>
+                {
+                    Hero.MainHero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Head, playerHead);
+                    profiles.PlayerArmor.Load(armorLocksStart);
+                }));
+                profiles.PlayerArmor.Load(string.Empty);
+                string pfLocks = profiles.PlayerArmor.Serialize();
+                Hero.MainHero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Head, new EquipmentElement(poorHead));
+                ParkTownGear(townRoster);
+                ClearGear(main);
+                main.AddToCounts(bestHead, 1);
+                Dress(a);
+                Dress(b, P(EquipmentIndex.Head, bestHead));
+                SetAccount(service, a, Balance, true);
+                SetAccount(service, b, Balance, true);
+                SetPlayerGold(ReserveMin + GoldAboveReserve);
+                McmState.Set(mcm, true, ReserveMin, DefaultWageDays, AutonomousDefault, 30000, true, true);
+                SettingsBridge.Apply();
+                bool pfReady = PlayerArmorSettings.Enabled && View(bestHead).Effectiveness >= View(poorHead).Effectiveness * (1 + margin)
+                    && SnapshotGear(townRoster).Count == 0 && Same(SnapshotGear(main), Exp(bestHead)) && ItemAt(a, EquipmentIndex.Head) == "(empty)";
+                ctx.Check("player-first.precondition", pfReady,
+                    "switch on, player head " + poorHead.StringId + ", inventory exactly " + bestHead.StringId + " (an upgrade for both), town gear stock empty, A's head empty",
+                    "switch " + PlayerArmorSettings.Enabled + ", inventory " + Describe(SnapshotGear(main)) + ", town " + Describe(SnapshotGear(townRoster)));
+                if (pfReady)
+                {
+                    Snap pfBefore = Take(a, b, service, townRoster, main);
+                    MainPartyVisitResult withheld = visits.RunTownVisit(town);
+                    Snap pfAfter = Take(a, b, service, townRoster, main);
+                    ctx.Check("player-first.piece-stays", Same(pfAfter.Inv, Exp(bestHead)) && ItemAt(a, EquipmentIndex.Head) == "(empty)" && withheld.TotalInventorySlots == 0,
+                        "the piece is still in the party inventory, A does not wear it, no inventory slot changed",
+                        "inventory " + Describe(pfAfter.Inv) + ", A head " + ItemAt(a, EquipmentIndex.Head) + ", slots " + withheld.TotalInventorySlots);
+                    bool lockedSame = profiles.PlayerArmor.Serialize() == pfLocks;
+                    ctx.Check("player-first.player-and-locks-unchanged", pfAfter.Player == pfBefore.Player && lockedSame,
+                        "the player's equipment and the serialized PlayerArmor locks are unchanged by the visit",
+                        "equipment " + (pfAfter.Player == pfBefore.Player ? "same" : "changed") + ", locks " + (lockedSame ? "same" : "changed"));
+
+                    // Control: the same visit with the switch OFF gives the piece to A.
+                    McmState.Set(mcm, true, ReserveMin, DefaultWageDays, AutonomousDefault, 30000, true, false);
+                    SettingsBridge.Apply();
+                    MainPartyVisitResult released = visits.RunTownVisit(town);
+                    ctx.Check("player-first.control-off-gives-to-a", ItemAt(a, EquipmentIndex.Head) == bestHead.StringId && Get(SnapshotGear(main), Key(bestHead)) == 0,
+                        "with the switch off the same visit gives the piece to A (so the withholding above was the armor switch)",
+                        "A head " + ItemAt(a, EquipmentIndex.Head) + ", inventory " + Describe(SnapshotGear(main)) + ", slots " + released.TotalInventorySlots);
+                }
+
+                McmState.Set(mcm, true, ReserveMin, DefaultWageDays, AutonomousDefault, 30000, true, false);
+                SettingsBridge.Apply();
+                Hero.MainHero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Head, playerHead);
+                ClearGear(main);
+                ClearSlot(a, EquipmentIndex.Head);
+                ClearSlot(b, EquipmentIndex.Head);
+                ParkTownGear(townRoster);
+                townRoster.AddToCounts(seedHead, 2);
+
                 // ---- reserve.*: default settings (reserve 5000 or more), filled balances, gold 300 / 500 / 800.
                 SetAccount(service, a, Balance, true);
                 SetAccount(service, b, Balance, true);
