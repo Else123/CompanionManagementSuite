@@ -15,6 +15,7 @@ using TaleWorlds.ObjectSystem;
 using TestRig.Harness.Logic;
 // Vanilla also defines an ItemCategory (trade goods); alias ours to keep both usable here.
 using ItemCategory = CompanionSuite.Equip.ItemCategory;
+using DailyEquipSummary = CompanionSuite.Equip.DailyEquipSummary;
 
 namespace CompanionManagementSuite.Scenarios
 {
@@ -83,8 +84,14 @@ namespace CompanionManagementSuite.Scenarios
             MobileParty party = null;
             var parkedGear = new List<KeyValuePair<EquipmentElement, int>>();
             int gearRowsAfter = -1;
+            DailyEquipSummary previousSummary = null;
             try
             {
+                // Earlier scenarios may have reported this game day already: give this one its own summary.
+                previousSummary = CompanionFixture.SwapDailySummary(behavior, new DailyEquipSummary());
+                ctx.Check("setup.fresh-summary", previousSummary != null, "CompanionSuiteBehavior._dailySummary replaced for the scenario",
+                    previousSummary != null ? "ok" : "field not found");
+
                 // Leftover gear from earlier scenarios is parked and put back in finally, not required to be absent.
                 parkedGear = ParkGear(mainRoster);
                 ctx.Check("setup.parked-gear", true, "informational: gear rows parked from the main inventory",
@@ -246,6 +253,10 @@ namespace CompanionManagementSuite.Scenarios
                 Restore(behavior, tracker, mainRoster, originalProfiles, originalLocks, leader, member, party, worn, better, helmet, legs);
                 gearRowsAfter = CountGearRows(mainRoster);
                 UnparkGear(mainRoster, parkedGear);
+                if (previousSummary != null)
+                {
+                    CompanionFixture.SwapDailySummary(behavior, previousSummary);
+                }
             }
 
             // Also reached from every early exit inside the try (goto), so the cleanup checks always run.

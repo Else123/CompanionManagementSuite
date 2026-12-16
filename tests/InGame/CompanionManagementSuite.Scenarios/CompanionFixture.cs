@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Persistence;
@@ -12,6 +13,7 @@ using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 using TaleWorlds.ObjectSystem;
 using TestRig.Harness.Logic;
+using DailyEquipSummary = CompanionSuite.Equip.DailyEquipSummary;
 
 namespace CompanionManagementSuite.Scenarios
 {
@@ -133,6 +135,25 @@ namespace CompanionManagementSuite.Scenarios
                     return reader.ReadToEnd();
                 }
             }
+        }
+
+        /// <summary>
+        /// Puts <paramref name="replacement"/> in place of the behavior's daily equip summary and returns the one it
+        /// replaced (null when the field is not found). The summary allows one chat line per game day, and all
+        /// scenarios of a run share one game day, so a scenario that checks that line gets a fresh summary and puts
+        /// the old one back in finally.
+        /// </summary>
+        public static DailyEquipSummary SwapDailySummary(CompanionSuiteBehavior behavior, DailyEquipSummary replacement)
+        {
+            FieldInfo field = typeof(CompanionSuiteBehavior).GetField("_dailySummary", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (behavior == null || field == null || replacement == null)
+            {
+                return null;
+            }
+
+            var previous = (DailyEquipSummary)field.GetValue(behavior);
+            field.SetValue(behavior, replacement);
+            return previous;
         }
 
         private static CharacterObject FindTemplate()
