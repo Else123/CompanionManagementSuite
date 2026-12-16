@@ -469,10 +469,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 try
                 {
-                    for (int guard = 0; guard < 4 && ScreenManager.TopScreen is RosterGauntletScreen; guard++)
-                    {
-                        ScreenManager.PopScreen();
-                    }
+                    CompanionFixture.CloseRosterWindows();
                 }
                 catch (Exception ex)
                 {

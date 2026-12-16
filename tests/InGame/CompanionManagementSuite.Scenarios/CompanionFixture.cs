@@ -26,6 +26,24 @@ namespace CompanionManagementSuite.Scenarios
     /// </summary>
     internal static class CompanionFixture
     {
+        /// <summary>
+        /// Pops the roster window (a RosterState since T-0670) and a Muster window left on the state stack by a
+        /// failed path, newest first; bounded so a broken stack never loops.
+        /// </summary>
+        internal static void CloseRosterWindows()
+        {
+            for (int guard = 0; guard < 4 && Game.Current != null; guard++)
+            {
+                GameState active = Game.Current.GameStateManager.ActiveState;
+                if (!(active is CompanionSuite.UI.Gauntlet.RosterState) && !(active is CompanionSuite.UI.Gauntlet.MusterState))
+                {
+                    break;
+                }
+
+                Game.Current.GameStateManager.PopState(0);
+            }
+        }
+
         private const string TemplateId = "spc_wanderer_empire_0";
         private const string BirthCultureId = "empire";
         private const int AgeAboveComesOfAge = 10;

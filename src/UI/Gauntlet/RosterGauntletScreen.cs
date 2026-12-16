@@ -1,6 +1,7 @@
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Encounters;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
 using TaleWorlds.Engine.GauntletUI;
@@ -9,6 +10,7 @@ using TaleWorlds.InputSystem;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
 using TaleWorlds.MountAndBlade;
+using TaleWorlds.MountAndBlade.View.Screens;
 using TaleWorlds.ScreenSystem;
 using TaleWorlds.TwoDimension;
 
@@ -16,14 +18,18 @@ namespace CompanionSuite.UI.Gauntlet
 {
     /// <summary>
     /// The suite's own screen, replacing the inquiry chain that stood in for it while there was no
-    /// working prefab to build on. Pushed onto the screen stack rather than swapping the game state,
-    /// so the map underneath keeps running and closing simply pops back to it.
+    /// working prefab to build on. The screen of <see cref="RosterState"/>: opening pushes that state on top of the
+    /// map (like the vanilla inventory/Clan panels), so the campaign stops ticking while the window is open
+    /// (<c>MapState.OnTick</c> only runs for the active state) and the map gets no input; closing pops back to the
+    /// map with the time mode untouched. The hero detail views live inside this one window, so they are covered too.
     /// </summary>
-    public sealed class RosterGauntletScreen : ScreenBase
+    [GameStateScreen(typeof(RosterState))]
+    public sealed class RosterGauntletScreen : ScreenBase, IGameStateListener
     {
         // The hero tiles use the Clan screen tuple sprite (Clan.Item.Tuple) and portrait frame, which live in this category.
         private const string ClanSpriteCategory = "ui_clan";
 
+        private readonly RosterState _state;
         private GauntletLayer _layer;
         private RosterVM _dataSource;
         private SpriteCategory _clanCategory;
@@ -40,21 +46,63 @@ namespace CompanionSuite.UI.Gauntlet
             get { return _layerAdded && !_failed; }
         }
 
+        /// <summary>Created by the game's state screen manager when a <see cref="RosterState"/> is created.</summary>
+        public RosterGauntletScreen(RosterState state)
+        {
+            _state = state;
+        }
+
         /// <summary>
-        /// Open the roster. Pressing the hotkey again while it is on top closes it. Never throws: a failure is
-        /// logged, the player is told and no half-built window stays on the screen stack.
+        /// Whether Alt+A may act now: a roster window is open (the press closes it) or the campaign map is the
+        /// active state (a mission is its own state, so battles and scenes are excluded) and nothing that vanilla
+        /// blocks its panel hotkeys for is going on: no loading window, saving, map conversation, battle simulation,
+        /// dead hero, open escape menu, or an overlay holding the time lock (army management, heir popup, cheats,
+        /// map incident).
+        /// </summary>
+        public static bool IsHotkeyContext()
+        {
+            GameStateManager states = Game.Current?.GameStateManager;
+            Campaign campaign = Campaign.Current;
+            if (states == null || campaign == null)
+            {
+                return false;
+            }
+
+            if (states.ActiveState is RosterState)
+            {
+                return true;
+            }
+
+            MapState map = states.ActiveState as MapState;
+            return map != null
+                && !TaleWorlds.Engine.LoadingWindow.IsLoadingWindowActive
+                && !campaign.SaveHandler.IsSaving
+                && !map.MapConversationActive
+                && !campaign.ConversationManager.IsConversationInProgress
+                && PlayerEncounter.CurrentBattleSimulation == null
+                && !states.ActiveStateDisabledByUser
+                && !campaign.TimeControlModeLock
+                && Hero.MainHero != null && !Hero.MainHero.IsDead;
+        }
+
+        /// <summary>
+        /// Open the roster, only where <see cref="IsHotkeyContext"/> allows it. Pressing the hotkey again while it is
+        /// open closes it. Never throws: a failure is logged, the player is told and no half-built window stays on the
+        /// state stack.
         /// </summary>
         public static void Open()
         {
-            if (Campaign.Current == null || ScreenManager.TopScreen is MusterGauntletScreen)
+            GameStateManager states = Game.Current?.GameStateManager;
+            if (states == null || !IsHotkeyContext())
             {
                 return;
             }
 
-            var top = ScreenManager.TopScreen as RosterGauntletScreen;
-            if (top != null)
+            var openState = states.ActiveState as RosterState;
+            if (openState != null)
             {
-                if (top.IsHealthy)
+                RosterGauntletScreen top = openState.GetListenerOfType<RosterGauntletScreen>();
+                if (top != null && top.IsHealthy)
                 {
                     top.Close();
                     return;
@@ -62,19 +110,54 @@ namespace CompanionSuite.UI.Gauntlet
 
                 // Stale invisible screen (the movie never made it onto a layer): drop it and open a fresh one.
                 SuiteLog.Line("dropping stale roster screen");
-                top.Close();
+                if (top != null)
+                {
+                    top.Close();
+                }
+                else
+                {
+                    states.PopState();
+                }
+
+                if (!IsHotkeyContext())
+                {
+                    return;
+                }
             }
 
             try
             {
+                CampaignTimeControlMode mode = Campaign.Current.TimeControlMode;
+                RosterState state = states.CreateState<RosterState>();
+                state.TimeModeAtOpen = mode;
+                if (state.GetListenerOfType<RosterGauntletScreen>() == null)
+                {
+                    // Without it (screen type not collected) pushing would hide the map and fail on a missing listener.
+                    SuiteLog.Warn("roster window open: no screen registered for the roster state");
+                    ReportOpenFailure();
+                    return;
+                }
+
                 SuiteLog.Line("opening companion roster screen");
-                ScreenManager.PushScreen(new RosterGauntletScreen());
+                states.PushState(state);
+                SuiteLog.Line("UI window: roster opened (time paused, was " + mode + ")");
             }
             catch (System.Exception ex)
             {
                 SuiteLog.Error("roster screen open", ex);
                 ReportOpenFailure();
-                (ScreenManager.TopScreen as RosterGauntletScreen)?.Close();
+                try
+                {
+                    // Only pop when our screen made it onto the stack: the state pop pops one screen blindly.
+                    if (states.ActiveState is RosterState && ScreenManager.TopScreen is RosterGauntletScreen)
+                    {
+                        states.PopState();
+                    }
+                }
+                catch (System.Exception popEx)
+                {
+                    SuiteLog.Error("roster screen open cleanup", popEx);
+                }
             }
         }
 
@@ -216,12 +299,33 @@ namespace CompanionSuite.UI.Gauntlet
 
         private void Close()
         {
-            if (ScreenManager.TopScreen == this)
+            GameStateManager states = Game.Current?.GameStateManager;
+            if (states != null && states.ActiveState == _state)
             {
                 _dataSource?.OnWindowClosing();
-                ScreenManager.PopScreen();
-                SuiteLog.UiWindow("roster", false);
+                CampaignTimeControlMode atOpen = _state.TimeModeAtOpen;
+                states.PopState();
+                Campaign campaign = Campaign.Current;
+                SuiteLog.Line("UI window: roster closed (time mode "
+                    + (campaign == null ? "n/a" : campaign.TimeControlMode.ToString()) + ", was " + atOpen + " at open)");
             }
+        }
+
+        // The layer lives with the screen (OnInitialize / OnFinalize); the state callbacks have nothing to add.
+        void IGameStateListener.OnActivate()
+        {
+        }
+
+        void IGameStateListener.OnDeactivate()
+        {
+        }
+
+        void IGameStateListener.OnInitialize()
+        {
+        }
+
+        void IGameStateListener.OnFinalize()
+        {
         }
 
         /// <summary>The Muster plan button of the hero detail: leave the roster, then open that leader's Muster window.</summary>

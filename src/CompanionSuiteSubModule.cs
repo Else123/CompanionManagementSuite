@@ -82,7 +82,10 @@ namespace CompanionSuite
             // Alt+A, not Alt+C: vanilla fires its own map shortcuts (C = character screen) without
             // checking whether Alt is held, so any modifier combo over a bound letter opens both screens.
             bool combo = Input.IsKeyDown(InputKey.LeftAlt) && Input.IsKeyDown(InputKey.A);
-            if (combo && !_rosterHotkeyDown && IsOnMap() && !InformationManager.IsAnyInquiryActive())
+            // The context check (map active or roster already open to toggle it; no mission, loading, saving,
+            // conversation, escape menu or time-locking overlay) is the same one Open() applies.
+            if (combo && !_rosterHotkeyDown && UI.Gauntlet.RosterGauntletScreen.IsHotkeyContext()
+                && !InformationManager.IsAnyInquiryActive())
             {
                 SuiteLog.Line("hotkey Alt+A - opening companion roster");
                 UI.Gauntlet.RosterGauntletScreen.Open();

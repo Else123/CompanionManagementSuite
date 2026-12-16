@@ -144,6 +144,7 @@
     <Compile Include="MusterWindowScenario.cs" />
     <Compile Include="AutonomousSetupScenario.cs" />
     <Compile Include="RosterWindowScenario.cs" />
+    <Compile Include="RosterPauseScenario.cs" />
     <Compile Include="DetailDeScenario.cs" />
     <Compile Include="PlayerArmorScenario.cs" />
   </ItemGroup>

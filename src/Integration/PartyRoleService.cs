@@ -398,13 +398,18 @@ namespace CompanionSuite.Integration
             return Hero.MainHero != null && Hero.MainHero.StringId == heroId ? Hero.MainHero.Name.ToString() : heroId;
         }
 
-        /// <summary>One proof line per role, only when the decision differs from the last one logged for that role.</summary>
+        /// <summary>
+        /// One proof line per role when the decision differs from the last one logged for that role, and always when
+        /// this pass changes the role (a release or an assignment), even if the decision key repeats.
+        /// </summary>
         private void LogDecision(RolePlanEntry entry, PlanInput input, Func<string, string> nameOf)
         {
             string skillId = PartyRoleAdvisor.SkillFor(entry.Role);
             input.Rates.TryGetValue(entry.Role, out double rate);
             string key = PartyRoleLogLine.DedupeKey(entry);
-            if (_decisions.ShouldLog("party-role", entry.Role.ToString(), key))
+            bool changesRole = entry.Release || entry.Action == RolePlanAction.Assign;
+            bool newDecision = _decisions.ShouldLog("party-role", entry.Role.ToString(), key);
+            if (newDecision || changesRole)
             {
                 SuiteLog.Line(PartyRoleLogLine.Format(entry, skillId, rate, nameOf));
                 SuiteLog.Keep();

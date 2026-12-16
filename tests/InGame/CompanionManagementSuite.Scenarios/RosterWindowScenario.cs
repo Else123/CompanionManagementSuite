@@ -338,10 +338,7 @@ namespace CompanionManagementSuite.Scenarios
                     Game.Current.GameStateManager.PopState(0);
                 }
 
-                for (int guard = 0; guard < 4 && ScreenManager.TopScreen is RosterGauntletScreen; guard++)
-                {
-                    ScreenManager.PopScreen();
-                }
+                CompanionFixture.CloseRosterWindows();
 
                 foreach (KeyValuePair<PartySupportRole, Hero> previous in previousHolders)
                 {
