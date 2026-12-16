@@ -92,6 +92,23 @@ namespace CompanionSuite.Core
             return _states.TryGetValue(slot, out state) && state.Locked;
         }
 
+        /// <summary>
+        /// Read-only view for the UI: the slot counts as locked if it is locked now, or if it holds something other
+        /// than what the mod put there (a hand change the next pass will turn into a lock); an empty slot is free.
+        /// Changes no state.
+        /// </summary>
+        public bool IsLockedFor(EquipSlot slot, ArmorMark worn)
+        {
+            if (worn == null || worn.IsEmpty)
+            {
+                return false;
+            }
+
+            SlotState state;
+            return _states.TryGetValue(slot, out state)
+                && (state.Locked || (state.Remembered != null && !state.Remembered.Equals(worn)));
+        }
+
         /// <summary>What the mod last put into the slot, or null if it never did (or the memory was cleared).</summary>
         public ArmorMark Remembered(EquipSlot slot)
         {

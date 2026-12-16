@@ -148,7 +148,7 @@
     <string id="CMS_Diag_McmDebugTrace" text="Debug-Ablaufprotokoll" />
     <string id="CMS_Diag_McmDebugTraceHint" text="Fügt dem Sitzungsprotokoll die vollständigen Kandidatentabellen, verworfene Alternativen und jeden Durchlauf ohne Änderung hinzu. Lange Ausgabe; nur einschalten, um eine Entscheidung nachzuvollziehen." />
     <string id="CMS_Player_McmArmor" text="Rüstung der Spielerfigur automatisch anlegen" />
-    <string id="CMS_Player_McmArmorHint" text="Legt bessere Rüstung aus dem Gruppeninventar bei deiner eigenen Figur an (Kopf, Körper, Hände, Beine, Umhang - nie Waffen oder Reittier, nie eine Verschlechterung, nie Gold). Ein von dir getauschter Platz bleibt gesperrt, bis er wieder leer ist. Standardmäßig aus." />
+    <string id="CMS_Player_McmArmorHint" text="Legt bessere Rüstung aus dem Gruppeninventar bei deiner eigenen Figur an (Kopf, Körper, Hände, Beine, Umhang - nie Waffen oder Reittier, nie eine Verschlechterung, nie Gold). Beim Einschalten kann getragene Rüstung einmalig durch streng bessere aus dem Gruppeninventar ersetzt werden; danach von dir getauschte Teile bleiben gesperrt. Standardmäßig aus." />
     <!-- Shopping (converted from the older keys) -->
     <string id="CMS_Shopping_Purchase" text="{LEADER} hat in {TOWN} {ITEMS} für netto {COST} Gold gekauft." />
     <string id="CMS_Shopping_PurchaseEven" text="{LEADER} hat in {TOWN} {ITEMS} ohne Nettokosten gekauft." />
@@ -201,8 +201,21 @@
     <string id="CMS_Roster_MsgOpenFailed" text="Das Gefährtenfenster konnte nicht geöffnet werden. Siehe Mod-Protokoll: {PATH}" />
     <string id="CMS_Roster_Close" text="Schließen" />
     <string id="CMS_Roster_PlayerTag" text="Du" />
-    <string id="CMS_Roster_PlayerStatusArmorOff" text="Die Suite ändert die Ausrüstung deiner Figur nicht (Rüstungs-Automatik ist in den Mod-Optionen aus)." />
-    <string id="CMS_Roster_PlayerStatusArmorOn" text="Rüstungs-Automatik ist an: bessere Rüstung aus dem Gruppeninventar wird automatisch angelegt; von dir getauschte Plätze bleiben gesperrt." />
+    <string id="CMS_Roster_PlayerStatusArmorOff" text="Rüstungs-Automatik: Aus - in den Mod-Optionen änderbar." />
+    <string id="CMS_Roster_PlayerStatusArmorOn" text="Rüstungs-Automatik: An - in den Mod-Optionen änderbar." />
+    <string id="CMS_Roster_PlayerTileArmorOff" text="Rüstungs-Automatik: aus" />
+    <string id="CMS_Roster_PlayerTileArmorOn" text="Rüstungs-Automatik: an" />
+    <string id="CMS_Roster_PlayerArmorHeader" text="Rüstungsplätze" />
+    <string id="CMS_Roster_PlayerArmorHead" text="Kopf" />
+    <string id="CMS_Roster_PlayerArmorBody" text="Körper" />
+    <string id="CMS_Roster_PlayerArmorGloves" text="Hände" />
+    <string id="CMS_Roster_PlayerArmorLeg" text="Beine" />
+    <string id="CMS_Roster_PlayerArmorCape" text="Umhang" />
+    <string id="CMS_Roster_PlayerArmorAuto" text="automatisch" />
+    <string id="CMS_Roster_PlayerArmorLocked" text="gesperrt (von Hand geändert)" />
+    <string id="CMS_Roster_PlayerArmorEmpty" text="(leer)" />
+    <string id="CMS_Roster_PlayerArmorRelease" text="Freigeben" />
+    <string id="CMS_Roster_PlayerArmorReleaseAll" text="Alle freigeben" />
     <string id="CMS_Roster_PlayerDetailTitle" text="Deine Figur: {NAME}" />
     <string id="CMS_Roster_PlayerOpenScreen" text="Charakterbildschirm öffnen" />
     <string id="CMS_Roster_PlayerBack" text="Zurück" />

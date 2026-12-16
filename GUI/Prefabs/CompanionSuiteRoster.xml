@@ -47,6 +47,97 @@
                           <Children>
                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Tuple.Name.Text" Text="@PlayerDetailTitle" />
                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="16" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PlayerStatusText" />
+                            <!--Armor slots of the player's auto-equip (T-0630): shown only while the MCM switch is on; Release per locked slot, Release all while any is locked-->
+                            <ListPanel Id="PlayerArmorList" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="16" IsVisible="@ShowPlayerArmor" StackLayout.LayoutMethod="VerticalTopToBottom">
+                              <Children>
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@PlayerArmorHeaderText" />
+                                <Widget Id="PlayerArmorRowHead" DataSource="{PlayerArmorHead}" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                  <Children>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="110" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@SlotText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="380" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PieceText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="270" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@StateText" />
+                                        <ButtonWidget Id="PlayerArmorReleaseHead" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="40" VerticalAlignment="Center" Brush="ButtonBrush1" IsVisible="@IsLocked" Command.Click="ExecuteRelease" UpdateChildrenStates="true">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@ReleaseText" />
+                                          </Children>
+                                        </ButtonWidget>
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </Widget>
+                                <Widget Id="PlayerArmorRowBody" DataSource="{PlayerArmorBody}" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                  <Children>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="110" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@SlotText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="380" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PieceText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="270" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@StateText" />
+                                        <ButtonWidget Id="PlayerArmorReleaseBody" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="40" VerticalAlignment="Center" Brush="ButtonBrush1" IsVisible="@IsLocked" Command.Click="ExecuteRelease" UpdateChildrenStates="true">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@ReleaseText" />
+                                          </Children>
+                                        </ButtonWidget>
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </Widget>
+                                <Widget Id="PlayerArmorRowGloves" DataSource="{PlayerArmorGloves}" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                  <Children>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="110" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@SlotText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="380" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PieceText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="270" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@StateText" />
+                                        <ButtonWidget Id="PlayerArmorReleaseGloves" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="40" VerticalAlignment="Center" Brush="ButtonBrush1" IsVisible="@IsLocked" Command.Click="ExecuteRelease" UpdateChildrenStates="true">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@ReleaseText" />
+                                          </Children>
+                                        </ButtonWidget>
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </Widget>
+                                <Widget Id="PlayerArmorRowLeg" DataSource="{PlayerArmorLeg}" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                  <Children>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="110" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@SlotText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="380" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PieceText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="270" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@StateText" />
+                                        <ButtonWidget Id="PlayerArmorReleaseLeg" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="40" VerticalAlignment="Center" Brush="ButtonBrush1" IsVisible="@IsLocked" Command.Click="ExecuteRelease" UpdateChildrenStates="true">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@ReleaseText" />
+                                          </Children>
+                                        </ButtonWidget>
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </Widget>
+                                <Widget Id="PlayerArmorRowCape" DataSource="{PlayerArmorCape}" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                  <Children>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="110" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@SlotText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="380" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PieceText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="270" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@StateText" />
+                                        <ButtonWidget Id="PlayerArmorReleaseCape" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="150" SuggestedHeight="40" VerticalAlignment="Center" Brush="ButtonBrush1" IsVisible="@IsLocked" Command.Click="ExecuteRelease" UpdateChildrenStates="true">
+                                          <Children>
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@ReleaseText" />
+                                          </Children>
+                                        </ButtonWidget>
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </Widget>
+                                <ButtonWidget Id="PlayerArmorReleaseAllButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="40" MarginTop="10" Brush="ButtonBrush1" IsVisible="@ShowReleaseAll" Command.Click="ExecuteReleaseAllPlayerArmor" UpdateChildrenStates="true">
+                                  <Children>
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@PlayerReleaseAllText" />
+                                  </Children>
+                                </ButtonWidget>
+                              </Children>
+                            </ListPanel>
                             <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="30" StackLayout.LayoutMethod="HorizontalLeftToRight">
                               <Children>
                                 <ButtonWidget Id="PlayerOpenScreenButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="340" SuggestedHeight="44" Brush="ButtonBrush1" Command.Click="ExecuteOpenCharacterScreen" UpdateChildrenStates="true">

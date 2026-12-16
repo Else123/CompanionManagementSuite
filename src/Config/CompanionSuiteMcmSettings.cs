@@ -213,7 +213,8 @@ namespace CompanionSuite.Config
         [SettingPropertyBool("{=CMS_Player_McmArmor}Auto-equip armor for the player", Order = 0, RequireRestart = false,
             HintText = "{=CMS_Player_McmArmorHint}Puts better armor from the party inventory on your own character "
                        + "(head, body, hands, legs, cape - never weapons or the horse, never a downgrade, never gold). "
-                       + "A slot you change by hand stays locked until it is empty again. Off by default.")]
+                       + "Turning it on may once replace worn armor with strictly better armor from the party inventory; "
+                       + "pieces you change afterwards stay locked. Off by default.")]
         [SettingPropertyGroup(PlayerGroup, GroupOrder = 8)]
         public bool PlayerArmorAutoEquip { get; set; }
 

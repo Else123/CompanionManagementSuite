@@ -143,6 +143,7 @@
     <Compile Include="MusterWindowScenario.cs" />
     <Compile Include="AutonomousSetupScenario.cs" />
     <Compile Include="RosterWindowScenario.cs" />
+    <Compile Include="PlayerArmorScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

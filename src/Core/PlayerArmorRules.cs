@@ -11,6 +11,16 @@ namespace CompanionSuite.Core
         public static bool Enabled { get; set; }
     }
 
+    /// <summary>What an on-demand equip does for the player's own hero. There is deliberately no "full" value.</summary>
+    public enum ManualPlayerEquip
+    {
+        /// <summary>The switch is off: the player's gear is not touched.</summary>
+        Skip,
+
+        /// <summary>The switch is on: only the armor-only pass with the hand locks.</summary>
+        ArmorOnly,
+    }
+
     /// <summary>Why the mod leaves a player armor slot alone, and the "is it a real upgrade" rule. Engine-free.</summary>
     public static class PlayerArmorRules
     {
@@ -18,6 +28,15 @@ namespace CompanionSuite.Core
         public const string LockedByHand = "locked: changed by hand";
         public const string ItemLockedInInventory = "item locked in inventory";
         public const string NothingBetter = "nothing better";
+
+        /// <summary>
+        /// What an on-demand equip (the "Equip now" commands) may do for the player's own hero: never the full
+        /// companion equip (weapons, horse), only the armor-only path, and only while the switch is on.
+        /// </summary>
+        public static ManualPlayerEquip ManualPath(bool switchOn)
+        {
+            return switchOn ? ManualPlayerEquip.ArmorOnly : ManualPlayerEquip.Skip;
+        }
 
         /// <summary>
         /// The first reason that stops the mod from changing the slot, or null when it may swap. Order matters:

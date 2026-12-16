@@ -457,6 +457,14 @@ Option A of the ticket: the player's own character puts on better armor by itsel
   `skip equip <player> <Slot>: <reason>` with reason `locked: changed by hand`, `item locked in inventory`,
   `nothing better`; with the switch off one `skip equip <player>: switch off` (deduped, once until the reason changes).
 - **Status text** ("Your character" detail and tile): follows the switch (`CMS_Roster_PlayerStatusArmorOff/On`).
+- **Manual equip (slice b):** `AutoEquipService.EquipNow(player)` / `EquipAllNow` never run the full companion equip on the
+  player: switch on = armor-only path with the hand locks (trigger "manual"), switch off = skipped with the "switch off" skip
+  line (`PlayerArmorRules.ManualPath`).
+- **Alt+A "Your character" view:** one line with the switch state (On/Off, "change it in the mod options"; no toggle here);
+  with the switch on a list of the five armor slots (slot, worn piece, "auto" or "locked (changed by hand)"), a Release button
+  per locked slot (`PlayerArmorRelease<Slot>`) and "Release all" (`PlayerArmorReleaseAllButton`) while any slot is locked.
+  Clicks log `UI click: player detail release <Slot>` and `UI result: ... locked Body -> none locked`. The tile tooltip shows
+  only "Armor auto-equip: on/off" (`CMS_Roster_PlayerTileArmorOn/Off`). Rig scenario `companion.player-armor`.
 
 ## 9. Risks & compatibility
 

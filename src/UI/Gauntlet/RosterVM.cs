@@ -1,8 +1,11 @@
 using System;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
+using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
 
@@ -32,6 +35,11 @@ namespace CompanionSuite.UI.Gauntlet
         private string _playerBackText;
         private string _playerName;
         private string _playerStatusText;
+        private readonly PlayerArmorRowVM[] _armorRows;
+        private readonly string _playerArmorHeaderText;
+        private readonly string _playerReleaseAllText;
+        private bool _showPlayerArmor;
+        private bool _showReleaseAll;
 
         // Area the tile grid has to fill, in layout units; the screen replaces the defaults (about the window at 1200x860)
         // with the live size of the scroll area as soon as it has been laid out.
@@ -53,6 +61,17 @@ namespace CompanionSuite.UI.Gauntlet
             _playerDetailTitle = string.Empty;
             _playerName = string.Empty;
             _playerStatusText = string.Empty;
+            _playerArmorHeaderText = new TextObject("{=CMS_Roster_PlayerArmorHeader}Armor slots").ToString();
+            _playerReleaseAllText = new TextObject("{=CMS_Roster_PlayerArmorReleaseAll}Release all").ToString();
+            string releaseText = new TextObject("{=CMS_Roster_PlayerArmorRelease}Release").ToString();
+            _armorRows = new[]
+            {
+                new PlayerArmorRowVM(EquipSlot.Head, new TextObject("{=CMS_Roster_PlayerArmorHead}Head").ToString(), releaseText, ReleasePlayerArmorSlot),
+                new PlayerArmorRowVM(EquipSlot.Body, new TextObject("{=CMS_Roster_PlayerArmorBody}Body").ToString(), releaseText, ReleasePlayerArmorSlot),
+                new PlayerArmorRowVM(EquipSlot.Gloves, new TextObject("{=CMS_Roster_PlayerArmorGloves}Hands").ToString(), releaseText, ReleasePlayerArmorSlot),
+                new PlayerArmorRowVM(EquipSlot.Leg, new TextObject("{=CMS_Roster_PlayerArmorLeg}Legs").ToString(), releaseText, ReleasePlayerArmorSlot),
+                new PlayerArmorRowVM(EquipSlot.Cape, new TextObject("{=CMS_Roster_PlayerArmorCape}Cape").ToString(), releaseText, ReleasePlayerArmorSlot),
+            };
             _heroes = new MBBindingList<RosterItemVM>();
             _titleText = new TextObject("{=CMS_Roster_Title}Companions").ToString();
             _closeText = new TextObject("{=CMS_Roster_Close}Close").ToString();
@@ -238,6 +257,63 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         [DataSourceProperty]
+        public PlayerArmorRowVM PlayerArmorHead { get { return _armorRows[0]; } }
+
+        [DataSourceProperty]
+        public PlayerArmorRowVM PlayerArmorBody { get { return _armorRows[1]; } }
+
+        [DataSourceProperty]
+        public PlayerArmorRowVM PlayerArmorGloves { get { return _armorRows[2]; } }
+
+        [DataSourceProperty]
+        public PlayerArmorRowVM PlayerArmorLeg { get { return _armorRows[3]; } }
+
+        [DataSourceProperty]
+        public PlayerArmorRowVM PlayerArmorCape { get { return _armorRows[4]; } }
+
+        [DataSourceProperty]
+        public string PlayerArmorHeaderText
+        {
+            get { return _playerArmorHeaderText; }
+        }
+
+        [DataSourceProperty]
+        public string PlayerReleaseAllText
+        {
+            get { return _playerReleaseAllText; }
+        }
+
+        /// <summary>The armor slot list of the player detail: shown only while the MCM switch is on.</summary>
+        [DataSourceProperty]
+        public bool ShowPlayerArmor
+        {
+            get { return _showPlayerArmor; }
+            private set
+            {
+                if (value != _showPlayerArmor)
+                {
+                    _showPlayerArmor = value;
+                    OnPropertyChangedWithValue(value, "ShowPlayerArmor");
+                }
+            }
+        }
+
+        /// <summary>"Release all": visible only while the switch is on and at least one slot is locked.</summary>
+        [DataSourceProperty]
+        public bool ShowReleaseAll
+        {
+            get { return _showReleaseAll; }
+            private set
+            {
+                if (value != _showReleaseAll)
+                {
+                    _showReleaseAll = value;
+                    OnPropertyChangedWithValue(value, "ShowReleaseAll");
+                }
+            }
+        }
+
+        [DataSourceProperty]
         public string PlayerDetailTitle
         {
             get { return _playerDetailTitle; }
@@ -348,6 +424,7 @@ namespace CompanionSuite.UI.Gauntlet
         public void ExecuteSelectPlayer()
         {
             SuiteLog.UiClick("roster", "tile 'Your character' -> player detail");
+            RefreshPlayerArmor();
             IsPlayerDetailOpen = true;
         }
 
@@ -414,14 +491,94 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// What the suite does for the player's own hero; the one place the player status text is built. It
-        /// follows the MCM switch for the player's armor auto-equip (T-0630).
+        /// The one line of the player detail that shows the MCM switch for the player's armor auto-equip (T-0630)
+        /// and where to change it; the one place this text is built.
         /// </summary>
         internal static string BuildPlayerStatusText()
         {
             return PlayerArmorSettings.Enabled
-                ? new TextObject("{=CMS_Roster_PlayerStatusArmorOn}Armor auto-equip is on: better armor from the party inventory is put on automatically; slots you change by hand stay locked.").ToString()
-                : new TextObject("{=CMS_Roster_PlayerStatusArmorOff}The suite does not change your character's equipment (armor auto-equip is off in the mod options).").ToString();
+                ? new TextObject("{=CMS_Roster_PlayerStatusArmorOn}Armor auto-equip: On - change it in the mod options.").ToString()
+                : new TextObject("{=CMS_Roster_PlayerStatusArmorOff}Armor auto-equip: Off - change it in the mod options.").ToString();
+        }
+
+        /// <summary>The short form for the player tile's tooltip.</summary>
+        internal static string BuildPlayerTileText()
+        {
+            return PlayerArmorSettings.Enabled
+                ? new TextObject("{=CMS_Roster_PlayerTileArmorOn}Armor auto-equip: on").ToString()
+                : new TextObject("{=CMS_Roster_PlayerTileArmorOff}Armor auto-equip: off").ToString();
+        }
+
+        /// <summary>
+        /// Fill the five armor rows from the player's current gear and the hand locks. Read-only: nothing is
+        /// locked or released here. The list is shown only while the switch is on.
+        /// </summary>
+        private void RefreshPlayerArmor()
+        {
+            CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
+            Hero player = Hero.MainHero;
+            bool show = PlayerArmorSettings.Enabled && behavior != null && player != null;
+            ShowPlayerArmor = show;
+            bool anyLocked = false;
+            if (show)
+            {
+                string auto = new TextObject("{=CMS_Roster_PlayerArmorAuto}auto").ToString();
+                string locked = new TextObject("{=CMS_Roster_PlayerArmorLocked}locked (changed by hand)").ToString();
+                string empty = new TextObject("{=CMS_Roster_PlayerArmorEmpty}(empty)").ToString();
+                foreach (PlayerArmorRowVM row in _armorRows)
+                {
+                    EquipmentElement worn = player.BattleEquipment.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(row.Slot));
+                    ArmorMark mark = worn.Item == null
+                        ? ArmorMark.Empty
+                        : new ArmorMark(worn.Item.StringId, worn.ItemModifier != null ? worn.ItemModifier.StringId : null);
+                    bool isLocked = behavior.PlayerArmor.IsLockedFor(row.Slot, mark);
+                    anyLocked |= isLocked;
+                    row.Set(worn.Item == null ? empty : worn.GetModifiedItemName().ToString(), isLocked ? locked : auto, isLocked);
+                }
+            }
+
+            ShowReleaseAll = show && anyLocked;
+        }
+
+        private static string DescribeLocks(PlayerArmorLocks locks)
+        {
+            return locks.LockedSlots().Count == 0 ? "none locked" : "locked " + string.Join(",", locks.LockedSlots());
+        }
+
+        /// <summary>Bound (through the row) to a slot's Release button.</summary>
+        private void ReleasePlayerArmorSlot(EquipSlot slot)
+        {
+            const string surface = "player detail";
+            SuiteLog.UiClick(surface, "release " + slot);
+            CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
+            if (behavior == null)
+            {
+                SuiteLog.UiResult(surface, "release " + slot, "no campaign behavior");
+                return;
+            }
+
+            string before = DescribeLocks(behavior.PlayerArmor);
+            behavior.ReleasePlayerArmorLock(slot);
+            RefreshPlayerArmor();
+            SuiteLog.UiResult(surface, "release " + slot, before + " -> " + DescribeLocks(behavior.PlayerArmor));
+        }
+
+        /// <summary>Bound to "Release all" in the player detail block.</summary>
+        public void ExecuteReleaseAllPlayerArmor()
+        {
+            const string surface = "player detail";
+            SuiteLog.UiClick(surface, "release all");
+            CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
+            if (behavior == null)
+            {
+                SuiteLog.UiResult(surface, "release all", "no campaign behavior");
+                return;
+            }
+
+            string before = DescribeLocks(behavior.PlayerArmor);
+            behavior.ReleaseAllPlayerArmorLocks();
+            RefreshPlayerArmor();
+            SuiteLog.UiResult(surface, "release all", before + " -> " + DescribeLocks(behavior.PlayerArmor));
         }
 
         /// <summary>Rebuild the tiles from the current campaign state: the player first, then every companion.</summary>
@@ -439,10 +596,11 @@ namespace CompanionSuite.UI.Gauntlet
             bool hasPlayer = player != null && !player.IsDead;
             _playerName = hasPlayer ? (player.Name?.ToString() ?? string.Empty) : string.Empty;
             PlayerStatusText = BuildPlayerStatusText();
+            RefreshPlayerArmor();
             PlayerDetailTitle = new TextObject("{=CMS_Roster_PlayerDetailTitle}Your character: {NAME}").SetTextVariable("NAME", _playerName).ToString();
             if (hasPlayer)
             {
-                Heroes.Add(new RosterItemVM(player, PlayerStatusText, hero => ExecuteSelectPlayer()));
+                Heroes.Add(new RosterItemVM(player, BuildPlayerTileText(), hero => ExecuteSelectPlayer()));
             }
 
             CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();

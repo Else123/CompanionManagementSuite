@@ -208,6 +208,11 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
+            if (hero == Hero.MainHero)
+            {
+                return Guarded("manual equip: " + hero.Name, false, EquipPlayerManually);
+            }
+
             if (!CanEquip(hero))
             {
                 SuiteLog.Skip("equip", hero.Name.ToString(), "manual equip refused: not travelling with the party");
@@ -218,8 +223,24 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Equip every hero travelling with the party on explicit player command, including the
-        /// player hero.
+        /// On-demand equip of the player's own hero: never the full companion equip (weapons, horse), only the
+        /// armor-only pass with the hand locks (label "manual"), and only while the MCM switch is on; with the
+        /// switch off the player is skipped with a log line.
+        /// </summary>
+        private int EquipPlayerManually()
+        {
+            if (PlayerArmorRules.ManualPath(PlayerArmorSettings.Enabled) == ManualPlayerEquip.Skip)
+            {
+                SuiteLog.Skip("equip", Hero.MainHero.Name.ToString(), PlayerArmorRules.SwitchOff);
+                return 0;
+            }
+
+            return RunPlayerArmorPass("manual");
+        }
+
+        /// <summary>
+        /// Equip every hero travelling with the party on explicit player command. The player hero gets
+        /// only the armor-only path, and only while the MCM switch is on (<see cref="EquipPlayerManually"/>).
         /// </summary>
         public int EquipAllNow()
         {
@@ -229,6 +250,12 @@ namespace CompanionSuite.Integration
                 int skippedAway = 0;
                 foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
                 {
+                    if (hero == Hero.MainHero)
+                    {
+                        changed += EquipPlayerManually();
+                        continue;
+                    }
+
                     if (!CanEquip(hero))
                     {
                         skippedAway++;
@@ -274,6 +301,13 @@ namespace CompanionSuite.Integration
 
         private int EquipWithProfile(Hero hero, CompanionProfile profile, string trigger)
         {
+            if (hero == Hero.MainHero)
+            {
+                // Safety net: the player never gets the full companion equip, whatever the caller.
+                SuiteLog.Skip("equip", hero.Name.ToString(), "full equip refused for the player");
+                return 0;
+            }
+
             string source;
             CombatArchetype archetype = ResolveArchetype(hero, profile, out source);
 
