@@ -50,13 +50,14 @@ namespace CompanionSuite.Integration
 
             return Guarded("automatic equip pass (inventory opened)", true, () =>
             {
-                int changed = 0;
+                // The player goes first (armor only, behind the switch): the player opted in, so a better piece
+                // bought or looted is theirs before an Auto companion takes it from the same inventory.
+                int changed = RunPlayerArmorPass("inventory");
                 int skippedNotAuto = 0;
                 foreach (Hero hero in _behavior.ManagedHeroes())
                 {
                     if (hero == Hero.MainHero)
                     {
-                        // The player is handled below, armor only and behind the switch.
                         continue;
                     }
 
@@ -82,7 +83,6 @@ namespace CompanionSuite.Integration
                         ? " (turn it on per hero via Alt+A -> hero -> Auto-equip)"
                         : string.Empty));
 
-                changed += RunPlayerArmorPass("inventory");
                 return changed;
             });
         }
@@ -105,6 +105,15 @@ namespace CompanionSuite.Integration
             {
                 int total = 0;
                 int checkedHeroes = 0;
+
+                // The player first, as in the inventory pass: their opted-in armor upgrade comes before the companions'.
+                int playerChanged = RunPlayerArmorPass(trigger);
+                if (playerChanged > 0)
+                {
+                    total += playerChanged;
+                    changes.Add(new EquipChange(Hero.MainHero.Name.ToString(), playerChanged));
+                }
+
                 foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
                 {
                     if (hero == Hero.MainHero)
@@ -132,13 +141,6 @@ namespace CompanionSuite.Integration
                         total += changed;
                         changes.Add(new EquipChange(hero.Name.ToString(), changed));
                     }
-                }
-
-                int playerChanged = RunPlayerArmorPass(trigger);
-                if (playerChanged > 0)
-                {
-                    total += playerChanged;
-                    changes.Add(new EquipChange(Hero.MainHero.Name.ToString(), playerChanged));
                 }
 
                 SuiteLog.Decision("equip", "daily pass", checkedHeroes + " hero(es) checked", total + " slot(s) changed", null, null);
@@ -256,13 +258,15 @@ namespace CompanionSuite.Integration
         {
             return Guarded("manual equip: everyone", false, () =>
             {
-                int changed = 0;
+                List<Hero> heroes = new List<Hero>(_behavior.ManagedHeroes());
+
+                // The player first, as in the automatic passes.
+                int changed = heroes.Contains(Hero.MainHero) ? EquipPlayerManually() : 0;
                 int skippedAway = 0;
-                foreach (Hero hero in new List<Hero>(_behavior.ManagedHeroes()))
+                foreach (Hero hero in heroes)
                 {
                     if (hero == Hero.MainHero)
                     {
-                        changed += EquipPlayerManually();
                         continue;
                     }
 

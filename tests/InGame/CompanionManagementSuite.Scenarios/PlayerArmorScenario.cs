@@ -697,7 +697,7 @@ namespace CompanionManagementSuite.Scenarios
                 changedCount++;
                 bool upgrade = now.Item != null && (was.Item == null || Effectiveness(now.Item) > Effectiveness(was.Item));
                 onlyUpgrades &= upgrade;
-                parts.Add(slot + " " + Describe(was) + " -> " + Describe(now) + (upgrade ? " (upgrade)" : " (NOT an upgrade)"));
+                parts.Add(SlotName(slot) + " " + Describe(was) + " -> " + Describe(now) + (upgrade ? " (upgrade)" : " (NOT an upgrade)"));
             }
 
             report = parts.Count == 0 ? "no armor slot changed" : string.Join("; ", parts);
@@ -717,11 +717,17 @@ namespace CompanionManagementSuite.Scenarios
                 EquipmentElement now = actual.GetEquipmentFromSlot((EquipmentIndex)slot);
                 if (now.Item != expected[slot].Item || now.ItemModifier != expected[slot].ItemModifier)
                 {
-                    return "slot " + (EquipmentIndex)slot + ": " + Describe(expected[slot]) + " -> " + Describe(now);
+                    return "slot " + SlotName((EquipmentIndex)slot) + ": " + Describe(expected[slot]) + " -> " + Describe(now);
                 }
             }
 
             return null;
+        }
+
+        /// <summary>Slot name for check details: EquipmentIndex.Head shares its value with NumAllWeaponSlots, whose name ToString() picks.</summary>
+        private static string SlotName(EquipmentIndex slot)
+        {
+            return slot == EquipmentIndex.Head ? "Head" : slot.ToString();
         }
 
         private static string Describe(EquipmentElement element)

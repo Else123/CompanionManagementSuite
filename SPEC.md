@@ -450,6 +450,9 @@ Option A of the ticket: the player's own character puts on better armor by itsel
   `ReleaseAllPlayerArmorLocks()`). A slot the mod never touched is free. Vanilla Reset/Cancel of the inventory
   restores the pre-open equipment, so the memory is restored with it (`RollBackPlayerArmorPass`).
 - **Triggers:** inventory open, the daily round and the session-start round (same passes as the companions).
+- **Order:** the player's armor pass runs first in every pass (inventory, daily, session start, "equip all"), so a better
+  piece the player bought or looted is theirs before an Auto companion takes it from the same inventory (rig 20261216-161929-2ad5
+  showed a companion taking it first; adopted per standing approval).
 - **Save:** one additive string key `CompanionManagementSuite_PlayerArmorLocks` in the behavior's `SyncData`
   (`Slot,L|R,itemId,modifierId;...`, ids percent-escaped). No new saveable class, no new SaveableField id, no
   SaveDefiner change. A save without the key loads as "no locks, nothing remembered".
