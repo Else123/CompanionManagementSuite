@@ -2032,6 +2032,79 @@ namespace CompanionManagementSuite.Scenarios
             return problems.Count == 0 ? null : string.Join("; ", problems.ToArray());
         }
 
+        /// <summary>
+        /// geometry.*: every visible text, button and scroll area of the hero detail view (both columns) must lie inside the
+        /// window frame "RosterContainer", and the frame inside the screen. Catches content that leaves the panel at other
+        /// aspect ratios (32:9). A ScrollablePanel counts with its own bounds. Returns null when all lie inside, else the problems.
+        /// </summary>
+        internal static string DetailInsideWindowFrame(Widget root)
+        {
+            Widget detail = FindVisible(root, "HeroDetail");
+            Widget frame = root == null ? null : root.FindChild("RosterContainer", true);
+            if (detail == null || frame == null)
+            {
+                return "HeroDetail visible " + (detail != null) + ", RosterContainer present " + (frame != null);
+            }
+
+            var problems = new List<string>();
+            if (!IsInside(frame, root))
+            {
+                problems.Add("frame " + DescribeBounds(frame) + " leaves the screen " + DescribeBounds(root));
+            }
+
+            int seen = 0;
+            var stack = new Stack<Widget>();
+            stack.Push(detail);
+            while (stack.Count > 0)
+            {
+                Widget w = stack.Pop();
+                if (!w.IsVisible)
+                {
+                    continue;
+                }
+
+                var text = w as TextWidget;
+                if ((text != null && !string.IsNullOrEmpty(text.Text)) || w is ButtonWidget || w is ScrollablePanel)
+                {
+                    seen++;
+                    if (!IsInside(w, frame))
+                    {
+                        problems.Add(DescribeWidget(w) + " " + DescribeBounds(w) + " leaves the frame " + DescribeBounds(frame));
+                    }
+                }
+
+                if (w is ScrollablePanel)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < w.ChildCount; i++)
+                {
+                    stack.Push(w.GetChild(i));
+                }
+            }
+
+            if (seen == 0)
+            {
+                problems.Add("no visible text or button found under HeroDetail");
+            }
+
+            return problems.Count == 0 ? null : string.Join("; ", problems.ToArray());
+        }
+
+        private static bool IsInside(Widget inner, Widget outer)
+        {
+            return inner.GlobalPosition.X >= outer.GlobalPosition.X - 0.5f
+                && inner.GlobalPosition.Y >= outer.GlobalPosition.Y - 0.5f
+                && inner.GlobalPosition.X + inner.Size.X <= outer.GlobalPosition.X + outer.Size.X + 0.5f
+                && inner.GlobalPosition.Y + inner.Size.Y <= outer.GlobalPosition.Y + outer.Size.Y + 0.5f;
+        }
+
+        private static string DescribeBounds(Widget w)
+        {
+            return "x " + w.GlobalPosition.X + ".." + (w.GlobalPosition.X + w.Size.X) + " y " + w.GlobalPosition.Y + ".." + (w.GlobalPosition.Y + w.Size.Y);
+        }
+
         private static string DescribeWidget(Widget w)
         {
             string text = w is TextWidget ? ((TextWidget)w).Text : null;
@@ -2049,6 +2122,11 @@ namespace CompanionManagementSuite.Scenarios
             string problem = DetailContentFitsAboveFooter(root);
             ctx.Check(name, problem == null, "every visible text/button of the detail controls column ends above RosterCloseFooter and no button overlaps it (" + state + ")",
                 problem ?? "ok");
+
+            string outside = DetailInsideWindowFrame(root);
+            ctx.Check(name + "-inside-frame", outside == null,
+                "every visible text/button of the detail view lies inside the window frame, the frame inside the screen (" + state + ")",
+                (outside ?? "ok") + "; screen " + (root == null ? "n/a" : root.Size.X + "x" + root.Size.Y));
         }
 
         internal static Widget FindVisible(Widget root, string id)
