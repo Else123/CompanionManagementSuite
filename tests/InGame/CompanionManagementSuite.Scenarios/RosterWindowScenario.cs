@@ -184,6 +184,11 @@ namespace CompanionManagementSuite.Scenarios
                     {
                         yield return step;
                     }
+
+                    foreach (ScenarioStep step in CheckTileClicks(ctx, "grid-" + target, others + target + 1, rolesGiven))
+                    {
+                        yield return step;
+                    }
                 }
 
                 CheckTileSizesShrink(ctx, tileWidths);
@@ -275,39 +280,6 @@ namespace CompanionManagementSuite.Scenarios
 
                     ctx.Check("player.map-back", mapBack, "MapState active again after popping the character screen",
                         "state " + Game.Current.GameStateManager.ActiveState);
-                }
-
-                // ---- click.*: a companion tile closes the roster and opens that hero's management inquiry (HeroScreen).
-                Opened click = new Opened();
-                foreach (ScenarioStep step in OpenWindow(click))
-                {
-                    yield return step;
-                }
-
-                ctx.Check("click.opened", click.Vm != null, "TopScreen is RosterGauntletScreen with a VM", click.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
-                if (click.Vm != null)
-                {
-                    RosterItemVM leaderTile = click.Vm.Heroes.FirstOrDefault(r => r.Hero == leader);
-                    ctx.Check("click.tile-found", leaderTile != null, "the companion's tile exists", leaderTile == null ? "missing" : "ok");
-                    if (leaderTile != null)
-                    {
-                        // Closing the roster and showing the inquiry are synchronous; read both before the next frame,
-                        // because the harness closes any open inquiry on its own tick.
-                        leaderTile.ExecuteSelect();
-                        bool inquiry = InformationManager.IsAnyInquiryActive();
-                        bool rosterGone = !(ScreenManager.TopScreen is RosterGauntletScreen);
-                        ctx.Check("click.opens-hero-screen", inquiry && rosterGone, "the roster closes and the hero inquiry is active",
-                            "inquiry " + inquiry + ", top " + ScreenManager.TopScreen);
-
-                        for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
-                        {
-                            InformationManager.HideInquiry();
-                            yield return ScenarioStep.Ticks(1);
-                        }
-
-                        bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen);
-                        ctx.Check("click.closed-clean", clear, "no inquiry and no roster window left", "inquiry " + InformationManager.IsAnyInquiryActive() + ", top " + ScreenManager.TopScreen);
-                    }
                 }
 
                 // ---- toggle.*: the hotkey opens, the second press closes, the third opens a fresh window.
@@ -599,6 +571,219 @@ namespace CompanionManagementSuite.Scenarios
                 "at least one party role was assigned to a hired hero (vanilla may cap roles per hero)",
                 "scout " + scout + ", surgeon " + surgeon + ", quartermaster " + quartermaster + ", engineer " + engineer);
             return true;
+        }
+
+        /// <summary>
+        /// click.*: real mouse clicks through the engine's hit test (TestRig UiClick) on the first (the player), the first companion,
+        /// a middle and the last tile, then on the combat and party corner icons. Each click must land on that tile's button,
+        /// open what that tile opens (companion: the role editor inquiry for exactly that hero; player: the detail block) and write
+        /// its line to the mod log. A tile below the visible area is scrolled into view first.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckTileClicks(IScenarioContext ctx, string tag, int tileCount, bool rolesGiven)
+        {
+            var indices = new List<int> { 0 };
+            foreach (int i in new[] { 1, tileCount / 2, tileCount - 1 })
+            {
+                if (i >= 0 && i < tileCount && !indices.Contains(i))
+                {
+                    indices.Add(i);
+                }
+            }
+
+            foreach (int index in indices)
+            {
+                Opened o = new Opened();
+                foreach (ScenarioStep step in OpenWindow(o))
+                {
+                    yield return step;
+                }
+
+                string id = "click." + tag + ".tile-" + index;
+                ctx.Check(id + ".opened", o.Vm != null && o.Vm.Heroes.Count == tileCount, "the window opens with " + tileCount + " tiles",
+                    o.Vm == null ? "not opened: " + ScreenManager.TopScreen : "tiles " + o.Vm.Heroes.Count);
+                if (o.Vm == null || o.Vm.Heroes.Count != tileCount)
+                {
+                    yield break;
+                }
+
+                yield return ScenarioStep.Ticks(3);
+                Widget grid = o.Root.FindChild("HeroList", true);
+                ButtonWidget tile = grid == null || index >= grid.ChildCount ? null : grid.GetChild(index) as ButtonWidget;
+                ctx.Check(id + ".found", tile != null, "tile " + index + " of HeroList is a button", tile == null ? "missing" : "ok");
+                if (tile == null)
+                {
+                    yield break;
+                }
+
+                foreach (ScenarioStep step in ScrollIntoView(ctx, id, o, tile))
+                {
+                    yield return step;
+                }
+
+                foreach (ScenarioStep step in ClickAndVerify(ctx, id, o, tile, o.Vm.Heroes[index], null))
+                {
+                    yield return step;
+                }
+            }
+
+            if (!rolesGiven)
+            {
+                yield break;
+            }
+
+            foreach (bool combat in new[] { true, false })
+            {
+                Opened o = new Opened();
+                foreach (ScenarioStep step in OpenWindow(o))
+                {
+                    yield return step;
+                }
+
+                string id = "click." + tag + (combat ? ".combat-icon" : ".party-icon");
+                if (o.Vm == null)
+                {
+                    ctx.Check(id + ".opened", false, "the window opens", "not opened: " + ScreenManager.TopScreen);
+                    yield break;
+                }
+
+                yield return ScenarioStep.Ticks(3);
+                string[] sprites = combat ? CombatIconSprites : PartyIconSprites;
+                Widget grid = o.Root.FindChild("HeroList", true);
+                ButtonWidget tile = null;
+                Widget icon = null;
+                for (int i = 1; grid != null && i < grid.ChildCount && icon == null; i++)
+                {
+                    ButtonWidget candidate = grid.GetChild(i) as ButtonWidget;
+                    Widget found = candidate == null ? null : candidate.GetAllChildrenRecursive(x => x != null)
+                        .FirstOrDefault(w => sprites.Contains(SpriteNameOf(w)) && w.IsRecursivelyVisible() && Width(w) > 0f && Height(w) > 0f);
+                    if (found != null)
+                    {
+                        tile = candidate;
+                        icon = found;
+                    }
+                }
+
+                ctx.Check(id + ".found", icon != null, "a companion tile shows a " + (combat ? "combat" : "party") + " role icon",
+                    icon == null ? "none visible on any tile" : "ok");
+                if (icon == null)
+                {
+                    yield break;
+                }
+
+                foreach (ScenarioStep step in ScrollIntoView(ctx, id, o, tile))
+                {
+                    yield return step;
+                }
+
+                float iconCentre = icon.GlobalPosition.X + icon.Size.X / 2f;
+                float tileCentre = tile.GlobalPosition.X + tile.Size.X / 2f;
+                ctx.Check(id + ".corner", combat ? iconCentre < tileCentre : iconCentre > tileCentre,
+                    combat ? "the combat icon sits in the left half of its tile" : "the party icon sits in the right half of its tile",
+                    "icon centre " + iconCentre + ", tile centre " + tileCentre);
+
+                int index = grid.GetChildIndex(tile);
+                foreach (ScenarioStep step in ClickAndVerify(ctx, id, o, tile, o.Vm.Heroes[index], icon))
+                {
+                    yield return step;
+                }
+            }
+        }
+
+        /// <summary>Scrolls the tile into the visible scroll area when it is not, then asserts it is inside.</summary>
+        private static IEnumerable<ScenarioStep> ScrollIntoView(IScenarioContext ctx, string id, Opened o, Widget tile)
+        {
+            Widget clip = o.Root.FindChild("ClipRect", true);
+            ScrollablePanel panel = o.Root.FindChild("HeroScroll", true) as ScrollablePanel;
+            if (clip == null || panel == null)
+            {
+                ctx.Check(id + ".in-view", false, "ClipRect and the HeroScroll panel exist", "clip " + (clip != null) + ", panel " + (panel != null));
+                yield break;
+            }
+
+            if (!InClip(tile, clip))
+            {
+                panel.ScrollToChild(tile);
+                yield return ScenarioStep.Ticks(4);
+            }
+
+            ctx.Check(id + ".in-view", InClip(tile, clip), "the tile lies inside the visible scroll area",
+                "tile y " + tile.GlobalPosition.Y + ".." + (tile.GlobalPosition.Y + tile.Size.Y) + ", clip " + clip.GlobalPosition.Y + ".." + (clip.GlobalPosition.Y + clip.Size.Y));
+        }
+
+        private static bool InClip(Widget tile, Widget clip)
+        {
+            return tile.GlobalPosition.Y >= clip.GlobalPosition.Y - 0.5f
+                && tile.GlobalPosition.Y + tile.Size.Y <= clip.GlobalPosition.Y + clip.Size.Y + 0.5f;
+        }
+
+        /// <summary>
+        /// One real click (on the tile's centre, or on <paramref name="pointWidget"/> inside it) and its consequences. The harness
+        /// closes inquiries on its own tick, so the inquiry is read right after the click.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> ClickAndVerify(IScenarioContext ctx, string id, Opened o, ButtonWidget tile, RosterItemVM vm, Widget pointWidget)
+        {
+            ctx.Check(id + ".no-inquiry-before", !InformationManager.IsAnyInquiryActive(), "no inquiry is active before the click",
+                "inquiry " + InformationManager.IsAnyInquiryActive());
+            long logStart = SuiteLogLength();
+            UiClickResult click = pointWidget == null ? UiClick.Click(tile) : UiClick.Click(pointWidget);
+            bool inquiry = InformationManager.IsAnyInquiryActive();
+            bool rosterOnTop = ScreenManager.TopScreen is RosterGauntletScreen;
+            bool detailOpen = o.Vm.IsPlayerDetailOpen;
+
+            ctx.Check(id + ".hit", ReferenceEquals(click.Hit, tile) && click.Clicked && click.PointInsideTarget,
+                pointWidget == null ? "the press lands on the tile's button" : "the press on the corner icon lands on the tile's button, not on the icon",
+                click.Describe() + " (tile " + UiClick.Describe(tile) + ")");
+
+            string name = vm.Hero.Name.ToString();
+            string log = ReadSuiteLog(logStart);
+            if (vm.IsPlayer)
+            {
+                ctx.Check(id + ".opens", detailOpen && rosterOnTop && !inquiry, "the player tile opens the detail block inside the window",
+                    "detail open " + detailOpen + ", roster on top " + rosterOnTop + ", inquiry " + inquiry);
+                ctx.Check(id + ".logged", log.Contains("UI click: roster tile 'Your character' -> player detail"),
+                    "the mod log records the player tile click", log.Length == 0 ? "log empty or unreadable: " + SuiteLog.LogPath : "line missing");
+                if (rosterOnTop)
+                {
+                    o.Vm.ExecuteClose();
+                    foreach (ScenarioStep step in WaitClosed(r => { }))
+                    {
+                        yield return step;
+                    }
+                }
+            }
+            else
+            {
+                ctx.Check(id + ".opens", inquiry && !rosterOnTop, "the click closes the window and opens the role editor",
+                    "inquiry " + inquiry + ", top " + ScreenManager.TopScreen);
+                bool onlyThis = log.Contains("UI click: roster tile " + name + " -> role editor")
+                    && log.Contains("UI window: role editor " + name + " opened")
+                    && CountOf(log, "-> role editor") == 1;
+                ctx.Check(id + ".logged", onlyThis, "the mod log records the click and the role editor of exactly " + name,
+                    log.Length == 0 ? "log empty or unreadable: " + SuiteLog.LogPath
+                        : "click " + log.Contains("UI click: roster tile " + name + " -> role editor")
+                        + ", editor " + log.Contains("UI window: role editor " + name + " opened")
+                        + ", role-editor click lines " + CountOf(log, "-> role editor"));
+                for (int guard = 0; guard < 4 && InformationManager.IsAnyInquiryActive(); guard++)
+                {
+                    InformationManager.HideInquiry();
+                    yield return ScenarioStep.Ticks(1);
+                }
+
+                bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen);
+                ctx.Check(id + ".closed-clean", clear, "no inquiry and no roster window left",
+                    "inquiry " + InformationManager.IsAnyInquiryActive() + ", top " + ScreenManager.TopScreen);
+            }
+        }
+
+        private static int CountOf(string text, string part)
+        {
+            int count = 0;
+            for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
         }
 
         /// <summary>Tile sizes never grow with the count, and 1 companion's tile is larger than 30's unless both sit at the maximum.</summary>
