@@ -210,6 +210,8 @@ namespace CompanionSuite.UI.Gauntlet
             if (hero != null && hero == Hero.MainHero)
             {
                 SuiteLog.Line("hero detail load refused for the main hero");
+                Unload();
+                ClearTexts();
                 return;
             }
 

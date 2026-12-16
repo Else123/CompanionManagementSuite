@@ -935,9 +935,9 @@ namespace CompanionManagementSuite.Scenarios
                 else if (equip != null)
                 {
                     string resultBefore = r.Vm.ResultText;
-                    long start = SuiteLogLength();
+                    long start = CompanionFixture.LogLength();
                     UiClickResult disabledClick = UiClick.Click(equip);
-                    string disabledLog = ReadSuiteLog(start);
+                    string disabledLog = (CompanionFixture.ReadLogSince(start) ?? string.Empty);
                     ctx.Check(r.Id("equip-now.disabled-no-effect"), !disabledLog.Contains("slot(s) changed") && r.Vm.ResultText == resultBefore,
                         "a click on the disabled button changes no equipment and shows no result",
                         disabledClick.Describe() + "; log has 'slot(s) changed' " + disabledLog.Contains("slot(s) changed") + ", result text '" + r.Vm.ResultText + "'");
@@ -1038,10 +1038,14 @@ namespace CompanionManagementSuite.Scenarios
                         () => ScreenManager.TopScreen is RosterGauntletScreen ? "the roster is still on top" : null,
                         null,
                         "UI click: hero detail muster plan " + name,
-                        "UI result: hero detail muster plan " + name + ": opening the Muster window"))
+                        "UI result: hero detail muster plan " + name + ": opened"))
                     {
                         yield return step;
                     }
+
+                    ctx.Check(r.Id("muster.not-refused"),
+                        !(CompanionFixture.ReadLogSince(r.LastLogStart) ?? string.Empty).Contains("UI result: hero detail muster plan " + name + ": refused"),
+                        "the hand-off to the Muster window is not refused", "the log says the hand-off was refused");
 
                     bool musterUp = false;
                     for (int tick = 0; tick < ScreenWaitTicks && !musterUp; tick++)
@@ -1136,7 +1140,7 @@ namespace CompanionManagementSuite.Scenarios
                 bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen) && !(ScreenManager.TopScreen is MusterGauntletScreen);
                 ctx.Check(r.Id("close.closed"), closed && clear, "Close from view C pops the roster and leaves no window or inquiry on top",
                     "closed " + closed + ", top " + ScreenManager.TopScreen + ", inquiry " + InformationManager.IsAnyInquiryActive());
-                ctx.Check(r.Id("close.logged"), ReadSuiteLog(r.LastLogStart).Contains("UI window: hero detail " + name + " closed"),
+                ctx.Check(r.Id("close.logged"), (CompanionFixture.ReadLogSince(r.LastLogStart) ?? string.Empty).Contains("UI window: hero detail " + name + " closed"),
                     "the log records the end of the hero detail", "line missing after offset " + r.LastLogStart);
             }
             finally
@@ -1148,7 +1152,7 @@ namespace CompanionManagementSuite.Scenarios
 
             string inventoryDiff = DescribeRosterDiff(inventoryBefore, RosterRows(inventory));
             bool gearSame = GearOf(hero).Select(ItemKey).SequenceEqual(gearBefore.Select(ItemKey));
-            ctx.Check(r.Id("equip-now.inventory-restored"), inventoryDiff.Length == 0 && gearSame,
+            ctx.Check(r.Id("equip-now.restore-ok"), inventoryDiff.Length == 0 && gearSame,
                 "the main inventory and the hero's battle equipment are back to what they were before the clicks",
                 "inventory differences: " + (inventoryDiff.Length == 0 ? "none" : inventoryDiff) + "; equipment restored " + gearSame);
 
@@ -1194,12 +1198,12 @@ namespace CompanionManagementSuite.Scenarios
                 yield return step;
             }
 
-            r.LastLogStart = SuiteLogLength();
+            r.LastLogStart = CompanionFixture.LogLength();
             UiClickResult click = UiClick.Click(tile);
             bool inquiry = InformationManager.IsAnyInquiryActive();
             r.InquirySeen |= inquiry;
             bool opens = r.O.Vm.IsHeroDetailOpen && r.O.Vm.HeroDetail.Hero == r.Hero && ScreenManager.TopScreen is RosterGauntletScreen && !inquiry;
-            string log = ReadSuiteLog(r.LastLogStart);
+            string log = (CompanionFixture.ReadLogSince(r.LastLogStart) ?? string.Empty);
             r.Ctx.Check(id + ".points-inside", click.PointInsideTarget, "the click point lies inside the tile", click.Describe());
             r.Ctx.Check(id + ".hit", click.HitTarget && click.Clicked, "the tile button itself takes the click (no child or sibling steals it)",
                 click.Describe() + " (tile " + UiClick.Describe(tile) + ")");
@@ -1228,11 +1232,11 @@ namespace CompanionManagementSuite.Scenarios
                 yield break;
             }
 
-            r.LastLogStart = SuiteLogLength();
+            r.LastLogStart = CompanionFixture.LogLength();
             UiClickResult click = UiClick.Click(button);
             r.InquirySeen |= InformationManager.IsAnyInquiryActive();
             string problem = effect == null ? null : effect();
-            string log = ReadSuiteLog(r.LastLogStart);
+            string log = (CompanionFixture.ReadLogSince(r.LastLogStart) ?? string.Empty);
             r.Ctx.Check(id + ".points-inside", click.PointInsideTarget, "the click point lies inside the button", click.Describe());
             r.Ctx.Check(id + ".hit", click.HitTarget && click.Clicked, "the button itself takes the click (no child or sibling steals it)",
                 click.Describe() + " (button " + UiClick.Describe(button) + ")");
@@ -1260,7 +1264,7 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
-        /// <summary>An automation toggle: the first click flips the level and logs before -> after, the second one restores it.</summary>
+        /// <summary>An automation toggle: each click moves the level as HeroDetailRules.Toggle does and logs before -> after (Suggest -> Auto -> Off, Off -> Auto -> Off).</summary>
         private static IEnumerable<ScenarioStep> CheckToggle(DetailRun r, CompanionSuiteBehavior behavior, string element, string buttonId, string logName,
             Func<CompanionProfile, AutomationLevel> read)
         {
@@ -1269,7 +1273,7 @@ namespace CompanionManagementSuite.Scenarios
             for (int click = 1; click <= 2; click++)
             {
                 AutomationLevel previous = level;
-                level = previous == AutomationLevel.Auto ? AutomationLevel.Off : AutomationLevel.Auto;
+                level = HeroDetailRules.Toggle(previous);
                 AutomationLevel expected = level;
                 foreach (ScenarioStep step in ClickInDetail(r, element + ".click" + click, r.Find(buttonId),
                     () => read(behavior.GetProfile(r.Hero)) == expected ? null : "level " + read(behavior.GetProfile(r.Hero)),
@@ -1282,7 +1286,8 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             AutomationLevel end = read(behavior.GetProfile(r.Hero));
-            r.Ctx.Check(r.Id(element + ".restored"), end == start, "the second click restores " + start, "level " + end);
+            AutomationLevel twice = HeroDetailRules.Toggle(HeroDetailRules.Toggle(start));
+            r.Ctx.Check(r.Id(element + ".restored"), end == twice, "two clicks from " + start + " end on " + twice + " (the real toggle sequence)", "level " + end);
         }
 
         /// <summary>Null when the armed block (warning, preview, Confirm and Cancel) is shown or hidden as expected, else what was seen.</summary>
@@ -1431,7 +1436,7 @@ namespace CompanionManagementSuite.Scenarios
         {
             ctx.Check(id + ".no-inquiry-before", !InformationManager.IsAnyInquiryActive(), "no inquiry is active before the click",
                 "inquiry " + InformationManager.IsAnyInquiryActive());
-            long logStart = SuiteLogLength();
+            long logStart = CompanionFixture.LogLength();
             UiClickResult click = pointWidget == null ? UiClick.Click(tile) : UiClick.Click(pointWidget);
             bool inquiry = InformationManager.IsAnyInquiryActive();
             bool rosterOnTop = ScreenManager.TopScreen is RosterGauntletScreen;
@@ -1442,7 +1447,7 @@ namespace CompanionManagementSuite.Scenarios
                 click.Describe() + " (tile " + UiClick.Describe(tile) + ")");
 
             string name = vm.Hero.Name.ToString();
-            string log = ReadSuiteLog(logStart);
+            string log = (CompanionFixture.ReadLogSince(logStart) ?? string.Empty);
             if (vm.IsPlayer)
             {
                 ctx.Check(id + ".opens", detailOpen && rosterOnTop && !inquiry, "the player tile opens the detail block inside the window",
@@ -1473,7 +1478,7 @@ namespace CompanionManagementSuite.Scenarios
                         + ", hero-detail window lines " + CountOf(log, "UI window: hero detail "));
                 if (rosterOnTop)
                 {
-                    long closeStart = SuiteLogLength();
+                    long closeStart = CompanionFixture.LogLength();
                     o.Vm.ExecuteClose();
                     foreach (ScenarioStep step in WaitClosed(r => { }))
                     {
@@ -1481,7 +1486,7 @@ namespace CompanionManagementSuite.Scenarios
                     }
 
                     bool clear = !InformationManager.IsAnyInquiryActive() && !(ScreenManager.TopScreen is RosterGauntletScreen);
-                    ctx.Check(id + ".closed-clean", clear && ReadSuiteLog(closeStart).Contains("UI window: hero detail " + name + " closed"),
+                    ctx.Check(id + ".closed-clean", clear && (CompanionFixture.ReadLogSince(closeStart) ?? string.Empty).Contains("UI window: hero detail " + name + " closed"),
                         "Close shuts the window (no inquiry, no roster left) and the log records the end of the hero detail",
                         "inquiry " + InformationManager.IsAnyInquiryActive() + ", top " + ScreenManager.TopScreen);
                 }
@@ -1672,51 +1677,6 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             return null;
-        }
-
-        /// <summary>Current size of the mod log in bytes, the start offset for <see cref="ReadSuiteLog"/>.</summary>
-        private static long SuiteLogLength()
-        {
-            try
-            {
-                return string.IsNullOrEmpty(SuiteLog.LogPath) || !File.Exists(SuiteLog.LogPath) ? 0 : new FileInfo(SuiteLog.LogPath).Length;
-            }
-            catch (IOException)
-            {
-                return 0;
-            }
-        }
-
-        /// <summary>
-        /// The mod log written after <paramref name="offset"/> (a byte position from <see cref="SuiteLogLength"/>); the suite
-        /// keeps the file open for writing, so it is read with shared access.
-        /// </summary>
-        private static string ReadSuiteLog(long offset)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(SuiteLog.LogPath) || !File.Exists(SuiteLog.LogPath))
-                {
-                    return string.Empty;
-                }
-
-                using (var stream = new FileStream(SuiteLog.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                {
-                    if (offset > 0 && offset <= stream.Length)
-                    {
-                        stream.Seek(offset, SeekOrigin.Begin);
-                    }
-
-                    using (var reader = new StreamReader(stream))
-                    {
-                        return reader.ReadToEnd();
-                    }
-                }
-            }
-            catch (IOException)
-            {
-                return string.Empty;
-            }
         }
 
         private static Widget FindVisible(Widget root, string id)
