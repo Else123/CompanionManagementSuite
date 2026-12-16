@@ -11,6 +11,8 @@
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
+    <!-- The PDB ships with the mod: map the build folder so no Windows user path lands in the DLL, PDB or log stack traces (T-0654). -->
+    <PathMap>$(MSBuildProjectDirectory)=CompanionManagementSuite</PathMap>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
     <DebugSymbols>true</DebugSymbols>
