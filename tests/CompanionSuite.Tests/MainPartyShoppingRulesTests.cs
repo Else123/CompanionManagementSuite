@@ -130,6 +130,28 @@ namespace CompanionSuite.Tests
             }
         }
 
+        // ---- modifier clamps ----
+
+        [Theory]
+        [InlineData(1.2, 1.0)]
+        [InlineData(1.0, 1.0)]
+        [InlineData(0.8, 0.8)]
+        [InlineData(0.0, 0.0)]
+        public void OfferFactorIgnoresABonusAndKeepsAMalus(double factor, double expected)
+        {
+            Assert.Equal(expected, MainPartyShoppingRules.OfferFactor(factor), 9);
+        }
+
+        [Theory]
+        [InlineData(1.2, 1.2)]
+        [InlineData(1.0, 1.0)]
+        [InlineData(0.8, 1.0)]
+        [InlineData(0.0, 1.0)]
+        public void WornFactorKeepsABonusAndIgnoresAMalus(double factor, double expected)
+        {
+            Assert.Equal(expected, MainPartyShoppingRules.WornFactor(factor), 9);
+        }
+
         // ---- texts ----
 
         [Fact]

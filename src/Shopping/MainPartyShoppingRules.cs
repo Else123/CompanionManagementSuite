@@ -88,6 +88,24 @@ namespace CompanionSuite.Shopping
         }
 
         /// <summary>
+        /// Modifier factor an OFFER is rated with for a main-party companion: a bonus is ignored, a malus counts. The inventory
+        /// equip pass sees items without modifiers, so a purchase must also be an improvement at the plain rating.
+        /// </summary>
+        public static double OfferFactor(double factor)
+        {
+            return Math.Min(1.0, factor);
+        }
+
+        /// <summary>
+        /// Modifier factor a WORN item is rated with for a main-party companion: a bonus counts, a malus is ignored (the
+        /// mirror of <see cref="OfferFactor"/>), so a swap back by the equip pass cannot make the next purchase look new.
+        /// </summary>
+        public static double WornFactor(double factor)
+        {
+            return Math.Max(1.0, factor);
+        }
+
+        /// <summary>
         /// Stable log text of a reason (no numbers, no names, so the skip dedupe works). Null for None. View C maps the
         /// enum to its own localized note.
         /// </summary>

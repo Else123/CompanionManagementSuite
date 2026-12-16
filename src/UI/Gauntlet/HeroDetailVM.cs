@@ -446,7 +446,9 @@ namespace CompanionSuite.UI.Gauntlet
                         .SetTextVariable("WEEKLY", weekly).SetTextVariable("SAVED", account.Balance).ToString();
             ShoppingMinusEnabled = HeroShoppingRules.MinusEnabled(hasAccount, unlimited, weekly);
             ShoppingPlusEnabled = HeroShoppingRules.PlusEnabled(hasAccount, unlimited, weekly, AllowanceAccount.MaxWeeklyAmount);
-            ShoppingHint.HintText = new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. What they buy is paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
+            ShoppingHint.HintText = (unlimited
+                    ? new TextObject("{=CMS_Detail_ShopHintUnlimited}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse; the allowance is unlimited. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
+                    : new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}."))
                 .SetTextVariable("RESERVE", reserve);
             AllowanceStepHint.HintText = new TextObject("{=CMS_Detail_ShopStepHint}Changes the weekly allowance in steps of {STEP} gold; it is saved on every allowance day. Minus on an unlimited allowance turns unlimited off.")
                 .SetTextVariable("STEP", HeroShoppingRules.Step);

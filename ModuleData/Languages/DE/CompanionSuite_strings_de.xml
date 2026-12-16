@@ -159,13 +159,13 @@
     <string id="CMS_Shopping_LootAlso" text="{ITEMS} aus der Beute angelegt." />
     <string id="CMS_Shopping_ResaleGain" text="Der Verkauf alter Ausrüstung brachte {GAIN} Gold." />
     <string id="CMS_Shopping_Stopped" text="{LEADER} hat das Einkaufen in {TOWN} beendet: Dein Gold würde unter die Reserve von {RESERVE} fallen." />
-    <string id="CMS_Shopping_ShopFailed" text="Das Einkaufen von {LEADER} in {TOWN} wurde durch einen Fehler unterbrochen; {COST} Gold netto wurden dem Budget abgezogen." />
+    <string id="CMS_Shopping_ShopFailed" text="Das Einkaufen von {LEADER} in {TOWN} wurde durch einen Fehler unterbrochen; {COST} Gold netto wurden vom Budget abgezogen." />
     <string id="CMS_Shopping_VisitCost" text="Companion Suite: Gefährten haben in {TOWN} für netto {COST} Gold eingekauft: {LIST}." />
     <string id="CMS_Shopping_VisitEven" text="Companion Suite: Gefährten haben in {TOWN} ohne Nettokosten eingekauft: {LIST}." />
     <string id="CMS_Shopping_VisitGain" text="Companion Suite: Gefährten haben in {TOWN} eingekauft und {GAIN} Gold im Plus abgeschlossen: {LIST}." />
-    <string id="CMS_Shopping_VisitPrefix" text="Companion Suite:" />
-    <string id="CMS_Shopping_VisitMoved" text="{COUNT} ersetzte(r) Gegenstand/Gegenstände konnte(n) nicht verkauft werden und landete(n) in deinem Inventar." />
-    <string id="CMS_Shopping_VisitError" text="Ein Fehler hat das Einkaufen unterbrochen; {COST} Gold netto wurden dem Budget abgezogen." />
+    <string id="CMS_Shopping_VisitEventsOnly" text="Companion Suite: Einkauf in {TOWN}:" />
+    <string id="CMS_Shopping_VisitMoved" text="Die Stadt konnte {COUNT} ersetzte(s) Stück(e) nicht bezahlen; sie liegen jetzt in deinem Inventar." />
+    <string id="CMS_Shopping_VisitError" text="Ein Fehler hat das Einkaufen unterbrochen; {COST} Gold netto wurden vom Budget abgezogen." />
     <string id="CMS_Shopping_VisitFromInventory" text="Aus deinem Inventar: {LIST}." />
     <string id="CMS_Shopping_VisitInventoryOnly" text="Companion Suite: Gefährten haben sich in {TOWN} aus deinem Inventar besser ausgerüstet: {LIST}." />
     <string id="CMS_Shopping_McmMaxShare" text="Höchstanteil pro Gegenstand" />
@@ -310,7 +310,8 @@
     <string id="CMS_Detail_ShopNoAllowance" text="Noch kein Budget" />
     <string id="CMS_Detail_ShopUnlimited" text="Budget: unbegrenzt" />
     <string id="CMS_Detail_ShopAmount" text="{WEEKLY} Gold pro Woche, {SAVED} zurückgelegt" />
-    <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Was sie kaufen, bezahlst du aus deiner Börse, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
+    <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Der Einkauf wird aus deiner Börse bezahlt, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
+    <string id="CMS_Detail_ShopHintUnlimited" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Der Einkauf wird aus deiner Börse bezahlt; das Budget ist unbegrenzt. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
     <string id="CMS_Detail_ShopStepHint" text="Ändert das Wochenbudget in Schritten von {STEP} Gold; es wird an jedem Budgettag zurückgelegt. Minus bei unbegrenztem Budget schaltet unbegrenzt aus." />
     <string id="CMS_Detail_ShopNoteAutoEquip" text="Auto-Ausrüstung ist aus, deshalb kauft dieser Held nicht ein." />
     <string id="CMS_Detail_ShopNoteReserve" text="Es wird nichts gekauft, solange dein Gold bei oder unter der Reserve von {RESERVE} liegt." />

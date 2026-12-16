@@ -127,7 +127,7 @@ namespace CompanionSuite.UI
             TextObject text;
             if (line.Kind == MainPartyLineKind.EventsOnly)
             {
-                text = new TextObject("{=CMS_Shopping_VisitPrefix}Companion Suite:");
+                text = new TextObject("{=CMS_Shopping_VisitEventsOnly}Companion Suite: shopping in {TOWN}:");
             }
             else if (line.Kind == MainPartyLineKind.InventoryOnly)
             {
@@ -164,13 +164,13 @@ namespace CompanionSuite.UI
 
             if (line.MovedToInventory > 0)
             {
-                message += " " + new TextObject("{=CMS_Shopping_VisitMoved}{COUNT} replaced item(s) could not be sold and went to your inventory.")
+                message += " " + new TextObject("{=CMS_Shopping_VisitMoved}The town could not pay for {COUNT} replaced item(s); they are now in your inventory.")
                     .SetTextVariable("COUNT", line.MovedToInventory).ToString();
             }
 
             if (line.ErrorNetCost != 0)
             {
-                message += " " + new TextObject("{=CMS_Shopping_VisitError}An error interrupted the shopping; {COST} gold net was booked against the allowance.")
+                message += " " + new TextObject("{=CMS_Shopping_VisitError}An error interrupted the shopping; {COST} gold net was deducted from the allowance.")
                     .SetTextVariable("COST", line.ErrorNetCost).ToString();
             }
 

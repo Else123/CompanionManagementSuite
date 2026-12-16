@@ -167,7 +167,8 @@ namespace CompanionSuite
                 SuiteServices.AllowanceService,
                 new MarketGateway(),
                 new LeaderEquipApplier(),
-                new Shopping.ShoppingPlanner());
+                new Shopping.ShoppingPlanner(),
+                _equipService);
             allowanceBehavior.Shopping = shopping;
             var mainPartyShopping = new MainPartyShoppingService(behavior, _equipService, shopping, SuiteServices.AllowanceService);
             allowanceBehavior.MainPartyShopping = mainPartyShopping;

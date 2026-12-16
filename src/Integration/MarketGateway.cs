@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Equip;
@@ -46,10 +47,14 @@ namespace CompanionSuite.Integration
 
         /// <summary>
         /// Reads the town's equipment stock with current buy prices, the leader's own party loot (price 0)
-        /// and the leader's worn gear with its resale price into one planner-ready snapshot.
+        /// and the leader's worn gear with its resale price into one planner-ready snapshot. With
+        /// <paramref name="mainPartyRating"/> (D19, companion in the main party) an offer is rated with a bonus-free and a worn
+        /// item with a malus-free modifier factor (<see cref="MainPartyShoppingRules"/>), prices and item ids unchanged.
         /// </summary>
-        public MarketSnapshot Read(Settlement settlement, Hero leader)
+        public MarketSnapshot Read(Settlement settlement, Hero leader, bool mainPartyRating = false)
         {
+            Func<double, double> offerRule = mainPartyRating ? (Func<double, double>)MainPartyShoppingRules.OfferFactor : null;
+            Func<double, double> wornRule = mainPartyRating ? (Func<double, double>)MainPartyShoppingRules.WornFactor : null;
             var snapshot = new MarketSnapshot();
             snapshot.TownGold = TownGold(settlement);
             MobileParty party = PricingParty(leader);
@@ -71,7 +76,7 @@ namespace CompanionSuite.Integration
                 }
 
                 int price = town.GetItemPrice(element, party, false);
-                snapshot.AddOffer(new MarketOffer(ItemViewMapper.ToView(element), price, OfferSource.TownMarket), element);
+                snapshot.AddOffer(new MarketOffer(ItemViewMapper.ToView(element, offerRule), price, OfferSource.TownMarket), element);
             }
 
             ItemRoster loot = RosterOf(leader);
@@ -90,7 +95,7 @@ namespace CompanionSuite.Integration
                     continue;
                 }
 
-                snapshot.AddOffer(new MarketOffer(ItemViewMapper.ToView(element), 0, OfferSource.PartyLoot), element);
+                snapshot.AddOffer(new MarketOffer(ItemViewMapper.ToView(element, offerRule), 0, OfferSource.PartyLoot), element);
             }
 
             Equipment equipment = leader.BattleEquipment;
@@ -100,7 +105,7 @@ namespace CompanionSuite.Integration
                 EquipmentElement worn = equipment.GetEquipmentFromSlot(index);
                 if (!worn.IsEmpty)
                 {
-                    snapshot.AddWornArmor(slot, ToWorn(town, party, worn), index);
+                    snapshot.AddWornArmor(slot, ToWorn(town, party, worn, wornRule), index);
                 }
             }
 
@@ -110,7 +115,7 @@ namespace CompanionSuite.Integration
                 EquipmentElement worn = equipment.GetEquipmentFromSlot(index);
                 if (!worn.IsEmpty)
                 {
-                    snapshot.AddWornWeapon(ToWorn(town, party, worn), index);
+                    snapshot.AddWornWeapon(ToWorn(town, party, worn, wornRule), index);
                 }
             }
 
@@ -488,9 +493,9 @@ namespace CompanionSuite.Integration
             }
         }
 
-        private static WornItem ToWorn(Town town, MobileParty party, EquipmentElement worn)
+        private static WornItem ToWorn(Town town, MobileParty party, EquipmentElement worn, Func<double, double> factorRule)
         {
-            return new WornItem(ItemViewMapper.ToView(worn), town.GetItemPrice(worn, party, true));
+            return new WornItem(ItemViewMapper.ToView(worn, factorRule), town.GetItemPrice(worn, party, true));
         }
 
         /// <summary>Armor, weapons, ammo, shields, riding mounts and harness; no trade goods, pack animals or livestock.</summary>

@@ -25,14 +25,17 @@ namespace CompanionSuite.Integration
         private readonly MarketGateway _gateway;
         private readonly LeaderEquipApplier _applier;
         private readonly ShoppingPlanner _planner;
+        private readonly AutoEquipService _equip;
 
         public LeaderShoppingService(
             CompanionSuiteBehavior profiles,
             AllowanceService allowance,
             MarketGateway gateway,
             LeaderEquipApplier applier,
-            ShoppingPlanner planner)
+            ShoppingPlanner planner,
+            AutoEquipService equip)
         {
+            _equip = equip;
             _profiles = profiles;
             _allowance = allowance;
             _gateway = gateway;
@@ -102,10 +105,21 @@ namespace CompanionSuite.Integration
         /// </summary>
         public ShoppingResult ShopAsMainPartyMember(Hero hero, Settlement settlement)
         {
+            int goldBefore = Hero.MainHero != null ? Hero.MainHero.Gold : 0;
             ShoppingResult result = null;
             try
             {
                 result = Shop(hero, settlement, ShopMode.MainParty);
+            }
+            catch (Exception ex)
+            {
+                // A fault outside the inner try: report what the purse lost and what the release below moves, not nothing.
+                SuiteLog.Error("main party shopping " + (hero != null ? hero.Name.ToString() : "(null hero)"), ex);
+                SuiteLog.Count("shopping", ProofOutcome.Failed);
+                result = ShoppingResult.Executed();
+                result.Failed = true;
+                result.StopReason = "error: " + ex.GetType().Name;
+                result.NetCost = Hero.MainHero != null ? goldBefore - Hero.MainHero.Gold : 0;
             }
             finally
             {
@@ -208,7 +222,7 @@ namespace CompanionSuite.Integration
                         SuiteLog.Trace("no budget - only own loot can be equipped");
                     }
 
-                    MarketSnapshot snapshot = _gateway.Read(settlement, leader);
+                    MarketSnapshot snapshot = _gateway.Read(settlement, leader, mode == ShopMode.MainParty);
                     SuiteLog.Trace("offers: " + snapshot.Offers.Count + " (town gold " + snapshot.TownGold + ")");
                     offerCount = snapshot.Offers.Count;
                     var request = new ShoppingRequest(
@@ -573,11 +587,11 @@ namespace CompanionSuite.Integration
             return null;
         }
 
-        /// <summary>Pinned archetype, else the live suggestion (same fallback as Auto-Equip).</summary>
+        /// <summary>The role Auto-Equip uses (pinned only when set by hand, else the live suggestion with its fallback).</summary>
         private CombatArchetype ResolveArchetype(Hero leader)
         {
-            CombatArchetype archetype = _profiles.GetProfile(leader).Archetype;
-            return archetype != CombatArchetype.Undefined ? archetype : _profiles.SuggestArchetype(leader).Archetype;
+            string source;
+            return _equip.ResolveArchetype(leader, _profiles.GetProfile(leader), out source);
         }
 
         private enum StopKind

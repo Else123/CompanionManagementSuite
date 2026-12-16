@@ -271,6 +271,36 @@ namespace CompanionSuite.Tests
             Assert.DoesNotContain("xbow", BoughtIds(plan));
         }
 
+        // ---- main party: modifier clamps (D19) ------------------------------------------------
+
+        private ShoppingPlan PlanBody(float wornBase, double wornFactor, float offerBase, double offerFactor)
+        {
+            // The same rating the market snapshot applies for a main-party companion: offer min(1, f), worn max(1, f).
+            var worn = new Dictionary<EquipSlot, WornItem>
+            {
+                { EquipSlot.Body, new WornItem(Item("B", ItemCategory.BodyArmor, (float)(wornBase * MainPartyShoppingRules.WornFactor(wornFactor))), 20) },
+            };
+            var offers = new List<MarketOffer>
+            {
+                Market(Item("A|fine", ItemCategory.BodyArmor, (float)(offerBase * MainPartyShoppingRules.OfferFactor(offerFactor))), 100),
+            };
+            return _planner.Plan(Request(CombatArchetype.Infantry, offers, 1000, worn: worn));
+        }
+
+        [Fact]
+        public void MainParty_FineOfferThatOnlyBeatsThePlainWornItemByItsModifierIsNotBought()
+        {
+            // Worn plain B 40; Fine A base 38 x 1.2 = 45.6 would pass the 10 % margin (44), but the equip pass sees A as 38.
+            Assert.Empty(PlanBody(40f, 1.0, 38f, 1.2).Purchases);
+        }
+
+        [Fact]
+        public void MainParty_RealUpgradeIsStillBoughtWhateverTheModifier()
+        {
+            var plan = PlanBody(40f, 1.0, 50f, 1.2);
+            Assert.Equal(new List<string> { "A|fine" }, plan.Purchases.SelectMany(p => p.Acquired).Select(o => o.Item.ItemId).ToList());
+        }
+
         // ---- budget, share, resale ------------------------------------------------------------
 
         [Fact]

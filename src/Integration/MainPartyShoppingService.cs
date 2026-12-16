@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
@@ -212,20 +213,31 @@ namespace CompanionSuite.Integration
 
             int bought = visit.TotalBought;
             int slots = visit.TotalInventorySlots;
-            if (bought > 0 || slots > 0)
+            int moved = visit.TotalMovedToInventory;
+            int errorGold = visit.Heroes.Where(h => h.ShoppingError).Sum(h => h.NetCost);
+            bool errored = visit.Heroes.Any(h => h.ShoppingError || h.Failed);
+            if (bought > 0 || slots > 0 || moved > 0 || errorGold != 0)
             {
+                string after = bought + " item(s) bought, " + slots + " inventory slot(s), chat line " + (visit.ChatShown ? "shown" : "not shown");
+                if (moved > 0)
+                {
+                    after += ", " + moved + " item(s) moved to the inventory";
+                }
+
+                if (errorGold != 0)
+                {
+                    after += ", error after booking " + errorGold + " gold";
+                }
+
                 SuiteLog.Decision("town-visit", visit.TownName,
-                    takingPart + " companion(s) took part",
-                    bought + " item(s) bought, " + slots + " inventory slot(s), chat line " + (visit.ChatShown ? "shown" : "not shown"),
-                    null,
-                    "net cost " + visit.NetCost);
-                SuiteLog.Count("town-visit", ProofOutcome.Changed);
+                    takingPart + " companion(s) took part", after, null, "net cost " + visit.NetCost);
+                SuiteLog.Count("town-visit", errored ? ProofOutcome.Failed : ProofOutcome.Changed);
             }
             else
             {
                 SuiteLog.Decision("town-visit", visit.TownName,
                     takingPart + " companion(s) took part", "nothing changed", null, null);
-                SuiteLog.Count("town-visit", ProofOutcome.Skipped);
+                SuiteLog.Count("town-visit", errored ? ProofOutcome.Failed : ProofOutcome.Skipped);
             }
         }
     }

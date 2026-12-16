@@ -1,3 +1,4 @@
+using System;
 using CompanionSuite.Equip;
 using CompanionSuite.Shopping;
 using CompanionSuite.Suitability;
@@ -68,6 +69,15 @@ namespace CompanionSuite.Integration
         /// </summary>
         public static ItemView ToView(EquipmentElement element)
         {
+            return ToView(element, null);
+        }
+
+        /// <summary>
+        /// Like <see cref="ToView(EquipmentElement)"/>, with <paramref name="factorRule"/> applied to the modifier factor before
+        /// it scales the effectiveness (null = unchanged). The id stays "id|modifier" whatever the rule.
+        /// </summary>
+        public static ItemView ToView(EquipmentElement element, Func<double, double> factorRule)
+        {
             ItemView view = ToView(element.Item);
             ItemModifier modifier = element.ItemModifier;
             if (modifier == null)
@@ -76,6 +86,11 @@ namespace CompanionSuite.Integration
             }
 
             double factor = FactorOf(element);
+            if (factorRule != null)
+            {
+                factor = factorRule(factor);
+            }
+
             return new ItemView(
                 element.Item.StringId + "|" + modifier.StringId,
                 view.Category,
