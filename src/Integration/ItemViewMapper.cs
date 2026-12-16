@@ -60,7 +60,8 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Modifier-aware view, used by market shopping only (Auto-Equip keeps <see cref="ToView(ItemObject)"/>).
+        /// Modifier-aware view, used by market shopping only (Auto-Equip keeps <see cref="ToView(ItemObject)"/>). The market
+        /// snapshot of a main-party companion rates the modifier factor through <see cref="ToView(EquipmentElement, System.Func{double, double})"/> instead.
         /// Without a modifier it equals the base view. With one, the item id becomes "id|modifier" (so two
         /// variants of one item stay distinct for the planner) and the effectiveness is the base value times
         /// the modifier's <see cref="ModifierFactor"/>, derived from the engine's modified stats against the

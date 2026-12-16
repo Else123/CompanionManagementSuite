@@ -164,8 +164,9 @@
     <string id="CMS_Shopping_VisitEven" text="Companion Suite: Gefährten haben in {TOWN} ohne Nettokosten eingekauft: {LIST}." />
     <string id="CMS_Shopping_VisitGain" text="Companion Suite: Gefährten haben in {TOWN} eingekauft und {GAIN} Gold im Plus abgeschlossen: {LIST}." />
     <string id="CMS_Shopping_VisitEventsOnly" text="Companion Suite: Einkauf in {TOWN}:" />
-    <string id="CMS_Shopping_VisitMoved" text="Die Stadt konnte {COUNT} ersetzte(s) Stück(e) nicht bezahlen; sie liegen jetzt in deinem Inventar." />
-    <string id="CMS_Shopping_VisitError" text="Ein Fehler hat das Einkaufen unterbrochen; {COST} Gold netto wurden vom Budget abgezogen." />
+    <string id="CMS_Shopping_VisitMoved" text="Die Stadt konnte {COUNT} Teil(e) nicht bezahlen; sie liegen jetzt in deinem Inventar." />
+    <string id="CMS_Shopping_VisitError" text="Ein Fehler hat das Einkaufen unterbrochen; netto wurden {COST} Gold ausgegeben." />
+    <string id="CMS_Shopping_VisitErrorNoAmount" text="Ein Fehler hat das Einkaufen unterbrochen." />
     <string id="CMS_Shopping_VisitFromInventory" text="Aus deinem Inventar: {LIST}." />
     <string id="CMS_Shopping_VisitInventoryOnly" text="Companion Suite: Gefährten haben sich in {TOWN} aus deinem Inventar besser ausgerüstet: {LIST}." />
     <string id="CMS_Shopping_McmMaxShare" text="Höchstanteil pro Gegenstand" />

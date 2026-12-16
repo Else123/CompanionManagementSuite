@@ -119,6 +119,33 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void ErrorsOfTwoHeroesThatCancelToZeroStillFormALine()
+        {
+            var spent = Hero("Ana", 100);
+            spent.ShoppingError = true;
+            var gained = Hero("Bor", -100);
+            gained.ShoppingError = true;
+            MainPartyVisitLine line = MainPartyVisitSummary.Build(Visit(spent, gained));
+
+            Assert.Equal(MainPartyLineKind.EventsOnly, line.Kind);
+            Assert.True(line.ErrorWithGold);
+            Assert.Equal(0, line.NetCost);
+            Assert.Equal(100, line.ErrorNetCost);
+        }
+
+        [Fact]
+        public void ErrorWithANetGainNamesNoAmount()
+        {
+            var hero = Hero("Ana", -50);
+            hero.ShoppingError = true;
+            MainPartyVisitLine line = MainPartyVisitSummary.Build(Visit(hero));
+
+            Assert.Equal(MainPartyLineKind.EventsOnly, line.Kind);
+            Assert.True(line.ErrorWithGold);
+            Assert.Equal(0, line.ErrorNetCost);
+        }
+
+        [Fact]
         public void ErrorWithoutGoldMovedGivesNoLine()
         {
             var hero = Hero("Ana", 0);

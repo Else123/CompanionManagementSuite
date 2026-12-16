@@ -93,7 +93,15 @@ namespace CompanionSuite.Integration
             catch (Exception ex)
             {
                 SuiteLog.Error("release visit transit", ex);
-                SuiteLog.Count("shopping", ProofOutcome.Failed);
+                if (result == null || !result.Failed)
+                {
+                    SuiteLog.Count("shopping", ProofOutcome.Failed);
+                }
+
+                if (result != null)
+                {
+                    result.Failed = true;
+                }
             }
         }
 
@@ -109,14 +117,22 @@ namespace CompanionSuite.Integration
             ShoppingResult result = null;
             try
             {
-                result = Shop(hero, settlement, ShopMode.MainParty);
+                result = Shop(hero, settlement, ShopMode.MainParty, executed => result = executed);
             }
             catch (Exception ex)
             {
-                // A fault outside the inner try: report what the purse lost and what the release below moves, not nothing.
+                // A fault outside the inner try: keep what the visit already recorded (bought/sold ids) and report the purse delta.
                 SuiteLog.Error("main party shopping " + (hero != null ? hero.Name.ToString() : "(null hero)"), ex);
-                SuiteLog.Count("shopping", ProofOutcome.Failed);
-                result = ShoppingResult.Executed();
+                if (result == null)
+                {
+                    result = ShoppingResult.Executed();
+                }
+
+                if (!result.Failed)
+                {
+                    SuiteLog.Count("shopping", ProofOutcome.Failed);
+                }
+
                 result.Failed = true;
                 result.StopReason = "error: " + ex.GetType().Name;
                 result.NetCost = Hero.MainHero != null ? goldBefore - Hero.MainHero.Gold : 0;
@@ -143,7 +159,7 @@ namespace CompanionSuite.Integration
             MainParty = 2,
         }
 
-        private ShoppingResult Shop(Hero leader, Settlement settlement, ShopMode mode)
+        private ShoppingResult Shop(Hero leader, Settlement settlement, ShopMode mode, Action<ShoppingResult> onExecuted = null)
         {
             AllowanceAccount account;
             string skip;
@@ -187,6 +203,8 @@ namespace CompanionSuite.Integration
             bool reserveBound = account.Unlimited || Math.Max(0, playerStart - reserve) < account.Balance;
 
             CombatArchetype archetype = ResolveArchetype(leader);
+
+            // Guard only: the shared resolver always falls back to a role, so this cannot trigger today.
             if (archetype == CombatArchetype.Undefined)
             {
                 SuiteLog.Skip("shopping", leader.Name.ToString(), "no archetype");
@@ -202,6 +220,10 @@ namespace CompanionSuite.Integration
             {
                 int leaderStart = leader.Gold;
                 result = ShoppingResult.Executed();
+                if (onExecuted != null)
+                {
+                    onExecuted(result);
+                }
 
                 // Items that sit in the leader's party roster on the way to the town; sold back after a fault.
                 var inFlight = new List<EquipmentElement>();

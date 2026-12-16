@@ -214,9 +214,11 @@ namespace CompanionSuite.Integration
             int bought = visit.TotalBought;
             int slots = visit.TotalInventorySlots;
             int moved = visit.TotalMovedToInventory;
+            int sold = visit.Heroes.Sum(h => h.SoldItemIds.Count);
             int errorGold = visit.Heroes.Where(h => h.ShoppingError).Sum(h => h.NetCost);
+            bool errorWithGold = visit.Heroes.Any(h => h.ShoppingError && h.NetCost != 0);
             bool errored = visit.Heroes.Any(h => h.ShoppingError || h.Failed);
-            if (bought > 0 || slots > 0 || moved > 0 || errorGold != 0)
+            if (bought > 0 || sold > 0 || slots > 0 || moved > 0 || errorWithGold)
             {
                 string after = bought + " item(s) bought, " + slots + " inventory slot(s), chat line " + (visit.ChatShown ? "shown" : "not shown");
                 if (moved > 0)
@@ -224,9 +226,9 @@ namespace CompanionSuite.Integration
                     after += ", " + moved + " item(s) moved to the inventory";
                 }
 
-                if (errorGold != 0)
+                if (errorWithGold)
                 {
-                    after += ", error after booking " + errorGold + " gold";
+                    after += ", error after " + errorGold + " gold net";
                 }
 
                 SuiteLog.Decision("town-visit", visit.TownName,

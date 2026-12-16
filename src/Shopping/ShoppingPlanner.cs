@@ -205,7 +205,7 @@ namespace CompanionSuite.Shopping
             int maxResale = worn.Sum(w => w.ResalePrice);
             var candidates = worn.Select(w => w.Item).ToList();
             candidates.AddRange(pool
-                .Where(o => IsWeapon(o.Item.Category) && run.Fits(o.BuyPrice, maxResale))
+                .Where(o => IsWeapon(o.Item.Category) && run.Fits(o.BuyPrice, maxResale) && !IsNoBetterVariantOfWorn(o.Item, worn))
                 .Select(o => o.Item));
 
             IReadOnlyList<ItemView> target =
@@ -230,6 +230,30 @@ namespace CompanionSuite.Shopping
 
             run.Commit(ShoppingStep.Weapons, acquired, replaced);
             return true;
+        }
+
+        /// <summary>
+        /// Another variant ("id|modifier" or plain "id") of a worn weapon that is not rated higher. The selector breaks such a tie by
+        /// item id, which would swap the worn piece for a pointless purchase whenever another slot improves.
+        /// </summary>
+        private static bool IsNoBetterVariantOfWorn(ItemView offer, IReadOnlyList<WornItem> worn)
+        {
+            // Thrown weapons and ammo fill more than one slot: another variant may be the second stack, not a swap.
+            if (offer.Category == ItemCategory.Thrown || offer.Category == ItemCategory.Arrows || offer.Category == ItemCategory.Bolts)
+            {
+                return false;
+            }
+
+            string baseId = BaseId(offer.ItemId);
+            return worn.Any(w => w.Item.ItemId != offer.ItemId
+                && BaseId(w.Item.ItemId) == baseId
+                && offer.Effectiveness <= w.Item.Effectiveness);
+        }
+
+        private static string BaseId(string itemId)
+        {
+            int bar = itemId.IndexOf('|');
+            return bar < 0 ? itemId : itemId.Substring(0, bar);
         }
 
         private static List<MarketOffer> NewWeaponOffers(

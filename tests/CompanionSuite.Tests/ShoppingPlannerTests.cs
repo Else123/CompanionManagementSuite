@@ -301,6 +301,38 @@ namespace CompanionSuite.Tests
             Assert.Equal(new List<string> { "A|fine" }, plan.Purchases.SelectMany(p => p.Acquired).Select(o => o.Item.ItemId).ToList());
         }
 
+        [Fact]
+        public void MainParty_WornModifierVariantIsKeptOnEqualRatingWhenAnotherWeaponImproves()
+        {
+            // Worn "sword|rusty" is rated like the plain "sword" offer (20 = 20). A shield is a real improvement; the plain sword
+            // must not be bought on the side just because its id sorts before "sword|rusty".
+            var sword = new WornItem(Item("sword|rusty", ItemCategory.OneHandedWeapon, 20f), 10);
+            var offers = new List<MarketOffer>
+            {
+                Market(Item("sword", ItemCategory.OneHandedWeapon, 20f), 30),
+                Market(Item("shield", ItemCategory.Shield, 30f), 40),
+            };
+
+            var plan = _planner.Plan(Request(CombatArchetype.Infantry, offers, 500, wornWeapons: new List<WornItem> { sword }));
+
+            Assert.Contains("shield", BoughtIds(plan));
+            Assert.DoesNotContain("sword", BoughtIds(plan));
+            Assert.DoesNotContain(plan.Purchases.SelectMany(p => p.Replaced), w => w.Item.ItemId == "sword|rusty");
+        }
+
+        [Fact]
+        public void SecondThrownStackOfAnotherVariantIsStillBought()
+        {
+            // Two stacks of thrown weapons are wanted: the plain variant must fill the free slot next to the worn better one.
+            var javelin = new WornItem(Item("javelin|fine", ItemCategory.Thrown, 22f), 10);
+            var offers = new List<MarketOffer> { Market(Item("javelin", ItemCategory.Thrown, 20f), 30) };
+
+            var plan = _planner.Plan(Request(CombatArchetype.Skirmisher, offers, 500, wornWeapons: new List<WornItem> { javelin }));
+
+            Assert.Contains("javelin", BoughtIds(plan));
+            Assert.Empty(plan.Purchases.SelectMany(x => x.Replaced));
+        }
+
         // ---- budget, share, resale ------------------------------------------------------------
 
         [Fact]

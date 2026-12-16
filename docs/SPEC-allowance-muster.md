@@ -577,6 +577,8 @@ line per town visit, inventory first, purchases straight onto the hero, no coupl
   hand, else the live suggestion), for leaders and governors too. Because the equip pass ignores modifiers, the market snapshot of
   a main-party companion rates an offer with `min(1, modifier factor)` and a worn item with `max(1, factor)`
   (`MainPartyShoppingRules.OfferFactor/WornFactor`; prices and ids unchanged), so no piece is bought twice for its bonus.
+  A leader or governor without weapon skills now shops in the fallback role (never "no archetype"), and the live suggestion is stored in the
+  profile as in the daily refresh (`ApplySuggestion`).
 - **Reserve** (`AllowanceReserve`, engine-free): `max(PlayerMinimumReserve, WageDays x daily wage of the main party)`, a
   floor, not an allocation. MCM "Keep wages (days)" (group 6, 0-30, default 3). It applies to every spender: main-party
   companions, leaders, governors and the trip budget. With the default 5000 a player with 300-800 gold has a budget of 0

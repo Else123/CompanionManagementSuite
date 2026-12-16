@@ -128,7 +128,10 @@ namespace CompanionSuite.Shopping
         /// <summary>Replaced items the town could not pay for that went to the party inventory (units, 0 = none).</summary>
         public int MovedToInventory { get; set; }
 
-        /// <summary>Net gold booked by shopping steps that ended in an error (0 = no such error to report).</summary>
+        /// <summary>True when at least one shopping step ended in an error after gold had moved (even if the heroes' costs cancel out).</summary>
+        public bool ErrorWithGold { get; set; }
+
+        /// <summary>Gold the player's purse lost in such errors (sum of the positive costs only; 0 = nothing to print, a gain gets no amount).</summary>
         public int ErrorNetCost { get; set; }
 
         /// <summary>Heroes that changed slots from the inventory with their slot count (always &gt; 0).</summary>
@@ -164,8 +167,9 @@ namespace CompanionSuite.Shopping
             line.Shoppers = string.Join(", ", shoppers);
             line.NetCost = visit.NetCost;
             line.MovedToInventory = visit.TotalMovedToInventory;
-            line.ErrorNetCost = visit.Heroes.Where(h => h.ShoppingError).Sum(h => h.NetCost);
-            bool events = line.MovedToInventory > 0 || line.ErrorNetCost != 0;
+            line.ErrorWithGold = visit.Heroes.Any(h => h.ShoppingError && h.NetCost != 0);
+            line.ErrorNetCost = visit.Heroes.Where(h => h.ShoppingError && h.NetCost > 0).Sum(h => h.NetCost);
+            bool events = line.MovedToInventory > 0 || line.ErrorWithGold;
             line.Kind = shoppers.Count > 0
                 ? MainPartyLineKind.Shopped
                 : line.InventoryEntries.Count > 0
