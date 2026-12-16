@@ -14,6 +14,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.Extensions;
+using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -848,6 +849,11 @@ namespace CompanionManagementSuite.Scenarios
             var r = new DetailRun { Ctx = ctx, Tag = tag, Hero = hero, Name = hero.Name.ToString() };
             string name = r.Name;
             CompanionProfile original = behavior.GetProfile(hero);
+
+            // Equip now moves items between the shared main inventory and the hero; both are put back in the finally.
+            ItemRoster inventory = MobileParty.MainParty.ItemRoster;
+            Dictionary<string, ItemRosterElement> inventoryBefore = RosterRows(inventory);
+            EquipmentElement[] gearBefore = GearOf(hero);
             try
             {
                 CompanionFixture.GivePoints(hero, 3, 1);
@@ -1136,7 +1142,15 @@ namespace CompanionManagementSuite.Scenarios
             finally
             {
                 behavior.SetProfile(hero, original);
+                RestoreRoster(inventory, inventoryBefore);
+                RestoreGear(hero, gearBefore);
             }
+
+            string inventoryDiff = DescribeRosterDiff(inventoryBefore, RosterRows(inventory));
+            bool gearSame = GearOf(hero).Select(ItemKey).SequenceEqual(gearBefore.Select(ItemKey));
+            ctx.Check(r.Id("equip-now.inventory-restored"), inventoryDiff.Length == 0 && gearSame,
+                "the main inventory and the hero's battle equipment are back to what they were before the clicks",
+                "inventory differences: " + (inventoryDiff.Length == 0 ? "none" : inventoryDiff) + "; equipment restored " + gearSame);
 
             CompanionProfile now = behavior.GetProfile(hero);
             ctx.Check(r.Id("profile-restored"), now.Archetype == original.Archetype && now.ArchetypeSource == original.ArchetypeSource
@@ -1280,6 +1294,78 @@ namespace CompanionManagementSuite.Scenarios
             bool developShown = develop != null && develop.IsRecursivelyVisible();
             return blockShown == armed && developShown == !armed
                 ? null : "armed block visible " + blockShown + ", Develop now visible " + developShown + " (expected " + armed + " / " + !armed + ")";
+        }
+
+        private static string ItemKey(EquipmentElement element)
+        {
+            return (element.Item == null ? "(empty)" : element.Item.StringId) + "|" + (element.ItemModifier == null ? string.Empty : element.ItemModifier.StringId);
+        }
+
+        /// <summary>The rows of an item roster by item and modifier (copies, so later changes to the roster do not alter them).</summary>
+        private static Dictionary<string, ItemRosterElement> RosterRows(ItemRoster roster)
+        {
+            var rows = new Dictionary<string, ItemRosterElement>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                if (row.EquipmentElement.Item != null && row.Amount > 0)
+                {
+                    rows[ItemKey(row.EquipmentElement)] = row;
+                }
+            }
+
+            return rows;
+        }
+
+        /// <summary>Row-by-row differences between two roster snapshots ("key before -> after"), empty when equal.</summary>
+        private static string DescribeRosterDiff(Dictionary<string, ItemRosterElement> before, Dictionary<string, ItemRosterElement> after)
+        {
+            var diffs = new List<string>();
+            foreach (string key in before.Keys.Union(after.Keys))
+            {
+                int was = before.ContainsKey(key) ? before[key].Amount : 0;
+                int now = after.ContainsKey(key) ? after[key].Amount : 0;
+                if (was != now)
+                {
+                    diffs.Add(key + " " + was + " -> " + now);
+                }
+            }
+
+            return string.Join(", ", diffs.ToArray());
+        }
+
+        /// <summary>Puts the roster back to the snapshot by adding the difference of every row.</summary>
+        private static void RestoreRoster(ItemRoster roster, Dictionary<string, ItemRosterElement> before)
+        {
+            Dictionary<string, ItemRosterElement> current = RosterRows(roster);
+            foreach (string key in before.Keys.Union(current.Keys).ToList())
+            {
+                int was = before.ContainsKey(key) ? before[key].Amount : 0;
+                int now = current.ContainsKey(key) ? current[key].Amount : 0;
+                if (was != now)
+                {
+                    roster.AddToCounts(before.ContainsKey(key) ? before[key].EquipmentElement : current[key].EquipmentElement, was - now);
+                }
+            }
+        }
+
+        private static EquipmentElement[] GearOf(Hero hero)
+        {
+            var slots = new EquipmentElement[(int)EquipmentIndex.NumEquipmentSetSlots];
+            for (int slot = 0; slot < slots.Length; slot++)
+            {
+                slots[slot] = hero.BattleEquipment.GetEquipmentFromSlot((EquipmentIndex)slot);
+            }
+
+            return slots;
+        }
+
+        private static void RestoreGear(Hero hero, EquipmentElement[] slots)
+        {
+            for (int slot = 0; slot < slots.Length; slot++)
+            {
+                hero.BattleEquipment.AddEquipmentToSlotWithoutAgent((EquipmentIndex)slot, slots[slot]);
+            }
         }
 
         /// <summary>Everything development can change on a hero, as one string: free points, spent focus and attributes, perks.</summary>
