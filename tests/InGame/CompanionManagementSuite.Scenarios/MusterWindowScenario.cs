@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -18,6 +19,7 @@ using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.ObjectSystem;
 using TaleWorlds.ScreenSystem;
+using TestRig.Harness.Fixtures;
 using TestRig.Harness.Logic;
 
 namespace CompanionManagementSuite.Scenarios
@@ -25,14 +27,40 @@ namespace CompanionManagementSuite.Scenarios
     /// <summary>
     /// AC12 (programmatic part) and the plan persistence of slice M1: the per-leader Muster window.
     /// Without a screenshot the window is proven by widget lookup (MusterContainer, TroopScroll, one
-    /// TroopList child per row) and by driving the VM the way the bound commands do. Nothing is saved
+    /// TroopList child per row), by the layout geometry (muster.geometry.*: every content element inside the popup
+    /// content, no overlaps, also with every optional row shown) and by driving the VM the way the bound commands do. Nothing is saved
     /// to disk except the presets file, which is backed up first and put back in the finally.
     /// </summary>
     public sealed class MusterWindowScenario : IScenario
     {
         private const int ScreenWaitTicks = 60;
         private const int CloseWaitTicks = 20;
+        private const int GeometrySettleTicks = 3;
+        private const float GeometryTolerance = 1f;
         private const string PresetName = "CmsRigPreset";
+
+        /// <summary>Content elements of the popup as (check suffix, widget Id), each laid out inside MusterContent.</summary>
+        private static readonly string[][] GeometryElements =
+        {
+            new[] { "subtitle", "MusterSubtitle" },
+            new[] { "allowance-row", "MusterAllowanceBlock" },
+            new[] { "combat-role-row", "MusterArchetypeSelector" },
+            new[] { "development-row", "MusterDevelopmentSelector" },
+            new[] { "autonomous-toggle", "MusterAutonomousToggle" },
+            new[] { "global-switch-hint", "MusterGlobalSwitchHint" },
+            new[] { "troop-culture-row", "MusterCultureRow" },
+            new[] { "troop-table", "TroopScroll" },
+            new[] { "composition-header", "MusterCompositionHeader" },
+            new[] { "composition-legend", "MusterCompositionLegend" },
+            new[] { "composition-bars", "MusterCompositionBars" },
+            new[] { "presets-save-button", "MusterSavePresetButton" },
+            new[] { "buttons", "MusterFooter" },
+        };
+
+        /// <summary>Rows whose visibility depends on settings or the leader; shown on purpose for the worst-case pass.</summary>
+        private static readonly string[] OptionalRowIds = { "MusterAllowanceBlock", "MusterSetupRow", "MusterAutonomousToggle", "MusterGlobalSwitchHint" };
+        /// <summary>Elements that sit outside the body ListPanel (title area and footer); checked against MusterContent, the rest against MusterBody.</summary>
+        private static readonly string[] ContentAreaElements = { "subtitle", "buttons" };
         private static readonly string[] MainCultures = { "empire", "sturgia", "aserai", "vlandia", "battania", "khuzait" };
 
         public string Id => "companion.muster-window";
@@ -211,6 +239,19 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("open.widget-rows", list != null && list.ChildCount == win.Vm.Rows.Count,
                     "TroopList widget child count == Rows count (" + win.Vm.Rows.Count + ")",
                     list == null ? "TroopList missing" : list.ChildCount.ToString());
+
+                // T-0685: every content element lies inside the popup content and no two overlap, first as the leader
+                // sees it, then with every optional row shown (the tallest layout the body has to hold).
+                yield return ScenarioStep.Ticks(GeometrySettleTicks);
+                CheckGeometry(ctx, win.Root);
+                foreach (ScenarioStep step in ctx.Screenshot("muster-window"))
+                {
+                    yield return step;
+                }
+                foreach (ScenarioStep step in CheckGeometryAllRowsShown(ctx, win.Root))
+                {
+                    yield return step;
+                }
 
                 ctx.Check("presets.save-disabled-when-empty", !win.Vm.CanSavePreset && !win.Vm.HasPresets,
                     "no targets and no presets: CanSavePreset false, HasPresets false",
@@ -572,6 +613,258 @@ namespace CompanionManagementSuite.Scenarios
                     result.Root = root;
                     yield break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Reports muster.geometry.frame-on-screen and one muster.geometry.&lt;element&gt; per entry of
+        /// <see cref="GeometryElements"/>: visible, with a size, inside MusterContent and overlapping no other element.
+        /// </summary>
+        private static void CheckGeometry(IScenarioContext ctx, Widget root)
+        {
+            WidgetRect screen = WidgetRect.Of(root);
+            Widget frame = root.FindChild("MusterFrame", true);
+            Widget close = root.FindChild("MusterCloseButton", true);
+            bool frameOk = frame != null && close != null && WidgetRect.Of(frame).Inside(screen) && WidgetRect.Of(close).Inside(screen);
+            ctx.Check("muster.geometry.frame-on-screen", frameOk,
+                "popup frame (MusterFrame) and corner close button lie inside the screen " + screen,
+                frame == null || close == null
+                    ? "MusterFrame found " + (frame != null) + ", MusterCloseButton found " + (close != null)
+                    : "frame " + WidgetRect.Of(frame) + ", close " + WidgetRect.Of(close));
+
+            Widget content = root.FindChild("MusterContent", true);
+            Widget body = root.FindChild("MusterBody", true);
+            if (content == null || body == null)
+            {
+                ctx.Check("muster.geometry.content", false, "MusterContent and MusterBody exist",
+                    "MusterContent found " + (content != null) + ", MusterBody found " + (body != null));
+                return;
+            }
+
+            WidgetRect contentArea = WidgetRect.Of(content);
+            WidgetRect bodyArea = WidgetRect.Of(body);
+            Dictionary<string, WidgetRect> shown = CollectShown(root);
+            foreach (string[] element in GeometryElements)
+            {
+                string name = "muster.geometry." + element[0];
+                WidgetRect area = AreaOf(element[0], bodyArea, contentArea);
+                string expected = element[1] + " has a size, lies inside " + AreaName(element[0]) + " " + area + " (tolerance " + GeometryTolerance + " px) and overlaps no other content element";
+                Widget widget = root.FindChild(element[1], true);
+                if (widget == null)
+                {
+                    ctx.Check(name, false, expected, element[1] + " missing");
+                }
+                else if (!shown.ContainsKey(element[0]))
+                {
+                    ctx.Check(name, true, expected, "hidden in this state; laid out in muster.geometry.all-rows-shown");
+                }
+                else
+                {
+                    string problem = GeometryProblem(element[0], shown, area);
+                    ctx.Check(name, problem == null, expected, problem ?? "ok, " + shown[element[0]]);
+                }
+            }
+
+            string overflow = AllowanceOverflow(root);
+            ctx.Check("muster.geometry.allowance-content", overflow == null,
+                "the allowance content (MusterAllowanceContent) ends inside the fixed allowance block (tolerance " + GeometryTolerance + " px)",
+                overflow ?? "ok or block hidden in this state");
+        }
+
+        /// <summary>
+        /// Reports muster.geometry.all-rows-shown: with every optional row made visible (the tallest body the popup
+        /// has to hold), all content elements still fit MusterContent without overlap. Restores the hidden rows.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckGeometryAllRowsShown(IScenarioContext ctx, Widget root)
+        {
+            var forced = new List<Widget>();
+            var problems = new List<string>();
+            foreach (string id in OptionalRowIds)
+            {
+                Widget row = root.FindChild(id, true);
+                if (row == null)
+                {
+                    problems.Add(id + " missing");
+                }
+                else if (!row.IsVisible)
+                {
+                    row.IsVisible = true;
+                    forced.Add(row);
+                }
+            }
+
+            try
+            {
+                yield return ScenarioStep.Ticks(GeometrySettleTicks);
+                Widget content = root.FindChild("MusterContent", true);
+                Widget body = root.FindChild("MusterBody", true);
+                WidgetRect contentArea = content == null ? default(WidgetRect) : WidgetRect.Of(content);
+                WidgetRect bodyArea = body == null ? default(WidgetRect) : WidgetRect.Of(body);
+                Dictionary<string, WidgetRect> shown = CollectShown(root);
+                if (content == null)
+                {
+                    problems.Add("MusterContent missing");
+                }
+
+                if (body == null)
+                {
+                    problems.Add("MusterBody missing");
+                }
+
+                string overflow = AllowanceOverflow(root);
+                if (overflow != null)
+                {
+                    problems.Add(overflow);
+                }
+
+                foreach (string[] element in GeometryElements)
+                {
+                    if (!shown.ContainsKey(element[0]))
+                    {
+                        problems.Add(element[0] + " (" + element[1] + ") not visible");
+                        continue;
+                    }
+
+                    string problem = content == null || body == null ? null : GeometryProblem(element[0], shown, AreaOf(element[0], bodyArea, contentArea));
+                    if (problem != null)
+                    {
+                        problems.Add(element[0] + ": " + problem);
+                    }
+                }
+
+                ctx.Check("muster.geometry.all-rows-shown", problems.Count == 0,
+                    "with allowance block, setup row, Autonomous toggle and global-switch hint all shown (forced here: "
+                    + (forced.Count == 0 ? "none" : string.Join(", ", forced.Select(w => w.Id).ToArray()))
+                    + "), every content element has a size, lies inside MusterBody (title and footer: MusterContent) and overlaps no other, and the allowance content stays inside its block",
+                    problems.Count == 0 ? "ok, lowest bottom " + shown.Values.Max(r => r.Bottom).ToString("0.#", CultureInfo.InvariantCulture)
+                        + ", body bottom " + bodyArea.Bottom.ToString("0.#", CultureInfo.InvariantCulture)
+                        : string.Join("; ", problems.ToArray()));
+            }
+            finally
+            {
+                foreach (Widget row in forced)
+                {
+                    row.IsVisible = false;
+                }
+            }
+        }
+
+        /// <summary>Rects of the <see cref="GeometryElements"/> that are recursively visible, keyed by check suffix.</summary>
+        private static Dictionary<string, WidgetRect> CollectShown(Widget root)
+        {
+            var shown = new Dictionary<string, WidgetRect>();
+            foreach (string[] element in GeometryElements)
+            {
+                Widget widget = root.FindChild(element[1], true);
+                if (widget != null && widget.IsRecursivelyVisible())
+                {
+                    shown[element[0]] = WidgetRect.Of(widget);
+                }
+            }
+
+            return shown;
+        }
+
+        private static WidgetRect AreaOf(string name, WidgetRect body, WidgetRect content)
+        {
+            return Array.IndexOf(ContentAreaElements, name) >= 0 ? content : body;
+        }
+
+        private static string AreaName(string name)
+        {
+            return Array.IndexOf(ContentAreaElements, name) >= 0 ? "MusterContent" : "MusterBody";
+        }
+
+        /// <summary>
+        /// The allowance block has a fixed height, so content running past it would be invisible to the element checks.
+        /// Null when the block is hidden or its content ends at or above the block bottom.
+        /// </summary>
+        private static string AllowanceOverflow(Widget root)
+        {
+            Widget block = root.FindChild("MusterAllowanceBlock", true);
+            Widget inner = root.FindChild("MusterAllowanceContent", true);
+            if (block == null || inner == null)
+            {
+                return "MusterAllowanceBlock found " + (block != null) + ", MusterAllowanceContent found " + (inner != null);
+            }
+
+            if (!block.IsRecursivelyVisible())
+            {
+                return null;
+            }
+
+            WidgetRect blockRect = WidgetRect.Of(block);
+            WidgetRect innerRect = WidgetRect.Of(inner);
+            return innerRect.Bottom <= blockRect.Bottom + GeometryTolerance
+                ? null
+                : "allowance content " + innerRect + " runs past block " + blockRect;
+        }
+
+        /// <summary>Null when the element has a size, lies inside the area and overlaps no other shown element.</summary>
+        private static string GeometryProblem(string name, Dictionary<string, WidgetRect> shown, WidgetRect area)
+        {
+            WidgetRect rect = shown[name];
+            var problems = new List<string>();
+            if (rect.Right - rect.Left <= GeometryTolerance || rect.Bottom - rect.Top <= GeometryTolerance)
+            {
+                problems.Add("no size " + rect);
+            }
+
+            if (!rect.Inside(area))
+            {
+                problems.Add(rect + " outside content " + area);
+            }
+
+            foreach (KeyValuePair<string, WidgetRect> other in shown)
+            {
+                if (other.Key != name && rect.Overlaps(other.Value))
+                {
+                    problems.Add(rect + " overlaps " + other.Key + " " + other.Value);
+                }
+            }
+
+            return problems.Count == 0 ? null : string.Join(", ", problems.ToArray());
+        }
+
+        /// <summary>Global screen rect of a widget in pixels.</summary>
+        private struct WidgetRect
+        {
+            public float Left;
+            public float Top;
+            public float Right;
+            public float Bottom;
+
+            public static WidgetRect Of(Widget widget)
+            {
+                return new WidgetRect
+                {
+                    Left = widget.GlobalPosition.X,
+                    Top = widget.GlobalPosition.Y,
+                    Right = widget.GlobalPosition.X + widget.Size.X,
+                    Bottom = widget.GlobalPosition.Y + widget.Size.Y,
+                };
+            }
+
+            public bool Inside(WidgetRect outer)
+            {
+                return Left >= outer.Left - GeometryTolerance && Top >= outer.Top - GeometryTolerance
+                    && Right <= outer.Right + GeometryTolerance && Bottom <= outer.Bottom + GeometryTolerance;
+            }
+
+            public bool Overlaps(WidgetRect other)
+            {
+                return Left < other.Right - GeometryTolerance && other.Left < Right - GeometryTolerance
+                    && Top < other.Bottom - GeometryTolerance && other.Top < Bottom - GeometryTolerance;
+            }
+
+            public override string ToString()
+            {
+                return "x " + Format(Left) + ".." + Format(Right) + " y " + Format(Top) + ".." + Format(Bottom);
+            }
+
+            private static string Format(float value)
+            {
+                return value.ToString("0.#", CultureInfo.InvariantCulture);
             }
         }
 

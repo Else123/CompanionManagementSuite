@@ -30,19 +30,28 @@
                 <!--Title, divider, one-line context-->
                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="65" MarginTop="5" Brush="Popup.Title.Text" Text="@TitleText" />
                 <ImageWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" MarginTop="65" MarginLeft="-10" MarginRight="-10" Sprite="StdAssets\Popup\divider" />
-                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="92" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@SubtitleText" />
+                <TextWidget Id="MusterSubtitle" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="92" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@SubtitleText" />
 
                 <!--Body-->
-                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="128" MarginBottom="100" MarginLeft="30" MarginRight="30" StackLayout.LayoutMethod="VerticalTopToBottom">
+                <ListPanel Id="MusterBody" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="128" MarginBottom="100" MarginLeft="30" MarginRight="30" StackLayout.LayoutMethod="VerticalTopToBottom">
                   <Children>
 
-                    <!--Header area: allowance (read-only) on the left, setup placeholder on the right-->
+                    <!--
+                      Header area: allowance (read-only) on the left, setup placeholder on the right.
+                      Layout rule for this whole prefab: a tooltip overlay (HintWidget) may only stretch on an axis where
+                      its parent has a Fixed or StretchToParent size. Gauntlet measures every child of a CoverChildren
+                      parent with the space offered to that parent, so a stretching overlay makes the parent as large as
+                      the offered space (here: the whole body), which pushes every following row out of the popup.
+                      Hence the fixed allowance block height and the fixed overlay sizes on the setup selectors,
+                      the composition bars and the presets selector.
+                    -->
                     <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="HorizontalLeftToRight">
                       <Children>
 
-                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="800" IsVisible="@AllowanceBlockVisible">
+                        <!--Header line (24) + 8 + coin row (30) = 62, plus 2 slack-->
+                        <Widget Id="MusterAllowanceBlock" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="800" SuggestedHeight="64" IsVisible="@AllowanceBlockVisible">
                           <Children>
-                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                            <ListPanel Id="MusterAllowanceContent" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                               <Children>
                                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@AllowanceHeaderText" />
 
@@ -81,9 +90,9 @@
                       and the Autonomous toggle. All three read and write the stored values at once (single source of
                       truth, shared with the roster); they are not part of Done/Cancel, which only concern the plan.
                     -->
-                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="10" IsVisible="@SetupVisible" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                    <ListPanel Id="MusterSetupRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="10" IsVisible="@SetupVisible" StackLayout.LayoutMethod="HorizontalLeftToRight">
                       <Children>
-                    <Widget WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginRight="40">
+                    <!--Fixed widths (header cell 160 + 20 + arrows 40 + 320 + 40 = 580; 160 + 20 + 40 + 160 + 40 = 420; toggle 190) fit EN and DE, so the hint overlay stretches over exactly the selector--><Widget Id="MusterArchetypeSelector" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="580" SuggestedHeight="50" MarginRight="40">
                       <Children>
                         <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
                           <Children>
@@ -108,7 +117,7 @@
                         <HintWidget DataSource="{HintArchetype}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
                       </Children>
                     </Widget>
-                    <Widget WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginRight="40">
+                    <Widget Id="MusterDevelopmentSelector" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="420" SuggestedHeight="50" MarginRight="40">
                       <Children>
                         <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
                           <Children>
@@ -133,7 +142,7 @@
                         <HintWidget DataSource="{HintDevelopment}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
                       </Children>
                     </Widget>
-                    <Widget WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginRight="20" IsVisible="@AutonomousVisible">
+                    <Widget Id="MusterAutonomousToggle" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="190" SuggestedHeight="50" MarginRight="20" IsVisible="@AutonomousVisible">
                       <Children>
                         <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
                           <Children>
@@ -156,7 +165,7 @@
                     </ListPanel>
 
                     <!--Global-switch hint on its own line, so a long translation never pushes the setup row apart-->
-                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@GlobalSwitchHintVisible" Text="@GlobalSwitchHintText" />
+                    <TextWidget Id="MusterGlobalSwitchHint" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@GlobalSwitchHintVisible" Text="@GlobalSwitchHintText" />
 
                     <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="2" MarginTop="10" MarginBottom="10" Sprite="Clan\divider_mid" AlphaFactor="0.7" />
 
@@ -169,7 +178,7 @@
                           <Children>
 
                             <!--Culture switch-->
-                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="50">
+                            <Widget Id="MusterCultureRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="50">
                               <Children>
                                 <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" HorizontalAlignment="Left" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                   <Children>
@@ -324,9 +333,9 @@
                           <Children>
 
                             <!--Composition: target vs current share per class, with legend-->
-                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@CompositionHeaderText" />
+                            <TextWidget Id="MusterCompositionHeader" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@CompositionHeaderText" />
 
-                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                            <ListPanel Id="MusterCompositionLegend" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" StackLayout.LayoutMethod="HorizontalLeftToRight">
                               <Children>
                                 <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="12" VerticalAlignment="Center" Sprite="Clan\progress_bar" SaturationFactor="-100" />
                                 <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="8" MarginRight="30" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@LegendTargetText" />
@@ -335,11 +344,12 @@
                               </Children>
                             </ListPanel>
 
-                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="8">
+                            <!--Four bars of 76 each (name line 24 + bar + gaps, MarginBottom 4) = 304, hint height 300; the overlay is fixed so it cannot stretch this block-->
+                            <Widget Id="MusterCompositionBars" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="8">
                               <Children>
                                 <ListPanel DataSource="{CompositionBars}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                                   <ItemTemplate>
-                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginBottom="8" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginBottom="4" StackLayout.LayoutMethod="VerticalTopToBottom">
                                       <Children>
                                         <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Stat.Name.Text" Text="@NameText" />
 
@@ -380,11 +390,11 @@
                                     </ListPanel>
                                   </ItemTemplate>
                                 </ListPanel>
-                                <HintWidget DataSource="{HintComposition}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                                <HintWidget DataSource="{HintComposition}" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="300" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
                               </Children>
                             </Widget>
 
-                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="2" MarginTop="6" MarginBottom="10" Sprite="Clan\divider_mid" AlphaFactor="0.7" />
+                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="2" MarginTop="4" MarginBottom="6" Sprite="Clan\divider_mid" AlphaFactor="0.7" />
 
                             <!--Presets: < name >, Load, Save as new, Delete-->
                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@PresetsHeaderText" />
@@ -410,11 +420,11 @@
                                     </Widget>
                                   </Children>
                                 </ListPanel>
-                                <HintWidget DataSource="{HintPresets}" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="340" HorizontalAlignment="Left" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                                <HintWidget DataSource="{HintPresets}" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="340" SuggestedHeight="46" HorizontalAlignment="Left" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
                               </Children>
                             </Widget>
 
-                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="10" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" StackLayout.LayoutMethod="HorizontalLeftToRight">
                               <Children>
                                 <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="130" SuggestedHeight="44" MarginRight="10" Brush="ButtonBrush1" IsEnabled="@HasPresets" Command.Click="ExecuteLoadPreset">
                                   <Children>
@@ -430,7 +440,7 @@
                                 </ButtonWidget>
                               </Children>
                             </ListPanel>
-                            <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="270" SuggestedHeight="44" MarginTop="8" HorizontalAlignment="Left" Brush="ButtonBrush1" IsEnabled="@CanSavePreset" Command.Click="ExecuteSavePresetAs">
+                            <ButtonWidget Id="MusterSavePresetButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="270" SuggestedHeight="44" MarginTop="6" HorizontalAlignment="Left" Brush="ButtonBrush1" IsEnabled="@CanSavePreset" Command.Click="ExecuteSavePresetAs">
                               <Children>
                                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@SaveNewText" />
                                 <HintWidget DataSource="{HintSaveNew}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
@@ -447,7 +457,7 @@
                 </ListPanel>
 
                 <!--Footer: secondary Cancel left of the one primary Done-->
-                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" VerticalAlignment="Bottom" MarginBottom="10" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                <ListPanel Id="MusterFooter" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" VerticalAlignment="Bottom" MarginBottom="10" StackLayout.LayoutMethod="HorizontalLeftToRight">
                   <Children>
                     <ButtonWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="!Footer.Cancel.Width" SuggestedHeight="!Footer.Cancel.Height" Brush="Standard.DialogCloseButtons.CancelButton" Command.Click="ExecuteCancel" UpdateChildrenStates="true">
                       <Children>
@@ -465,7 +475,7 @@
                 </ListPanel>
 
                 <!--Frame last so it draws over the content edges-->
-                <ImageWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="-20" MarginTop="-20" MarginRight="-20" MarginBottom="-20" Sprite="frame_9" />
+                <ImageWidget Id="MusterFrame" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="-20" MarginTop="-20" MarginRight="-20" MarginBottom="-20" Sprite="frame_9" />
 
               </Children>
             </Widget>
